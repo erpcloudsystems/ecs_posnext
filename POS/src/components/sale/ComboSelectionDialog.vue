@@ -710,6 +710,7 @@ function handleNestedComboSelected(payload) {
 		
 		if (selections.value[opt.item_code]) {
 			selections.value[opt.item_code].components = payload.components
+			selections.value[opt.item_code].nested_done = true
 			// Update extra price if the nested combo added more extras
 			if (payload.extra_price) {
 				selections.value[opt.item_code].extra_price = (opt.extra_price || 0) + payload.extra_price
@@ -954,7 +955,15 @@ function toAttributeList(attrs) {
 
 function confirm() {
 	if (!isValid.value) return
-	
+
+	// A combo inside this combo that was selected without opening its own picker
+	// (Default Selected) has no picks yet — open it first, or the kitchen gets only its name.
+	const pendingNested = selectedOptions.value.find(o => o.is_combo && !o.nested_done && !o.components?.length)
+	if (pendingNested) {
+		openNestedComboSelector(pendingNested)
+		return
+	}
+
 	const sectionOf = (code) => sections.value.find(s => s.options.some(o => o.item_code === code))?.name || ""
 	// Recursive shape: a nested combo carries its own picks in `components`
 	const components = selectedOptions.value.map(opt => ({
@@ -985,7 +994,8 @@ function confirm() {
 			section: opt.section,
 			variant_of: opt.variant_of || "",
 			attributes: toAttributeList(opt.attributes),
-			is_combo: 0,
+			// A Fixed nested combo: the kitchen expands its own Fixed / Default picks
+			is_combo: opt.is_combo || 0,
 			is_fixed: 1,
 			components: [],
 			quantity: opt.qty || 1,

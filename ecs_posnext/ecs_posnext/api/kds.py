@@ -427,6 +427,33 @@ def _split_fixed_ingredients(ingredients):
     return plain, fixed
 
 
+def _combo_default_picks(item_code):
+    """The picks a nested combo makes on its own: its Fixed and Default Selected options.
+
+    Used when a combo inside a combo reaches the kitchen without its own selection (it was
+    a Fixed / Default Selected option, so the cashier never opened its picker) — otherwise
+    the station would get the inner combo's name with none of its contents."""
+    rows = frappe.get_all(
+        "Combo Component",
+        filters={"parent": item_code, "parenttype": "Item"},
+        fields=["item_code", "qty", "section_name", "is_fixed", "default_selected"],
+        order_by="idx",
+    )
+    picks = []
+    for r in rows:
+        if not (cint(r.is_fixed) or cint(r.default_selected)):
+            continue
+        picks.append({
+            "item_code": r.item_code,
+            "item_name": frappe.get_cached_value("Item", r.item_code, "item_name") or r.item_code,
+            "section": r.section_name or "",
+            "quantity": flt(r.qty) or 1,
+            "is_fixed": cint(r.is_fixed),
+            "components": [],
+        })
+    return picks
+
+
 def _append_component_rows(items_rows, components, combo_name, group_id, invoice_name,
                            is_addition, added_at, level=1, parent_component="", factor=1):
     """Flatten a (possibly nested) combo selection into KDS rows in display order.
@@ -443,6 +470,8 @@ def _append_component_rows(items_rows, components, combo_name, group_id, invoice
         removed_names = comp.get("removed_ingredient_names") or []
         qty = flt(comp.get("quantity") or 1) * factor
         nested_picks = comp.get("components") or []
+        if not nested_picks and level < 5:  # depth guard against a combo that contains itself
+            nested_picks = _combo_default_picks(comp_code)
         # The client often sends an empty list for a component's recipe — read it
         # from the component's Product Bundle so the station still sees it.
         raw_ingredients = comp.get("ingredients") or ([] if nested_picks else _get_item_ingredients(comp_code))
