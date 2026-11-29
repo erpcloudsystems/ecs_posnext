@@ -534,6 +534,71 @@ def redeem_ticket(
 
 
 # ---------------------------------------------------------------------------
+# Today's visitors — who entered this branch (from Ticket Logs)
+# ---------------------------------------------------------------------------
+
+
+def _log_branch(pos_profile):
+    """Branch written on Ticket Logs by redeem = Dimension Branch.branch of the POS Profile."""
+    dimension_branch, branch = frappe.db.get_value(
+        "POS Profile", pos_profile, ["dimension_branch", "branch"]
+    ) or (None, None)
+    if dimension_branch:
+        branch = frappe.db.get_value("Dimension Branch", dimension_branch, "branch") or branch
+    return branch
+
+
+@frappe.whitelist()
+def get_branch_visitors(pos_profile, date=None):
+    """Every ticket redeem (entry) in this POS Profile's branch on `date` (default today):
+    child name, parent (customer) name + mobile, time, uses and cashier."""
+    if not pos_profile:
+        frappe.throw(_("POS Profile is required"))
+    branch = _log_branch(pos_profile)
+    if not branch:
+        frappe.throw(_("No branch is set on POS Profile {0}").format(pos_profile))
+    date = getdate(date or today())
+
+    rows = frappe.db.sql(
+        """
+        SELECT
+            tl.name AS log, tl.time, tl.number_of_usage AS uses, tl.cashier,
+            t.name AS ticket, t.redeem_code, t.child_name, t.image,
+            t.item, i.item_name,
+            COALESCE(NULLIF(tl.customer, ''), t.vendor) AS parent,
+            c.customer_name AS parent_name,
+            CASE
+                WHEN COALESCE(NULLIF(tl.customer, ''), t.vendor) = t.vendor
+                    THEN COALESCE(NULLIF(t.vendor_mobile, ''), c.mobile_no)
+                ELSE COALESCE(NULLIF(c.mobile_no, ''), t.vendor_mobile)
+            END AS parent_mobile,
+            u.full_name AS cashier_name
+        FROM `tabTicket Logs` tl
+        INNER JOIN `tabTicket` t ON t.name = tl.parent
+        LEFT JOIN `tabCustomer` c ON c.name = COALESCE(NULLIF(tl.customer, ''), t.vendor)
+        LEFT JOIN `tabItem` i ON i.name = t.item
+        LEFT JOIN `tabUser` u ON u.name = tl.cashier
+        WHERE tl.parenttype = 'Ticket' AND tl.parentfield = 'ticket_logs'
+          AND tl.branch = %(branch)s AND tl.date = %(date)s
+        ORDER BY tl.time DESC
+        """,
+        {"branch": branch, "date": date},
+        as_dict=True,
+    )
+    for r in rows:
+        r.time = str(r.time).split(".")[0] if r.time is not None else None
+        r.uses = cint(r.uses) or 1
+
+    return {
+        "branch": branch,
+        "date": str(date),
+        "visitors": rows,
+        "total_entries": len(rows),
+        "total_uses": sum(r.uses for r in rows),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Renew (recharge the same ticket + paid invoice) — NEW
 # ---------------------------------------------------------------------------
 

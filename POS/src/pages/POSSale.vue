@@ -671,6 +671,9 @@
 				:payment-methods="shiftStore.profilePaymentMethods"
 			/>
 
+			<!-- Branch Visitors (today's entries from Ticket Logs) -->
+			<BranchVisitorsDialog v-model="showBranchVisitors" :pos-profile="shiftStore.profileName" />
+
 			<!-- Pending Stock (backorders) -->
 			<PendingStockDialog
 				v-model="showPendingStock"
@@ -1035,6 +1038,7 @@ import InvoiceManagement from "@/components/invoices/InvoiceManagement.vue";
 import DailyPaymentManagement from "@/components/daily_payment/DailyPaymentManagement.vue";
 import TicketRedeemDialog from "@/components/sale/TicketRedeemDialog.vue";
 import PendingStockDialog from "@/components/sale/PendingStockDialog.vue";
+import BranchVisitorsDialog from "@/components/sale/BranchVisitorsDialog.vue";
 import BundleDialog from "@/components/sale/BundleDialog.vue";
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue";
 import { useRealtimeStock } from "@/composables/useRealtimeStock";
@@ -1157,6 +1161,7 @@ const showInvoiceManagement = ref(false);
 const showDailyPayment = ref(false);
 const showTicketRedeem = ref(false);
 const showPendingStock = ref(false);
+const showBranchVisitors = ref(false);
 const showBundleDialog = ref(false);
 const pendingBundleItem = ref(null);
 const bundleComponents = ref([]);
@@ -2877,6 +2882,8 @@ function handleManagementMenuClick(menuItem) {
 		showTicketRedeem.value = true;
 	} else if (menuItem === "pending-stock") {
 		showPendingStock.value = true;
+	} else if (menuItem === "branch-visitors") {
+		showBranchVisitors.value = true;
 	}
 }
 
