@@ -1839,9 +1839,9 @@ function handleItemSelected(item, autoAdd = false) {
 	}
 }
 
-async function handleEditItem(updatedItem) {
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem);
-}
+// InvoiceCart already applied the edit to its own row (by posa_row_id) before emitting
+// edit-item; applying it again here by item_code hit the FIRST row with that item.
+function handleEditItem() {}
 
 function handleAdditionalDiscountUpdate(discountAmount) {
 	// Update the additional discount value in the cart store

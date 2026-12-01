@@ -1,6 +1,9 @@
 <template>
 	<ul v-if="list.length" class="space-y-0.5" :class="level > 0 ? ['ms-3 border-s ps-2', dark ? 'border-gray-600' : 'border-gray-300'] : ''">
 		<li v-for="(comp, i) in list" :key="i" class="text-xs leading-tight">
+			<!-- A fixed item the cashier took out -->
+			<div v-if="comp.removed" class="font-bold text-red-500">{{ __("Without {0}", [comp.item_name || comp.item_code]) }}</div>
+			<template v-else>
 			<div :class="dark ? 'text-gray-300' : 'text-gray-700'">
 				<span v-if="comp.section" :class="dark ? 'text-gray-500' : 'text-gray-400'">{{ comp.section }}: </span>
 				<span class="font-medium">{{ comp.item_name || comp.item_code }}</span>
@@ -14,6 +17,7 @@
 			<div v-if="comp.notes" :class="dark ? 'text-amber-300' : 'text-amber-700'">📝 {{ comp.notes }}</div>
 			<!-- A nested combo's own picks -->
 			<ComboComponentsTree v-if="comp.components?.length" :components="comp.components" :level="level + 1" :dark="dark" />
+			</template>
 		</li>
 	</ul>
 </template>
@@ -39,8 +43,9 @@ const list = computed(() => {
 			value = []
 		}
 	}
-	// Fixed items are kitchen/stock only; the cashier-facing UI never lists them
-	return Array.isArray(value) ? value.filter((c) => c && !c.is_fixed) : []
+	// Fixed items are kitchen/stock only; the cashier-facing UI lists one only when it
+	// was taken out ("Without")
+	return Array.isArray(value) ? value.filter((c) => c && (!c.is_fixed || c.removed)) : []
 })
 
 function attributeText(comp) {

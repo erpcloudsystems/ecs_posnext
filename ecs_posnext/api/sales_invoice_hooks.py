@@ -374,3 +374,78 @@ def cancel_payment_entries_on_cancel(doc, method=None):
 			title="Error cancelling Payment Entry for Sales Invoice {}".format(doc.name),
 			message="{}\n{}".format(str(e), frappe.get_traceback())
 		)
+
+
+def mirror_return_packed_items(doc, method=None):
+	"""A return puts back exactly what its sale took out of stock.
+
+	Stock moves only through packed_items (CustomSalesInvoice.get_item_list), so the
+	return's packed rows are rebuilt from the ORIGINAL sale's packed rows — components
+	at every combo level, recipes, add-ons and packaging — scaled per line by the share
+	of that line being returned. Whatever the return path copied or rebuilt (the whole
+	invoice's rows on a partial return, nothing at all, the combo item itself) is
+	replaced, so every return path reverses the same quantities.
+	"""
+	if not doc.get("is_return") or not doc.get("return_against"):
+		return
+
+	from collections import Counter
+
+	from frappe.utils import cstr, flt
+
+	from ecs_posnext.api.invoices import PACKAGING_ROW_PREFIX
+
+	orig_lines = frappe.get_all(
+		"Sales Invoice Item",
+		filters={"parent": doc.return_against, "parenttype": "Sales Invoice"},
+		fields=["name", "item_code", "qty", "posa_row_id"],
+	)
+	orig_packed = frappe.get_all(
+		"Packed Item",
+		filters={"parent": doc.return_against, "parenttype": "Sales Invoice"},
+		fields=["item_code", "item_name", "parent_item", "qty", "uom", "conversion_factor",
+			"warehouse", "batch_no", "posa_row_id"],
+		order_by="idx",
+	)
+	if not orig_lines or not orig_packed:
+		return  # the sale deducted nothing through packed items — nothing to mirror
+
+	by_name = {line.name: line for line in orig_lines}
+	codes = Counter(line.item_code for line in orig_lines)
+
+	rows = []
+	for line in doc.get("items") or []:
+		orig = by_name.get(line.get("sales_invoice_item"))
+		if not orig and codes.get(line.item_code) == 1:
+			orig = next(o for o in orig_lines if o.item_code == line.item_code)
+		if not orig or not flt(orig.qty):
+			return  # can't tell which sale line this is — leave the return as it was built
+
+		row_id = cstr(orig.posa_row_id)
+		if row_id:
+			own = [p for p in orig_packed if p.posa_row_id in (row_id, PACKAGING_ROW_PREFIX + row_id)]
+		elif codes.get(orig.item_code) == 1:
+			own = [p for p in orig_packed if p.parent_item == orig.item_code]
+		else:
+			return
+
+		ratio = abs(flt(line.qty)) / abs(flt(orig.qty))
+		new_row_id = cstr(line.get("posa_row_id")) or row_id
+		for p in own:
+			is_packaging = cstr(p.posa_row_id).startswith(PACKAGING_ROW_PREFIX)
+			rows.append({
+				"parent_item": p.parent_item or line.item_code,
+				"item_code": p.item_code,
+				"item_name": p.item_name,
+				"qty": -abs(flt(p.qty)) * ratio,
+				"uom": p.uom,
+				"conversion_factor": p.conversion_factor or 1.0,
+				"warehouse": p.warehouse,
+				"batch_no": p.batch_no,
+				"posa_row_id": (PACKAGING_ROW_PREFIX + new_row_id) if is_packaging else new_row_id,
+				"rate": 0,
+			})
+
+	doc.set("packed_items", [])
+	for row in rows:
+		doc.append("packed_items", row)

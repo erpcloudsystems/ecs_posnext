@@ -9,7 +9,7 @@ from erpnext.stock.doctype.batch.batch import get_batch_qty
 from erpnext.stock.get_item_details import get_item_details as erpnext_get_item_details
 from frappe import _
 from frappe.query_builder import DocType, functions as fn
-from frappe.utils import flt, nowdate
+from frappe.utils import cint, flt, nowdate
 
 ITEM_RESULT_FIELDS = [
 	"name as item_code",
@@ -32,6 +32,46 @@ ITEM_RESULT_FIELDS = [
 ]
 
 ITEM_RESULT_COLUMNS = ",\n\t".join(ITEM_RESULT_FIELDS)
+
+# Manual POS ordering (Custom Field on Item and Item Group): lower first, unset (0) last
+SORT_ORDER_FIELD = "custom_pos_sort_order"
+
+
+def _has_sort_order(doctype):
+	"""The Sort Order field only exists after migrate — never break item loading before it."""
+	return frappe.db.has_column(doctype, SORT_ORDER_FIELD)
+
+
+def _item_result_fields():
+	return ITEM_RESULT_FIELDS + ([SORT_ORDER_FIELD] if _has_sort_order("Item") else [])
+
+
+def _item_order_by():
+	"""Grid order: items with a Sort Order first (ascending), then the rest; ties by name."""
+	if not _has_sort_order("Item"):
+		return "i.item_name ASC"
+	return (
+		f"CASE WHEN IFNULL(i.{SORT_ORDER_FIELD}, 0) > 0 THEN 0 ELSE 1 END, "
+		f"i.{SORT_ORDER_FIELD} ASC, i.item_name ASC"
+	)
+
+
+def _sort_item_groups(rows, key="item_group"):
+	"""Order group rows (dicts) by Item Group Sort Order, unset last, then by name."""
+	if not rows or not _has_sort_order("Item Group"):
+		return rows
+	orders = dict(frappe.get_all(
+		"Item Group",
+		filters={"name": ["in", [r[key] for r in rows]]},
+		fields=["name", SORT_ORDER_FIELD],
+		as_list=True,
+	))
+
+	def sort_key(r):
+		order = cint(orders.get(r[key]))
+		return (0 if order > 0 else 1, order, r[key] or "")
+
+	return sorted(rows, key=sort_key)
 
 
 def get_stock_availability(item_code, warehouse):
@@ -644,11 +684,24 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 
 			# Get addons
 			addons = frappe.db.sql("""
-				SELECT ia.item_code, ia.item_name, ia.price, i.is_stock_item
+				SELECT ia.item_code, ia.item_name, ia.price, i.is_stock_item,
+					ia.applicable_attribute, ia.applicable_value
 				FROM `tabItem Addon` ia
 				JOIN `tabItem` i ON ia.item_code = i.name
 				WHERE ia.parent = %s AND ia.parenttype = 'Item'
+				ORDER BY ia.idx
 			""", (c.item_code,), as_dict=True)
+			# An add-on is charged at its own Price List rate; the row's price is the fallback
+			if price_list and addons:
+				rates = dict(frappe.get_all(
+					"Item Price",
+					filters={"price_list": price_list, "item_code": ["in", [a.item_code for a in addons]]},
+					fields=["item_code", "price_list_rate"],
+					as_list=True,
+				))
+				for a in addons:
+					if a.item_code in rates:
+						a.price = flt(rates[a.item_code])
 
 			# Parse locked_attributes
 			locked_attributes = []
@@ -997,6 +1050,24 @@ def _get_item_group_with_descendants(item_group):
 	return [item_group] + list(descendants)
 
 
+def _with_selling_price_list(pos_profile_doc, price_list=None):
+	"""The profile doc carrying the Price List the POS is actually using.
+
+	The cashier's choice wins, then the profile's own list, then the Selling Settings
+	default — so items, the item count and the bulk loader all filter and price on the
+	same list (and an unpriced item never reaches the grid at 0).
+	"""
+	pos_profile_doc = frappe._dict(pos_profile_doc.as_dict())
+	pos_profile_doc.selling_price_list = (
+		price_list
+		or pos_profile_doc.selling_price_list
+		or frappe.db.get_single_value("Selling Settings", "selling_price_list")
+		or frappe.db.get_value("Price List", {"enabled": 1, "selling": 1}, "name")
+		or "Standard Selling"
+	)
+	return pos_profile_doc
+
+
 def _build_item_base_conditions(pos_profile_doc, item_group=None, exclude_variants=True, hide_unavailable=False, warehouse=None):
 	"""Build base SQL conditions for POS item search with hierarchical item group support.
 
@@ -1024,6 +1095,20 @@ def _build_item_base_conditions(pos_profile_doc, item_group=None, exclude_varian
 		placeholders = ", ".join(["%s"] * len(item_groups))
 		conditions.append(f"i.item_group IN ({placeholders})")
 		where_params.extend(item_groups)
+
+	# Only items priced in the Price List in use — an unpriced item would show at 0
+	# (e.g. Talabat-only offers on the Mumo list). A variant template has no price of
+	# its own: it stays when any of its enabled variants is priced.
+	price_list = pos_profile_doc.get("selling_price_list")
+	if price_list:
+		conditions.append("""(
+			EXISTS (SELECT 1 FROM `tabItem Price` ip WHERE ip.item_code = i.name AND ip.price_list = %s)
+			OR (i.has_variants = 1 AND EXISTS (
+				SELECT 1 FROM `tabItem Price` vip JOIN `tabItem` v ON v.name = vip.item_code
+				WHERE v.variant_of = i.name AND v.disabled = 0 AND vip.price_list = %s
+			))
+		)""")
+		where_params.extend([price_list, price_list])
 
 	extra_joins = ""
 	join_params = []
@@ -1369,19 +1454,10 @@ def _get_bundle_warehouse_availability_bulk(bundle_codes, warehouses):
 def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20, include_variants=0, price_list=None, warehouse=None):
 	"""Get items for POS with stock, price, and tax details"""
 	try:
-		pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
-
-		# Allow price_list override from frontend (user-selected price list)
-		if price_list:
-			pos_profile_doc = frappe._dict(pos_profile_doc.as_dict())
-			pos_profile_doc.selling_price_list = price_list
-
-		if not pos_profile_doc.selling_price_list:
-			pos_profile_doc.selling_price_list = (
-				frappe.db.get_single_value("Selling Settings", "selling_price_list")
-				or frappe.db.get_value("Price List", {"enabled": 1, "selling": 1}, "name") 
-				or "Standard Selling"
-			)
+		# Price list override from frontend (user-selected), else profile / default list
+		pos_profile_doc = _with_selling_price_list(
+			frappe.get_cached_doc("POS Profile", pos_profile), price_list
+		)
 
 		# Try to resolve weighted/priced barcodes if barcode_resolver is available
 		resolved_barcode_data = None
@@ -1412,10 +1488,11 @@ def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20,
 		)
 
 		# Build column list with table alias
-		item_columns = ",\n\t".join([f"i.{col}" for col in ITEM_RESULT_FIELDS])
+		result_fields = _item_result_fields()
+		item_columns = ",\n\t".join([f"i.{col}" for col in result_fields])
 		# For GROUP BY, extract just the column name (before " as " if present)
 		group_by_columns = ", ".join([
-			f"i.{col.split(' as ')[0]}" for col in ITEM_RESULT_FIELDS
+			f"i.{col.split(' as ')[0]}" for col in result_fields
 		])
 
 		# Add search conditions if search term provided
@@ -1450,11 +1527,11 @@ def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20,
 				END)
 			"""
 			score_params = [effective_search_term, prefix_pattern, effective_search_term, effective_search_term, prefix_pattern, prefix_pattern]
-			order_by = f"{relevance} DESC, i.item_name ASC"
+			order_by = f"{relevance} DESC, {_item_order_by()}"
 		else:
-			# No search term - simple ordering
+			# No search term - manual Sort Order, then name
 			score_params = []
-			order_by = "i.item_name ASC"
+			order_by = _item_order_by()
 
 		where_clause = " AND ".join(conditions)
 
@@ -1752,12 +1829,10 @@ def get_items_bulk(pos_profile, item_groups=None, start=0, limit=2000, include_v
 		if isinstance(item_groups, str):
 			item_groups = json.loads(item_groups) if item_groups else []
 
-		pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
-
-		# Allow price_list override from frontend (user-selected price list)
-		if price_list:
-			pos_profile_doc = frappe._dict(pos_profile_doc.as_dict())
-			pos_profile_doc.selling_price_list = price_list
+		# Price list override from frontend (user-selected), else profile / default list
+		pos_profile_doc = _with_selling_price_list(
+			frappe.get_cached_doc("POS Profile", pos_profile), price_list
+		)
 
 		# Build base conditions using shared helper
 		exclude_variants = not int(include_variants)
@@ -1778,8 +1853,9 @@ def get_items_bulk(pos_profile, item_groups=None, start=0, limit=2000, include_v
 			conditions.append(f"i.item_group IN ({placeholders})")
 			params.extend(all_groups)
 
-		item_columns = ",\n\t".join([f"i.{col}" for col in ITEM_RESULT_FIELDS])
-		group_by_columns = ", ".join([f"i.{col.split(' as ')[0]}" for col in ITEM_RESULT_FIELDS])
+		result_fields = _item_result_fields()
+		item_columns = ",\n\t".join([f"i.{col}" for col in result_fields])
+		group_by_columns = ", ".join([f"i.{col.split(' as ')[0]}" for col in result_fields])
 
 		where_clause = " AND ".join(conditions)
 		query = f"""
@@ -1791,7 +1867,7 @@ def get_items_bulk(pos_profile, item_groups=None, start=0, limit=2000, include_v
 			{extra_joins}
 			WHERE {where_clause}
 			GROUP BY {group_by_columns}
-			ORDER BY i.item_name ASC
+			ORDER BY {_item_order_by()}
 			LIMIT %s OFFSET %s
 		"""
 		all_params = params + [int(limit), int(start)]
@@ -1923,7 +1999,7 @@ def get_items_bulk(pos_profile, item_groups=None, start=0, limit=2000, include_v
 
 
 @frappe.whitelist()
-def get_items_count(pos_profile, item_group=None, include_variants=0, warehouse=None):
+def get_items_count(pos_profile, item_group=None, include_variants=0, warehouse=None, price_list=None):
 	"""
 	Get total count of POS-eligible items for progress tracking and smart pagination.
 
@@ -1934,12 +2010,16 @@ def get_items_count(pos_profile, item_group=None, include_variants=0, warehouse=
 		pos_profile: POS Profile name
 		item_group: Optional item group filter (expands to descendants)
 		include_variants: If 1, include variant items in the count
+		price_list: Optional price list override (user-selected), as in get_items
 
 	Returns:
 		int: Total count of distinct matching items
 	"""
 	try:
-		pos_profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
+		# Same Price List as get_items, so the count matches the items it returns
+		pos_profile_doc = _with_selling_price_list(
+			frappe.get_cached_doc("POS Profile", pos_profile), price_list
+		)
 		exclude_variants = not int(include_variants)
 		hide_unavailable = getattr(pos_profile_doc, "hide_unavailable_items", 0)
 		conditions, params, extra_joins = _build_item_base_conditions(
@@ -2044,6 +2124,7 @@ def get_item_groups(pos_profile):
 				.limit(50)
 				.run(as_dict=True)
 			)
+			result = _sort_item_groups(result)
 			frappe.cache().set_value(cache_key, result, expires_in_sec=300)
 			return result
 
@@ -2067,6 +2148,7 @@ def get_item_groups(pos_profile):
 				"child_groups": descendants[1:] if len(descendants) > 1 else [],
 			})
 
+		result = _sort_item_groups(result)
 		frappe.cache().set_value(cache_key, result, expires_in_sec=300)
 		return result
 
@@ -2138,7 +2220,7 @@ def get_child_item_groups(parent_group=None, pos_profile=None):
 								"is_group": group_data["is_group"],
 								"image": group_data.get("image"),
 							})
-					return result
+					return _sort_item_groups(result)
 
 			# Fallback: return leaf groups
 			result = (
@@ -2153,7 +2235,7 @@ def get_child_item_groups(parent_group=None, pos_profile=None):
 				.limit(50)
 				.run(as_dict=True)
 			)
-			return result
+			return _sort_item_groups(result)
 
 		# Get direct children of parent_group
 		result = (
@@ -2167,7 +2249,7 @@ def get_child_item_groups(parent_group=None, pos_profile=None):
 			.orderby(ItemGroup.name)
 			.run(as_dict=True)
 		)
-		return result
+		return _sort_item_groups(result)
 
 	except Exception as e:
 		frappe.log_error(frappe.get_traceback(), "Get Child Item Groups Error")

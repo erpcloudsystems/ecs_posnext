@@ -35,7 +35,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-05 17:51:45.688859",
+ "modified": "2026-11-30 19:47:51.186071",
  "modified_by": "mahmoud.k.it@hotmail.com",
  "module": "POS Next",
  "name": "POSNext",
@@ -58,6 +58,13 @@
    "link_to": "Item",
    "stats_filter": "[]",
    "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Screen assembly",
+   "type": "URL",
+   "url": "https://mumo15.erpnext.cloud/pos/kds/assembly?branch"
   },
   {
    "color": "Grey",
@@ -118,13 +125,6 @@
    "link_to": "POS Business Day",
    "stats_filter": "[]",
    "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Screen assembly",
-   "type": "URL",
-   "url": "https://mumo15.erpcloud.systems/pos/kds/assembly?branch"
   },
   {
    "color": "Grey",

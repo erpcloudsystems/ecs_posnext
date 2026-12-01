@@ -869,9 +869,11 @@
 									</div>
 
 									<!-- Combo Components -->
-									<div v-if="item.components?.some(c => !c.is_fixed)" class="mt-1.5 space-y-1 pl-2 border-l-2 border-gray-200">
-										<div v-for="comp in item.components.filter(c => !c.is_fixed)" :key="comp.item_code" class="text-[10px]">
-											<div class="flex items-center gap-1">
+									<div v-if="item.components?.some(c => !c.is_fixed || c.removed)" class="mt-1.5 space-y-1 pl-2 border-l-2 border-gray-200">
+										<div v-for="comp in item.components.filter(c => !c.is_fixed || c.removed)" :key="comp.item_code" class="text-[10px]">
+											<!-- Fixed item taken out by the cashier -->
+											<div v-if="comp.removed" class="font-bold text-red-600">{{ __("Without {0}", [comp.item_name]) }}</div>
+											<div v-else class="flex items-center gap-1">
 												<span class="font-bold text-gray-800">{{ comp.quantity }}x</span>
 												<span class="font-medium text-gray-700">{{ comp.item_name }}</span>
 											</div>
@@ -2234,7 +2236,12 @@ async function handleUpdateItem(updatedItem) {
 	// Get the original UOM from selectedItem (before any changes)
 	const originalUom = selectedItem.value?.uom || selectedItem.value?.stock_uom;
 	// Use store method to update item, passing original UOM to identify correct item
-	await cartStore.updateItemDetails(updatedItem.item_code, updatedItem, originalUom);
+	await cartStore.updateItemDetails(
+		updatedItem.item_code,
+		updatedItem,
+		originalUom,
+		selectedItem.value?.posa_row_id,
+	);
 	// Also emit for parent component compatibility
 	emit("edit-item", updatedItem);
 }

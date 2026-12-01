@@ -136,10 +136,10 @@
 										</span>
 										<!-- Single-choice: show selected qty / item max qty when an item with qty>1 is picked -->
 										<span v-else-if="getSectionSelectedCount(section) > 0" class="text-[11px] font-bold">
-											<span :class="getSectionSelectedCount(section) >= (section.options.find(o => selections[o.item_code])?.qty || 1) ? 'text-green-600' : 'text-blue-600'">
+											<span :class="getSectionSelectedCount(section) >= (section.options.find(o => selections[o.key])?.qty || 1) ? 'text-green-600' : 'text-blue-600'">
 												{{ getSectionSelectedCount(section) }}
 											</span>
-											<span class="text-gray-400"> / {{ section.options.find(o => selections[o.item_code])?.qty || 1 }}</span>
+											<span class="text-gray-400"> / {{ section.options.find(o => selections[o.key])?.qty || 1 }}</span>
 										</span>
 										<span v-else class="text-[11px] text-gray-500 font-medium">
 											{{ section.min_qty > 0 ? __('Min: {0}', [section.min_qty]) : '' }}
@@ -196,9 +196,9 @@
 											</div>
 											<!-- Multi-choice: show all selected variants with counts -->
 											<div v-else-if="section.max_qty > 1" class="space-y-0.5">
-												<div v-for="opt in group.options.filter(o => selections[o.item_code])" :key="opt.item_code" class="flex items-center justify-between gap-1">
+												<div v-for="opt in group.options.filter(o => selections[o.key])" :key="opt.key" class="flex items-center justify-between gap-1">
 													<span class="text-[10px] font-bold text-blue-700 truncate">
-														{{ selections[opt.item_code].quantity }}x {{ opt.variant_name || opt.item_name }}
+														{{ selections[opt.key].quantity }}x {{ opt.variant_name || opt.item_name }}
 													</span>
 												</div>
 											</div>
@@ -275,12 +275,59 @@
 									<div v-if="sel.selected_variant" class="text-[10px] text-gray-500 mt-0.5 ml-6">
 										• {{ sel.selected_variant.variant_name || sel.selected_variant.item_name }}
 									</div>
+									<!-- Add-ons: kept apart from the basic selection -->
+									<div v-for="a in chosenAddons(sel)" :key="'ad-' + a.item_code" class="text-[10px] font-bold text-emerald-600 mt-0.5 ml-6">
+										+ {{ a.item_name }} <span class="font-black">+{{ formatCurrency((a.price || 0) * (a.qty || 1)) }}</span>
+									</div>
+									<template v-if="addonsFor(sel).length">
+										<button
+											type="button"
+											@click="addonsOpenFor = addonsOpenFor === sel.key ? null : sel.key"
+											class="mt-1 ml-6 text-[10px] font-bold text-emerald-700 border border-emerald-300 bg-emerald-50 rounded px-2 py-0.5"
+										>
+											+ {{ __('Add') }}
+										</button>
+										<div v-if="addonsOpenFor === sel.key" class="mt-1 ml-6 space-y-1">
+											<button
+												v-for="a in addonsFor(sel)"
+												:key="'opt-' + a.item_code"
+												type="button"
+												@click="toggleComboAddon(sel, a)"
+												class="w-full flex justify-between items-center gap-2 text-[10px] px-2 py-1 rounded border"
+												:class="hasComboAddon(sel, a) ? 'border-emerald-500 bg-emerald-50 text-emerald-700 font-bold' : 'border-gray-200 bg-white text-gray-700'"
+											>
+												<span class="text-start leading-tight">{{ a.item_name }}</span>
+												<span class="whitespace-nowrap">+{{ formatCurrency(a.price || 0) }}</span>
+											</button>
+										</div>
+									</template>
 								</div>
 								<span v-if="sel.extra_price > 0" class="text-[10px] font-bold text-blue-600 whitespace-nowrap ml-2">
 									+{{ formatCurrency(sel.extra_price * sel.quantity) }}
 								</span>
 							</li>
 						</ul>
+
+						<!-- Fixed items: always included, but the cashier can take one out ("Without") -->
+						<div v-if="fixedOptions.length" class="mt-3 pt-2 border-t border-gray-200">
+							<h5 class="text-xs font-bold text-gray-700 mb-1.5">{{ __('Included') }}</h5>
+							<ul class="space-y-1">
+								<li v-for="opt in fixedOptions" :key="'fx-' + opt.section + opt.item_code" class="flex items-center justify-between gap-2">
+									<span v-if="removedFixed[opt.key]" class="text-xs font-bold text-red-600 leading-tight">
+										{{ __('Without {0}', [opt.item_name]) }}
+									</span>
+									<span v-else class="text-xs text-gray-700 leading-tight">{{ opt.qty || 1 }}x {{ opt.item_name }}</span>
+									<button
+										type="button"
+										@click="toggleFixedRemoved(opt)"
+										class="text-[10px] font-bold px-2 py-1 rounded border shrink-0"
+										:class="removedFixed[opt.key] ? 'border-gray-300 text-gray-600 bg-white' : 'border-red-300 text-red-600 bg-red-50'"
+									>
+										{{ removedFixed[opt.key] ? __('Undo') : __('Without') }}
+									</button>
+								</li>
+							</ul>
+						</div>
 					</div>
 
 					<div class="pt-2 border-t border-gray-200 space-y-2">
@@ -381,8 +428,15 @@ const isOpen = computed({
 const loading = ref(false)
 const submitting = ref(false)
 const sections = ref([])
-// Combo components flagged Fixed: hidden from the cashier, always included
+// Combo components flagged Fixed: always included unless the cashier marks one "Without"
 const fixedOptions = ref([])
+const removedFixed = ref({}) // item_code → true for fixed items taken out
+const addonsOpenFor = ref(null) // item_code of the selection whose "+ Add" list is open
+
+function toggleFixedRemoved(opt) {
+	if (removedFixed.value[opt.key]) delete removedFixed.value[opt.key]
+	else removedFixed.value[opt.key] = true
+}
 const selections = ref({}) // key: item_code, value: selection object
 const comboQty = ref(1)
 
@@ -429,7 +483,7 @@ const filteredVariants = computed(() => {
 const groupSelectedTotal = computed(() => {
 	if (!activeGroup.value) return 0
 	const group = groupedSections.value[activeGroup.value.sectionIdx].groups[activeGroup.value.groupIdx]
-	return group.options.reduce((sum, opt) => sum + (selections.value[opt.item_code]?.quantity || 0), 0)
+	return group.options.reduce((sum, opt) => sum + (selections.value[opt.key]?.quantity || 0), 0)
 })
 
 // Max qty allowed inside the active group's overlay
@@ -439,7 +493,7 @@ const activeGroupQtyLimit = computed(() => {
 	if (section.max_qty > 1) return section.max_qty
 	// Single-choice section: use the currently selected variant's qty, fallback to first variant
 	const group = groupedSections.value[activeGroup.value.sectionIdx].groups[activeGroup.value.groupIdx]
-	const selectedOpt = group.options.find(o => selections.value[o.item_code])
+	const selectedOpt = group.options.find(o => selections.value[o.key])
 	return (selectedOpt || group.options[0])?.qty || 1
 })
 
@@ -448,7 +502,7 @@ const activeLockGroupValue = computed(() => {
 	if (!activeGroup.value) return ""
 	const group = groupedSections.value[activeGroup.value.sectionIdx]?.groups[activeGroup.value.groupIdx]
 	if (!group) return ""
-	const firstSelected = group.options.find(o => selections.value[o.item_code])
+	const firstSelected = group.options.find(o => selections.value[o.key])
 	return firstSelected?.lock_group || ""
 })
 
@@ -459,7 +513,7 @@ const lockedGroupAttributes = computed(() => {
 	if (section.max_qty <= 1) return {}
 	const group = groupedSections.value[activeGroup.value.sectionIdx]?.groups[activeGroup.value.groupIdx]
 	if (!group) return {}
-	const selected = group.options.filter(o => selections.value[o.item_code])
+	const selected = group.options.filter(o => selections.value[o.key])
 	if (selected.length === 0) return {}
 
 	// If the group has explicit locked_attributes configured in the product editor, use those
@@ -555,20 +609,25 @@ async function loadComboData() {
 	loading.value = true
 	sections.value = []
 	fixedOptions.value = []
+	removedFixed.value = {}
+	addonsOpenFor.value = null
 	try {
 		const res = await call("ecs_posnext.api.items.get_combo_components", {
 			item_code: props.item.item_code,
 			pos_profile: props.posProfile,
 			price_list: props.priceList
 		})
-		// Fixed items are added automatically, so the cashier never sees them:
-		// keep them aside and drop sections that only contained fixed items.
+		// Fixed items are added automatically (listed under "Included" with a Without
+		// button): keep them aside and drop sections that only contained fixed items.
 		const loaded = res?.message || res || []
+		// The same item can sit in two sections (First Sauce / Second Sauce): every pick is
+		// keyed by section + item, so choosing it in one section leaves the other alone.
+		const keyed = (section, o) => ({ ...o, section: section.name, key: `${section.name}::${o.item_code}` })
 		fixedOptions.value = loaded.flatMap(section =>
-			section.options.filter(o => o.is_fixed).map(o => ({ ...o, section: section.name }))
+			section.options.filter(o => o.is_fixed).map(o => keyed(section, o))
 		)
 		sections.value = loaded
-			.map(section => ({ ...section, options: section.options.filter(o => !o.is_fixed) }))
+			.map(section => ({ ...section, options: section.options.filter(o => !o.is_fixed).map(o => keyed(section, o)) }))
 			.filter(section => section.options.length > 0)
 		
 		// Reset selections and apply defaults
@@ -576,7 +635,7 @@ async function loadComboData() {
 		sections.value.forEach(section => {
 			section.options.forEach(opt => {
 				if (opt.default_selected) {
-					selections.value[opt.item_code] = {
+					selections.value[opt.key] = {
 						...opt,
 						quantity: opt.qty || 1,
 						selected_variant: null
@@ -589,8 +648,7 @@ async function loadComboData() {
 	} finally {
 		loading.value = false
 	}
-	// Nothing for the cashier to choose → add the combo with its fixed items straight away
-	if (sections.value.length === 0 && fixedOptions.value.length > 0) confirm()
+	// A combo of only fixed items still opens, so the cashier can mark one "Without".
 }
 
 // Watch for dialog open to load data
@@ -611,7 +669,7 @@ onMounted(() => {
 })
 
 function isOptionSelected(opt) {
-	return !!selections.value[opt.item_code]
+	return !!selections.value[opt.key]
 }
 
 // A variant is disabled when it conflicts with the current selection's locked attributes or lock_group
@@ -637,13 +695,13 @@ function isVariantDisabled(variant) {
 	// Single-choice: only disable others when the selected variant has qty > 1
 	// (user used + to commit to a quantity — switching would lose that intent)
 	// When qty === 1, allow clicking another variant to switch selection
-	const selectedOpt = groupedSections.value[activeGroup.value.sectionIdx]?.groups[activeGroup.value.groupIdx]?.options.find(o => selections.value[o.item_code])
+	const selectedOpt = groupedSections.value[activeGroup.value.sectionIdx]?.groups[activeGroup.value.groupIdx]?.options.find(o => selections.value[o.key])
 	if (!selectedOpt) return false
-	return (selections.value[selectedOpt.item_code]?.quantity || 0) > 1
+	return (selections.value[selectedOpt.key]?.quantity || 0) > 1
 }
 
 function getOptionQty(opt) {
-	return selections.value[opt.item_code]?.quantity || 0
+	return selections.value[opt.key]?.quantity || 0
 }
 
 function isGroupSelected(group) {
@@ -659,7 +717,7 @@ function isTileDisabled(section, group) {
 	const tileLockGroup = group.is_group ? null : group.lock_group
 	if (!tileLockGroup) return false
 	return section.options.some(o => {
-		if (!selections.value[o.item_code]) return false
+		if (!selections.value[o.key]) return false
 		return o.lock_group && o.lock_group !== tileLockGroup
 	})
 }
@@ -675,8 +733,8 @@ function handleGroupClick(sIdx, gIdx, group) {
 	} else if (group.is_combo) {
 		// The option is itself a combo → pick its own sections in a nested dialog
 		openNestedComboSelector(group)
-	} else if (group.has_variants || (group.addons && group.addons.length > 0)) {
-		// Items with variants or addons → open picker dialog
+	} else if (group.has_variants) {
+		// Items with variants → open picker dialog (add-ons go through "+ Add")
 		openVariantSelector(group)
 	} else if (group.is_bundle && group.show_bundle_in_pos) {
 		// Bundles that should be expanded → nested combo dialog
@@ -704,16 +762,16 @@ function handleNestedComboSelected(payload) {
 		// Select the parent option if not already selected
 		if (!isOptionSelected(opt)) {
 			// Find section
-			const section = sections.value.find(s => s.options.some(o => o.item_code === opt.item_code))
+			const section = sections.value.find(s => s.options.some(o => o.key === opt.key))
 			if (section) toggleOption(section, opt)
 		}
 		
-		if (selections.value[opt.item_code]) {
-			selections.value[opt.item_code].components = payload.components
-			selections.value[opt.item_code].nested_done = true
+		if (selections.value[opt.key]) {
+			selections.value[opt.key].components = payload.components
+			selections.value[opt.key].nested_done = true
 			// Update extra price if the nested combo added more extras
 			if (payload.extra_price) {
-				selections.value[opt.item_code].extra_price = (opt.extra_price || 0) + payload.extra_price
+				selections.value[opt.key].extra_price = (opt.extra_price || 0) + payload.extra_price
 			}
 		}
 	}
@@ -736,11 +794,11 @@ function handleGroupVariantClick(section, variant) {
 		// Allow multiple variants within this group (up to the group's qty cap),
 		// but clear any selections that belong to OTHER groups in the section.
 		const currentGroup = groupedSections.value[activeGroup.value.sectionIdx].groups[activeGroup.value.groupIdx]
-		const currentGroupCodes = new Set(currentGroup.options.map(o => o.item_code))
+		const currentGroupCodes = new Set(currentGroup.options.map(o => o.key))
 
 		// Evict selections from other groups
 		section.options.forEach(o => {
-			if (!currentGroupCodes.has(o.item_code)) delete selections.value[o.item_code]
+			if (!currentGroupCodes.has(o.key)) delete selections.value[o.key]
 		})
 
 		if (isOptionSelected(variant)) {
@@ -748,9 +806,9 @@ function handleGroupVariantClick(section, variant) {
 		} else {
 			// Single-flavor rule: clear any OTHER variant in this group first
 			currentGroup.options.forEach(o => {
-				if (o.item_code !== variant.item_code) delete selections.value[o.item_code]
+				if (o.key !== variant.key) delete selections.value[o.key]
 			})
-			selections.value[variant.item_code] = { ...variant, quantity: 1, selected_variant: null }
+			selections.value[variant.key] = { ...variant, quantity: 1, selected_variant: null }
 			// Single-quantity item: nothing more to do here, auto-close the overlay
 			// so the user doesn't need a Done button.
 			if ((variant.qty || 1) <= 1) {
@@ -795,15 +853,15 @@ function toggleOption(section, opt) {
 		// Deselect if not required or if min_qty is met
 		const currentCount = getSectionSelectedCount(section)
 		if (!section.is_required || currentCount > section.min_qty) {
-			delete selections.value[opt.item_code]
+			delete selections.value[opt.key]
 		}
 	} else {
 		// Select
 		const currentCount = getSectionSelectedCount(section)
 		if (section.max_qty === 1) {
 			// Single choice: deselect others in section, start at 1 (user counts up to opt.qty)
-			section.options.forEach(o => delete selections.value[o.item_code])
-			selections.value[opt.item_code] = {
+			section.options.forEach(o => delete selections.value[o.key])
+			selections.value[opt.key] = {
 				...opt,
 				quantity: 1,
 				selected_variant: null
@@ -812,11 +870,11 @@ function toggleOption(section, opt) {
 			// Multi choice: block if lock_group conflicts with any already-selected item
 			if (opt.lock_group) {
 				const conflicting = section.options.some(o =>
-					selections.value[o.item_code] && o.lock_group && o.lock_group !== opt.lock_group
+					selections.value[o.key] && o.lock_group && o.lock_group !== opt.lock_group
 				)
 				if (conflicting) return
 			}
-			selections.value[opt.item_code] = {
+			selections.value[opt.key] = {
 				...opt,
 				quantity: 1,
 				selected_variant: null
@@ -827,12 +885,12 @@ function toggleOption(section, opt) {
 
 function getSectionSelectedCount(section) {
 	return section.options.reduce((sum, opt) => {
-		return sum + (selections.value[opt.item_code]?.quantity || 0)
+		return sum + (selections.value[opt.key]?.quantity || 0)
 	}, 0)
 }
 
 function getSectionDistinctCount(section) {
-	return section.options.filter(o => selections.value[o.item_code]).length
+	return section.options.filter(o => selections.value[o.key]).length
 }
 
 function isSectionComplete(section) {
@@ -854,9 +912,9 @@ function isSectionComplete(section) {
 }
 
 function increaseQty(section, opt) {
-	if (!selections.value[opt.item_code]) return
+	if (!selections.value[opt.key]) return
 
-	const sel = selections.value[opt.item_code]
+	const sel = selections.value[opt.key]
 	const maxPerItem = sel.qty || Infinity
 
 	if (section.max_qty === 1) {
@@ -865,14 +923,14 @@ function increaseQty(section, opt) {
 		const qtyLimit = activeGroupQtyLimit.value < Infinity ? activeGroupQtyLimit.value : maxPerItem
 		const groupTotal = activeGroup.value
 			? (groupedSections.value[activeGroup.value.sectionIdx]?.groups[activeGroup.value.groupIdx]?.options || [])
-				.reduce((sum, o) => sum + (selections.value[o.item_code]?.quantity || 0), 0)
+				.reduce((sum, o) => sum + (selections.value[o.key]?.quantity || 0), 0)
 			: sel.quantity
 		if (groupTotal < qtyLimit && sel.quantity < maxPerItem) sel.quantity++
 	} else {
 		// Multi-choice: cap only by section total; per-item qty field is a default/unit hint,
 		// not a hard limit — the section max_qty is the real ceiling for each item type too.
 		const sectionTotalQty = section.options.reduce((sum, o) => {
-			return sum + (selections.value[o.item_code]?.quantity || 0)
+			return sum + (selections.value[o.key]?.quantity || 0)
 		}, 0)
 		const perItemMax = Math.max(section.max_qty || 1, maxPerItem)
 		if (sectionTotalQty < (section.max_qty || 999) && sel.quantity < perItemMax) {
@@ -882,12 +940,12 @@ function increaseQty(section, opt) {
 }
 
 function decreaseQty(opt) {
-	if (!selections.value[opt.item_code]) return
-	if (selections.value[opt.item_code].quantity > 1) {
-		selections.value[opt.item_code].quantity--
+	if (!selections.value[opt.key]) return
+	if (selections.value[opt.key].quantity > 1) {
+		selections.value[opt.key].quantity--
 	} else {
 		// qty would reach 0 — deselect the variant entirely
-		delete selections.value[opt.item_code]
+		delete selections.value[opt.key]
 	}
 }
 
@@ -903,13 +961,13 @@ function openVariantSelector(opt) {
 function handleVariantSelected(variant) {
 	if (!currentOptionForVariant.value) return
 	
-	const itemCode = currentOptionForVariant.value.item_code
+	const itemCode = currentOptionForVariant.value.key
 	
 	// If not already selected, select it first
 	if (!selections.value[itemCode]) {
 		// Find the section this option belongs to
 		const section = sections.value.find(s => 
-			s.options.some(o => o.item_code === itemCode)
+			s.options.some(o => o.key === itemCode)
 		)
 		if (section) {
 			toggleOption(section, currentOptionForVariant.value)
@@ -930,11 +988,48 @@ const selectedOptions = computed(() => {
 	return Object.values(selections.value)
 })
 
+// Add-ons picked for an option: from its variant picker and from the "+ Add" list
+function chosenAddons(opt) {
+	return [...(opt.selected_variant?.selected_addons || []), ...(opt.selected_addons || [])]
+}
+
 const totalExtras = computed(() => {
 	return selectedOptions.value.reduce((sum, opt) => {
-		return sum + (opt.extra_price * opt.quantity)
+		const addons = chosenAddons(opt).reduce((s, a) => s + (a.price || 0) * (a.qty || 1), 0)
+		return sum + ((opt.extra_price || 0) + addons) * opt.quantity
 	}, 0)
 })
+
+// "+ Add" list: the option's add-ons (those tied to a variant attribute only when it matches)
+function addonsFor(sel) {
+	const attrs = toAttributeList(sel.selected_variant?.attributes || sel.attributes)
+	return (sel.addons || []).filter(
+		(a) =>
+			!a.applicable_attribute ||
+			!a.applicable_value ||
+			attrs.some((x) => x.attribute === a.applicable_attribute && x.value === a.applicable_value),
+	)
+}
+
+function hasComboAddon(sel, addon) {
+	return (selections.value[sel.key]?.selected_addons || []).some((a) => a.item_code === addon.item_code)
+}
+
+function toggleComboAddon(sel, addon) {
+	const s = selections.value[sel.key]
+	if (!s) return
+	const list = s.selected_addons || (s.selected_addons = [])
+	const idx = list.findIndex((a) => a.item_code === addon.item_code)
+	if (idx >= 0) list.splice(idx, 1)
+	else
+		list.push({
+			item_code: addon.item_code,
+			item_name: addon.item_name,
+			price: addon.price || 0,
+			is_stock_item: addon.is_stock_item || 0,
+			qty: 1,
+		})
+}
 
 const grandTotal = computed(() => {
 	return (props.item?.rate || 0) + totalExtras.value
@@ -964,12 +1059,11 @@ function confirm() {
 		return
 	}
 
-	const sectionOf = (code) => sections.value.find(s => s.options.some(o => o.item_code === code))?.name || ""
 	// Recursive shape: a nested combo carries its own picks in `components`
 	const components = selectedOptions.value.map(opt => ({
 		item_code: opt.selected_variant ? opt.selected_variant.item_code : opt.item_code,
 		item_name: opt.selected_variant ? opt.selected_variant.label : opt.item_name,
-		section: sectionOf(opt.item_code),
+		section: opt.section || "",
 		variant_of: opt.selected_variant ? opt.item_code : (opt.variant_of || ""),
 		attributes: toAttributeList(opt.selected_variant?.attributes || opt.attributes),
 		is_combo: opt.is_combo || 0,
@@ -979,7 +1073,7 @@ function confirm() {
 		is_standalone: opt.is_standalone,
 		stock_uom: opt.stock_uom,
 		is_stock_item: opt.is_stock_item,
-		selected_addons: opt.selected_variant?.selected_addons || [],
+		selected_addons: chosenAddons(opt),
 		removed_ingredients: opt.selected_variant?.removed_ingredients || [],
 		removed_ingredient_names: opt.selected_variant?.removed_ingredient_names || [],
 		ingredients: opt.selected_variant?.ingredients || opt.ingredients || [],
@@ -997,6 +1091,8 @@ function confirm() {
 			// A Fixed nested combo: the kitchen expands its own Fixed / Default picks
 			is_combo: opt.is_combo || 0,
 			is_fixed: 1,
+			// "Without": not deducted from stock; the kitchen prints "Without <item>"
+			removed: removedFixed.value[opt.key] ? 1 : 0,
 			components: [],
 			quantity: opt.qty || 1,
 			extra_price: 0,

@@ -566,6 +566,15 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		return new Set([groupName])
 	}
 
+	// Manual POS order (Item.custom_pos_sort_order): lower first, unset (0) last, then by name
+	const comparePosOrder = (a, b) => {
+		const oa = Number(a.custom_pos_sort_order) || 0
+		const ob = Number(b.custom_pos_sort_order) || 0
+		if ((oa > 0) !== (ob > 0)) return oa > 0 ? -1 : 1
+		if (oa !== ob) return oa - ob
+		return (a.item_name || "").localeCompare(b.item_name || "")
+	}
+
 	const filteredItems = computed(() => {
 		// Step 1: Determine source items (search results or all items)
 		const sourceItems = searchTerm.value?.trim()
@@ -613,6 +622,13 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			} else {
 				// No filters - show all items as-is
 				list = sourceItems
+			}
+
+			// Browsing (not searching): keep the manual POS order — Sort Order first, then
+			// name — whatever order the items arrived in (server pages, offline cache).
+			// Search results keep their relevance order.
+			if (!searchTerm.value?.trim()) {
+				list = [...list].sort(comparePosOrder)
 			}
 
 			// Cache the filtered results for next time
@@ -817,6 +833,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 			const countPromise = !offline ? call("ecs_posnext.api.items.get_items_count", {
 				pos_profile: profile,
 				warehouse: getWarehouseParam(),
+				price_list: getPriceListParam(),
 			}).then(r => r?.message ?? r ?? 0).catch(countErr => {
 				log.warn("Could not fetch item count:", countErr.message)
 				return 0
@@ -1915,6 +1932,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 					pos_profile: posProfile.value,
 					item_group: group || undefined,
 					warehouse: getWarehouseParam(),
+					price_list: getPriceListParam(),
 				}).catch(err => {
 					log.warn("Could not fetch item count:", err.message)
 					return 0

@@ -126,12 +126,14 @@
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex-1">
                         <span v-if="child.is_addition" class="mr-2 text-xs text-white bg-sky-500 px-2 py-0.5 rounded font-black">NEW</span>
+                        <span v-if="child.section_name" class="text-base text-gray-400">{{ child.section_name }}: </span>
                         <span class="text-xl font-semibold">{{ child.item_name }}</span>
                         <span v-if="child.is_special" class="ml-2 text-xs text-red-300 bg-red-900 px-2 py-0.5 rounded font-bold">SPECIAL</span>
                       </div>
                       <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ child.qty }}</span>
                     </div>
                     <div v-if="child.component_options" class="text-sm text-sky-300 ml-2">{{ child.component_options }}</div>
+                    <div v-if="parseRemoved(child.addons).length" class="text-sm font-bold text-emerald-400 ml-2">+ {{ parseRemoved(child.addons).join(", ") }}</div>
                     <!-- Ingredient list: active + removed -->
                     <template v-if="computeIngredients(child.ingredients, child.removed_ingredients).active.length || computeIngredients(child.ingredients, child.removed_ingredients).removed.length">
                       <ul class="mt-1.5 ml-2 space-y-0.5">

@@ -972,27 +972,70 @@ def _append_packaging_items(invoice_doc):
     for item in invoice_doc.get("items", []):
         if not item.item_code or flt(item.qty) <= 0:
             continue
-        for pkg in _get_item_packaging(item.item_code, order_type):
-            if not pkg.item_code:
-                continue
-            stock_uom = frappe.get_cached_value("Item", pkg.item_code, "stock_uom")
-            conversion_factor = 1.0
-            if pkg.uom and pkg.uom != stock_uom:
-                conversion_factor = flt(frappe.db.get_value(
-                    "UOM Conversion Detail",
-                    {"parent": pkg.item_code, "uom": pkg.uom},
-                    "conversion_factor",
-                )) or 1.0
-            invoice_doc.append("packed_items", {
-                "parent_item": item.item_code,
-                "item_code": pkg.item_code,
-                "qty": flt(pkg.qty or 1) * conversion_factor * flt(item.qty),
-                "uom": stock_uom,
-                "conversion_factor": 1.0,
-                "posa_row_id": PACKAGING_ROW_PREFIX + cstr(item.get("posa_row_id")),
-                "warehouse": item.get("warehouse"),
-                "rate": 0,
-            })
+        row_id = PACKAGING_ROW_PREFIX + cstr(item.get("posa_row_id"))
+        _append_item_packaging(invoice_doc, item, item.item_code, order_type, flt(item.qty), row_id)
+
+        # Every level of a combo carries its own packaging (the sandwich's wrap, the rice
+        # box inside a meal…), not only the outer item.
+        components = item.get("custom_selected_components")
+        if components:
+            try:
+                components = json.loads(components) if isinstance(components, str) else components
+            except (ValueError, TypeError):
+                components = []
+            _append_component_packaging(invoice_doc, item, components, order_type, flt(item.qty), row_id)
+
+
+def _append_component_packaging(invoice_doc, item, components, order_type, factor, row_id, depth=0):
+    """Packaging of each picked component (and its add-ons), recursing into nested combos.
+
+    A component's quantity is per unit of its parent, so it is multiplied down the tree.
+    Fixed items the cashier marked "Without" were not served and take no packaging.
+    """
+    if depth >= 10 or not isinstance(components, list):
+        return
+    for comp in components:
+        if not isinstance(comp, dict) or not comp.get("item_code") or cint(comp.get("removed")):
+            continue
+        qty = flt(comp.get("quantity") or comp.get("qty") or 1) * factor
+        _append_item_packaging(invoice_doc, item, comp["item_code"], order_type, qty, row_id)
+        for addon in comp.get("selected_addons") or []:
+            if isinstance(addon, dict) and addon.get("item_code"):
+                _append_item_packaging(
+                    invoice_doc, item, addon["item_code"], order_type, flt(addon.get("qty") or 1) * qty, row_id
+                )
+        _append_component_packaging(
+            invoice_doc, item, comp.get("components") or [], order_type, qty, row_id, depth + 1
+        )
+
+
+def _append_item_packaging(invoice_doc, item, item_code, order_type, qty, row_id):
+    """Add packed rows for one item's packaging, for `qty` units of it on invoice line `item`."""
+    try:
+        packaging = _get_item_packaging(item_code, order_type)
+    except frappe.DoesNotExistError:
+        return  # a component code that no longer exists must not block the sale
+    for pkg in packaging:
+        if not pkg.item_code:
+            continue
+        stock_uom = frappe.get_cached_value("Item", pkg.item_code, "stock_uom")
+        conversion_factor = 1.0
+        if pkg.uom and pkg.uom != stock_uom:
+            conversion_factor = flt(frappe.db.get_value(
+                "UOM Conversion Detail",
+                {"parent": pkg.item_code, "uom": pkg.uom},
+                "conversion_factor",
+            )) or 1.0
+        invoice_doc.append("packed_items", {
+            "parent_item": item.item_code,
+            "item_code": pkg.item_code,
+            "qty": flt(pkg.qty or 1) * conversion_factor * qty,
+            "uom": stock_uom,
+            "conversion_factor": 1.0,
+            "posa_row_id": row_id,
+            "warehouse": item.get("warehouse"),
+            "rate": 0,
+        })
 
 
 def _fill_missing_packed_items(invoice_doc):

@@ -572,8 +572,10 @@ export function useInvoice() {
 		}
 	}
 
-	function updateItemRate(itemCode, rate, isManualEdit = false) {
-		const item = invoiceItems.value.find((i) => i.item_code === itemCode)
+	function updateItemRate(itemCode, rate, isManualEdit = false, rowId = null) {
+		const item = rowId
+			? invoiceItems.value.find((i) => i.posa_row_id === rowId)
+			: invoiceItems.value.find((i) => i.item_code === itemCode)
 		if (item) {
 			// Store old values before update for incremental cache adjustment
 			// Use effective rate (manually edited rate or price_list_rate)
@@ -617,8 +619,10 @@ export function useInvoice() {
 		}
 	}
 
-	function updateItemDiscount(itemCode, discountPercentage) {
-		const item = invoiceItems.value.find((i) => i.item_code === itemCode)
+	function updateItemDiscount(itemCode, discountPercentage, rowId = null) {
+		const item = rowId
+			? invoiceItems.value.find((i) => i.posa_row_id === rowId)
+			: invoiceItems.value.find((i) => i.item_code === itemCode)
 		if (item) {
 			// Validate discount percentage (0-100)
 			let validDiscount = Number.parseFloat(discountPercentage) || 0
@@ -981,6 +985,7 @@ export function useInvoice() {
 				// recipe item deducts its ingredients (minus removed ones), anything
 				// else deducts itself. Bundles left unexpanded are expanded server-side.
 				const addComponent = (comp, factor) => {
+					if (comp.removed) return // fixed item marked "Without": nothing to issue
 					const qty = (comp.quantity || comp.qty || 1) * factor
 					if (comp.components?.length) {
 						comp.components.forEach((child) => addComponent(child, qty))

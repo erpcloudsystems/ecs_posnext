@@ -1692,11 +1692,15 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @returns {Object|undefined} Existing item or undefined
 	 */
 	function findItemWithUom(itemCode, targetUom, excludeItem = null) {
+		// Combo rows with their own selections are different orders of the same item —
+		// never merge one into another.
+		if (excludeItem?.components?.length) return undefined
 		return invoiceItems.value.find(
 			(item) =>
 				item.item_code === itemCode &&
 				item.uom === targetUom &&
-				item !== excludeItem,
+				item !== excludeItem &&
+				!item.components?.length,
 		)
 	}
 
@@ -1783,10 +1787,17 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	 * @param {string} itemCode - Item code
 	 * @param {Object} updates - Updated details
 	 * @param {string|null} currentUom - Current UOM (required when same item has multiple UOMs)
+	 * @param {string|null} rowId - posa_row_id of the exact row; defaults to updates.posa_row_id.
+	 *                              Takes precedence over item_code/uom, so editing one of two rows
+	 *                              of the same item (e.g. a combo with different selections) only
+	 *                              changes that row.
 	 */
-	async function updateItemDetails(itemCode, updates, currentUom = null) {
+	async function updateItemDetails(itemCode, updates, currentUom = null, rowId = null) {
 		try {
-			const cartItem = findCartItem(itemCode, currentUom)
+			rowId = rowId || updates?.posa_row_id
+			const cartItem =
+				(rowId && invoiceItems.value.find((i) => i.posa_row_id === rowId)) ||
+				findCartItem(itemCode, currentUom)
 			if (!cartItem) {
 				throw new Error("Item not found in cart")
 			}

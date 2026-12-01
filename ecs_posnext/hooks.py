@@ -105,6 +105,8 @@ fixtures = [
 					"Sales Invoice-posa_is_printed",
 					"Item-custom_company",
 					"Item-custom_allow_rate_edit",
+					"Item-custom_pos_sort_order",
+					"Item Group-custom_pos_sort_order",
 					"POS Profile-posa_cash_mode_of_payment",
 					"POS Profile-posa_allow_delete",
 					"POS Profile-posa_block_sale_beyond_available_qty",
@@ -300,7 +302,9 @@ doc_events = {
 			"ecs_posnext.api.wallet.validate_wallet_payment",
 			"ecs_posnext.api.business_day.guard_closed_business_day",
 			# Cash refunds must sit on the branch's open cashier shift (blocks if none).
-			"ecs_posnext.api.business_day.bind_cash_refund_on_validate"
+			"ecs_posnext.api.business_day.bind_cash_refund_on_validate",
+			# A return reverses exactly the components its sale deducted (every combo level).
+			"ecs_posnext.api.sales_invoice_hooks.mirror_return_packed_items"
 		],
 		"before_cancel": [
 			"ecs_posnext.api.business_day.block_closed_period_invoice_cancel",

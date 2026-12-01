@@ -5,7 +5,9 @@ import { offlineState } from "./offlineState"
 // Cache structure definition - modify this when cache structure changes
 const CACHE_STRUCTURE = {
 	// Define what gets cached
-	items: ["item_code", "item_name", "item_group", "barcodes", "price", "stock", "custom_allow_rate_edit"],
+	// custom_pos_sort_order: adding it also flushes items cached before unpriced items
+	// were filtered out by Price List (a structure change clears the item cache)
+	items: ["item_code", "item_name", "item_group", "barcodes", "price", "stock", "custom_allow_rate_edit", "custom_pos_sort_order"],
 	customers: ["name", "customer_name", "mobile_no", "email_id"],
 	item_prices: ["price_list", "item_code", "price"],
 	local_stock: ["item_code", "warehouse", "actual_qty"],

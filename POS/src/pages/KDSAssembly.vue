@@ -167,6 +167,11 @@
               <button @click="dismissAddition(order)" class="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold shrink-0">✓ Checked</button>
             </div>
 
+            <!-- Order type first -->
+            <div class="px-3.5 py-1.5 text-center text-base font-black tracking-wider" :style="{ background: baseTypeMeta(order).color, color: '#fff' }">
+              {{ baseTypeMeta(order).label }}
+            </div>
+
             <!-- Card header — background tinted by the timer state (green / amber / red) -->
             <div class="flex items-center justify-between px-3.5 pt-3.5 pb-2" :style="{ backgroundColor: statusColor(order) + '33' }">
               <div class="flex items-center gap-2.5">
@@ -186,12 +191,9 @@
               </div>
             </div>
 
-            <!-- Order type badge (+ payment type under it) + who -->
+            <!-- Payment type + who -->
             <div class="flex items-start justify-between px-3.5 pb-2">
               <div class="flex flex-col items-start gap-1">
-                <span class="text-[10px] font-black px-2 py-1 rounded tracking-wider" :style="{ background: baseTypeMeta(order).color, color: '#fff' }">
-                  {{ baseTypeMeta(order).label }}
-                </span>
                 <span v-if="payMeta(order)" class="text-[9px] font-black tracking-wider" :style="{ color: payMeta(order).color }">
                   {{ payMeta(order).emoji }} {{ payMeta(order).labelEn }}
                 </span>
@@ -210,45 +212,51 @@
               📝 {{ order.order_note }}
             </div>
 
-            <!-- Items -->
+            <!-- Items: in the order they were added; the same item with different picks stays in its own block -->
             <div class="flex-1 px-3.5 py-2.5 space-y-3">
               <div v-for="(group, gi) in groupedItems(order)" :key="group.name ? group.name + '-' + gi : gi">
-                <div class="flex items-start justify-between gap-2 mb-1.5">
+                <!-- Item title with one checkbox for the whole item -->
+                <div class="flex items-start gap-2 mb-1.5" dir="rtl">
+                  <button
+                    type="button"
+                    @click="toggleItemCheck(order, group)"
+                    class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5"
+                    :class="isItemChecked(order, group) ? 'bg-emerald-500' : 'border-2 border-neutral-500'"
+                  >
+                    <svg v-if="isItemChecked(order, group)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  </button>
+                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="{ 'text-neutral-500 line-through': isItemChecked(order, group) }">
+                    <span v-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>{{ group.item_name }}
+                  </span>
                   <span class="text-2xl font-black text-yellow-300 shrink-0">×{{ fmtQty(group.qty) }}</span>
-                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" dir="rtl">{{ group.item_name }}</span>
                 </div>
 
-                <div class="space-y-1">
-                  <div
-                    v-for="(row, ri) in componentRows(group)"
-                    :key="ri"
-                    class="flex items-start gap-2 text-sm"
-                  >
-                    <span
-                      class="w-4 h-4 rounded flex items-center justify-center shrink-0 mt-0.5"
-                      :class="row.ready ? 'bg-emerald-500' : 'border border-neutral-600'"
-                    >
-                      <svg v-if="row.ready" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
-                    </span>
-                    <span class="text-neutral-200 flex-1 min-w-0 text-right leading-tight break-words whitespace-normal" dir="rtl" :class="{ 'line-through text-neutral-600': row.removed }" :style="{ paddingInlineStart: row.indent + 'rem' }">
-                      <span v-if="row.isAddition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded mr-1 align-middle">NEW</span><span v-if="row.indent" class="text-indigo-400">↳ </span>{{ row.name }}
-                      <span v-if="row.options" class="block text-xs text-sky-300">{{ row.options }}</span>
-                      <span v-for="(ri, rix) in row.removedIngredients" :key="'cr'+rix" class="block text-xs text-red-400 line-through">✕ {{ ri.item_name || ri }}</span>
-                    </span>
-                    <span class="font-mono font-bold text-xs shrink-0" :class="row.ready ? 'text-emerald-400' : 'text-neutral-500'">{{ row.done }}/{{ row.total }}</span>
-                  </div>
-                  <!-- per-item (component) note -->
-                  <div v-for="(row, ni) in componentRows(group)" :key="'n'+ni">
-                    <div v-if="row.note" class="text-base font-semibold text-amber-300/90 text-right pr-6" dir="rtl">📝 {{ row.note }}</div>
+                <div class="space-y-1 pr-8" dir="rtl">
+                  <!-- The item's own changes (a simple item, or the combo as a whole) -->
+                  <div v-if="ingredientNames(group.ingredients).length" class="text-xs text-neutral-400">• {{ ingredientNames(group.ingredients).join(" • ") }}</div>
+                  <div v-for="(ri, idx) in parseRemoved(group.removed_ingredients)" :key="'r'+idx" class="text-sm font-bold text-red-500" :class="{ 'line-through font-normal text-red-400': !ri.without }">
+                    {{ ri.without ? __('Without {0}', [ri.item_name]) : '✕ ' + (ri.item_name || ri) }}
                   </div>
 
-                  <!-- removed ingredients on the group -->
-                  <div v-for="(ri, idx) in parseRemoved(group.removed_ingredients)" :key="'r'+idx" class="flex items-center gap-2 text-xs text-red-400">
-                    <span class="w-4 text-center">✕</span>
-                    <span class="flex-1 text-right line-through" dir="rtl">{{ ri.item_name || ri }}</span>
+                  <!-- Picks: Section: Selection, nested picks indented under their parent -->
+                  <div v-for="(row, ri) in componentRows(group)" :key="ri" :style="{ paddingInlineStart: row.indent + 'rem' }">
+                    <div class="text-sm leading-tight break-words whitespace-normal" :class="row.ready ? 'text-neutral-500' : 'text-neutral-100'">
+                      <span v-if="row.isAddition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>
+                      <span v-if="row.indent" class="text-indigo-400">↳ </span>
+                      <span v-if="row.section" class="text-neutral-400">{{ row.section }}: </span>
+                      <span class="font-bold">{{ row.name }}</span>
+                      <span v-if="row.qty > 1" class="font-black text-yellow-300"> ×{{ fmtQty(row.qty) }}</span>
+                    </div>
+                    <div v-if="row.options" class="text-xs text-sky-300">{{ row.options }}</div>
+                    <div v-if="row.ingredients.length" class="text-xs text-neutral-400">• {{ row.ingredients.join(" • ") }}</div>
+                    <div v-if="row.addons.length" class="text-sm font-bold text-emerald-400">+ {{ row.addons.join(" + ") }}</div>
+                    <div v-for="(rm, rix) in row.removedIngredients" :key="'cr'+rix" class="text-sm" :class="rm.without ? 'font-bold text-red-500' : 'text-red-400 line-through'">
+                      {{ rm.without ? __('Without {0}', [rm.item_name]) : '✕ ' + (rm.item_name || rm) }}
+                    </div>
+                    <div v-if="row.note" class="mt-1 px-2 py-1 rounded-md border border-amber-400/60 bg-amber-500/10 text-amber-200 text-sm font-semibold">📝 {{ row.note }}</div>
                   </div>
 
-                  <div v-if="group.special_notes" class="text-base font-semibold text-amber-300/90 text-right pt-0.5" dir="rtl">📝 {{ group.special_notes }}</div>
+                  <div v-if="group.special_notes" class="mt-1 px-2 py-1 rounded-md border border-amber-400/60 bg-amber-500/10 text-amber-200 text-sm font-semibold">📝 {{ group.special_notes }}</div>
                 </div>
               </div>
             </div>
@@ -532,6 +540,10 @@ const averageLabel = computed(() => {
 })
 
 // ── Combo helpers ────────────────────────────────────────────────────
+// The fixed recipe lines of an item (sauce, lettuce…), by name — not its whole recipe
+function ingredientNames(raw) {
+  return parseRemoved(raw).filter((i) => i && i.fixed).map((i) => i.item_name || i.item_code)
+}
 function parseRemoved(raw) {
   if (!raw) return []
   try { const p = typeof raw === "string" ? JSON.parse(raw) : raw; return Array.isArray(p) ? p : [] }
@@ -568,23 +580,66 @@ function isReady(it) {
 }
 // Rows shown under a group's title: its components (with their own notes), or the
 // item itself if simple (its note is rendered once via group.special_notes).
+// Lines under an item's title: only what the cashier picked — fixed parts are made at
+// their stations and never listed here. Rows already arrive in Combo Components order
+// (section, then item; nested picks right under their parent), so they are only grouped:
+// the same pick twice at the same place shows once as "Buffalo ×2".
 function componentRows(group) {
-  if (group.children.length) {
-    return group.children.map((c) => {
-      const total = fmtQty(c.qty)
-      const ready = isReady(c)
-      return {
-        name: c.item_name, total, done: ready ? total : 0, ready, note: c.special_notes || "", isAddition: !!c.is_addition,
-        // Nested combo picks sit under their parent component
-        indent: Math.max((c.component_level || 1) - 1, 0) * 1.25,
-        options: c.component_options || "",
-        removedIngredients: parseRemoved(c.removed_ingredients),
-      }
-    })
+  const lines = []
+  const byKey = {}
+  for (const c of group.children) {
+    if (c.is_fixed) continue
+    const line = {
+      name: c.item_name,
+      section: c.section_name || "",
+      qty: Number(c.qty) || 0,
+      ready: isReady(c),
+      note: c.special_notes || "",
+      isAddition: !!c.is_addition,
+      // Nested combo picks sit under their parent component
+      indent: Math.max((c.component_level || 1) - 1, 0) * 1.25,
+      options: c.component_options || "",
+      removedIngredients: parseRemoved(c.removed_ingredients),
+      addons: parseRemoved(c.addons),
+      // Recipe ingredients by name only — never their grams
+      ingredients: ingredientNames(c.ingredients),
+    }
+    const key = JSON.stringify([c.component_level, c.parent_component, line.name, line.options, line.note,
+      line.addons, line.removedIngredients, line.ingredients, line.isAddition])
+    const same = byKey[key]
+    if (same) {
+      same.qty += line.qty
+      same.ready = same.ready && line.ready
+      if (same.section !== line.section) same.section = ""  // First / Second Sauce → just "Buffalo ×2"
+      continue
+    }
+    byKey[key] = line
+    lines.push(line)
   }
-  const total = fmtQty(group.qty)
-  const ready = isReady(group)
-  return [{ name: group.item_name, total, done: ready ? total : 0, ready, note: "", isAddition: !!group.is_addition, indent: 0, options: "", removedIngredients: [] }]
+  return lines
+}
+
+// One tick per item (the whole block): the assembler's own check, shown ticked on its own
+// once every station has finished the item. Kept per screen in this browser only.
+const ITEM_CHECKS_KEY = "kds_assembly_item_checks"
+const checkedItems = ref(loadItemChecks())
+function loadItemChecks() {
+  try { return new Set(JSON.parse(localStorage.getItem(ITEM_CHECKS_KEY) || "[]")) } catch (_) { return new Set() }
+}
+function itemCheckKey(order, group) {
+  return order.name + "|" + (group.combo_group_id || group.name || group.item_code)
+}
+function isItemChecked(order, group) {
+  if (checkedItems.value.has(itemCheckKey(order, group))) return true
+  const rows = [group, ...group.children].filter((r) => r.kds_station)
+  return rows.length > 0 && rows.every(isReady)
+}
+function toggleItemCheck(order, group) {
+  const key = itemCheckKey(order, group)
+  const next = new Set(checkedItems.value)
+  next.has(key) ? next.delete(key) : next.add(key)
+  checkedItems.value = next
+  try { localStorage.setItem(ITEM_CHECKS_KEY, JSON.stringify([...next].slice(-500))) } catch (_) { /* storage blocked */ }
 }
 function canMarkDone(order) {
   const items = order.items || []

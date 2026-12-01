@@ -392,18 +392,21 @@ def on_sales_invoice_cancel(doc, method=None):
 
 
 def _format_component_options(comp):
-    """One readable line of what was picked for a component: section, variant
-    attributes and add-ons, e.g. "Drink · Size: Large · + Ice"."""
+    """One readable line of a component's variant attributes, e.g. "Size: Large".
+
+    The section goes to the row's own section_name and add-ons to its addons field."""
     parts = []
-    if comp.get("section"):
-        parts.append(comp["section"])
     for attr in comp.get("attributes") or []:
         if isinstance(attr, dict) and attr.get("value"):
             parts.append("{0}: {1}".format(attr.get("attribute"), attr.get("value")))
-    addons = [a.get("item_name") or a.get("item_code") for a in comp.get("selected_addons") or [] if isinstance(a, dict)]
-    if addons:
-        parts.append("+ " + ", ".join(addons))
+    # Add-ons are not part of this line: they go to the row's own `addons` field (green)
     return " · ".join(parts)
+
+
+def _addon_names(comp):
+    """JSON list of the add-ons ordered with a component, for KDS Order Item.addons."""
+    names = [a.get("item_name") or a.get("item_code") for a in comp.get("selected_addons") or [] if isinstance(a, dict)]
+    return json.dumps(names) if names else ""
 
 
 def _split_fixed_ingredients(ingredients):
@@ -421,6 +424,7 @@ def _split_fixed_ingredients(ingredients):
                 "item_name": ing.get("item_name") or ing.get("item_code"),
                 "quantity": flt(ing.get("qty")) or 1,
                 "is_fixed": 1,
+                "from_recipe": 1,
             })
         else:
             plain.append(ing)
@@ -446,7 +450,7 @@ def _combo_default_picks(item_code):
         picks.append({
             "item_code": r.item_code,
             "item_name": frappe.get_cached_value("Item", r.item_code, "item_name") or r.item_code,
-            "section": r.section_name or "",
+            "section": r.section_name or _("Default Section"),
             "quantity": flt(r.qty) or 1,
             "is_fixed": cint(r.is_fixed),
             "components": [],
@@ -454,21 +458,98 @@ def _combo_default_picks(item_code):
     return picks
 
 
+def _mark_without(row, comp):
+    """Record a fixed component the cashier took out ("Without") on the row it belongs to.
+
+    It goes into that row's removed_ingredients, which every kitchen screen and the
+    kitchen receipt already print; `without` lets the screens show "Without <item>"."""
+    if row is None:
+        return
+    try:
+        removed = json.loads(row.get("removed_ingredients") or "[]")
+    except Exception:
+        removed = []
+    removed.append({
+        "item_code": comp.get("item_code"),
+        "item_name": comp.get("item_name") or comp.get("item_code"),
+        "without": 1,
+    })
+    row["removed_ingredients"] = json.dumps(removed)
+
+
+def _add_ingredient_name(row, comp):
+    """List a recipe line by name only under the row it belongs to (no grams on the ticket)."""
+    if row is None:
+        return
+    try:
+        ingredients = json.loads(row.get("ingredients") or "[]")
+    except Exception:
+        ingredients = []
+    # `fixed` marks lines that used to be rows of their own; the Assembly screen lists only those
+    ingredients.append({"item_code": comp.get("item_code"), "item_name": comp.get("item_name") or comp.get("item_code"), "fixed": 1})
+    row["ingredients"] = json.dumps(ingredients)
+
+
+def _sort_components(components, combo_code):
+    """Ticket order for one level of a combo: the Combo Components table order (section
+    first, then the item within it), not the order the cashier tapped; fixed parts last.
+    Picks the table doesn't know keep their relative order (the sort is stable)."""
+    if not combo_code or not components:
+        return components or []
+    rows = frappe.get_all(
+        "Combo Component",
+        filters={"parent": combo_code, "parenttype": "Item"},
+        fields=["section_name", "item_code", "idx"],
+        order_by="idx",
+    )
+    if not rows:
+        variant_of = frappe.db.get_value("Item", combo_code, "variant_of")
+        if variant_of:
+            return _sort_components(components, variant_of)
+    section_pos, item_pos = {}, {}
+    for r in rows:
+        section = r.section_name or _("Default Section")
+        section_pos.setdefault(section, r.idx)
+        item_pos.setdefault((section, r.item_code), r.idx)
+
+    def key(comp):
+        if not isinstance(comp, dict):
+            return (2, 0, 0)
+        section = comp.get("section") or ""
+        pos = item_pos.get((section, comp.get("variant_of") or "")) or item_pos.get((section, comp.get("item_code")))
+        return (1 if cint(comp.get("is_fixed")) else 0, section_pos.get(section, 10**6), pos or 10**6)
+
+    return sorted(components, key=key)
+
+
 def _append_component_rows(items_rows, components, combo_name, group_id, invoice_name,
-                           is_addition, added_at, level=1, parent_component="", factor=1):
+                           is_addition, added_at, level=1, parent_component="", factor=1,
+                           parent_row=None, combo_code=None):
     """Flatten a (possibly nested) combo selection into KDS rows in display order.
 
     Each row keeps the top-level combo name/group so existing screens still group
     it under its order line; component_level / parent_component describe nesting.
     Quantities inside a nested combo are multiplied by that combo's own quantity.
     """
-    for comp in components or []:
+    for comp in _sort_components(components, combo_code):
         if not isinstance(comp, dict):
+            continue
+        if cint(comp.get("removed")):
+            # Fixed item marked "Without": nothing to prepare, shown on its parent instead
+            _mark_without(parent_row, comp)
+            continue
+        recipe_line = cint(comp.get("from_recipe")) and not comp.get("components")
+        if recipe_line and not _get_item_kds_station(comp.get("item_code") or ""):
+            # A recipe line (sauce, lettuce, bread…) is not something to prepare on its own:
+            # the kitchen sees its name in the item's ingredient list, never its grams.
+            _add_ingredient_name(parent_row, comp)
             continue
         comp_code = comp.get("item_code") or ""
         comp_station = _get_item_kds_station(comp_code)
         removed_names = comp.get("removed_ingredient_names") or []
-        qty = flt(comp.get("quantity") or 1) * factor
+        # A recipe line with its own station (the fries in a meal) is one portion per dish,
+        # not its recipe weight
+        qty = factor if recipe_line else flt(comp.get("quantity") or 1) * factor
         nested_picks = comp.get("components") or []
         if not nested_picks and level < 5:  # depth guard against a combo that contains itself
             nested_picks = _combo_default_picks(comp_code)
@@ -480,6 +561,7 @@ def _append_component_rows(items_rows, components, combo_name, group_id, invoice
             removed_names = [code_to_name.get(c, c) for c in comp.get("removed_ingredients")]
         all_ingredients, fixed_children = _split_fixed_ingredients(raw_ingredients)
         children = nested_picks or fixed_children
+        row_index = len(items_rows)
         items_rows.append({
             "item_code": comp_code,
             "item_name": comp.get("item_name") or comp_code,
@@ -498,6 +580,9 @@ def _append_component_rows(items_rows, components, combo_name, group_id, invoice
             "component_level": level,
             "parent_component": parent_component,
             "component_options": _format_component_options(comp),
+            "section_name": comp.get("section") or "",
+            "is_fixed": 1 if cint(comp.get("is_fixed")) else 0,
+            "addons": _addon_names(comp),
             "is_addition": 1 if is_addition else 0,
             "added_at": added_at,
             "source_invoice": invoice_name,
@@ -506,6 +591,7 @@ def _append_component_rows(items_rows, components, combo_name, group_id, invoice
             _append_component_rows(
                 items_rows, children, combo_name, group_id, invoice_name, is_addition, added_at,
                 level=level + 1, parent_component=comp.get("item_name") or comp_code, factor=qty,
+                parent_row=items_rows[row_index], combo_code=comp_code,
             )
 
 
@@ -580,7 +666,8 @@ def _build_kds_items_rows(doc, is_addition=False):
         # Expand each component into its own KDS Order Item at its own station;
         # a nested combo's picks follow it one level deeper.
         _append_component_rows(
-            items_rows, components, item.item_name, group_id, doc.name, is_addition, added_at
+            items_rows, components, item.item_name, group_id, doc.name, is_addition, added_at,
+            parent_row=items_rows[-1], combo_code=item.item_code,
         )
 
     return items_rows
@@ -786,7 +873,8 @@ def get_active_orders(branch=None):
                     "is_special", "special_notes", "station_status",
                     "selected_components", "ingredients", "removed_ingredients",
                     "is_component", "combo_item_name", "combo_group_id",
-                    "component_level", "parent_component", "component_options",
+                    "component_level", "parent_component", "component_options", "addons",
+                    "section_name", "is_fixed",
                     "is_addition", "added_at"],
             order_by="idx asc",
         )
@@ -868,7 +956,8 @@ def get_station_orders(station, branch=None):
                     "is_special", "special_notes", "station_status",
                     "selected_components", "ingredients", "removed_ingredients",
                     "is_component", "combo_item_name", "combo_group_id",
-                    "component_level", "parent_component", "component_options",
+                    "component_level", "parent_component", "component_options", "addons",
+                    "section_name", "is_fixed",
                     "is_addition", "added_at"],
             order_by="idx asc",
         )
