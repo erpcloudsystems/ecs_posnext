@@ -189,37 +189,54 @@ def handle_paymob_result(invoice_name, success, txn_id=None, source="webhook"):
 
 def _inquire(invoice_name):
     """Ask Paymob for the latest transaction of this invoice.
-    Returns ("Paid"|"Failed"|"Pending", txn_id) or (None, None) when unknown."""
+
+    Returns (status, txn_id, error):
+      status = "Paid" | "Failed" | "Pending", or None when Paymob has no transaction yet
+      error  = message when Paymob could not be asked (bad key, network, WAF ...)
+
+    Paymob's transaction_inquiry only accepts POST (a GET is rejected by its WAF
+    with 403, which used to be read as "not paid yet" — so the check never worked).
+    """
     import requests
 
     secret_key = frappe.get_single("Paymob Settings Integration").get_password("secret_key", raise_exception=False)
     if not secret_key:
-        return None, None
+        return None, None, _("Paymob secret key is not set in Paymob Settings Integration")
     try:
-        r = requests.get(
+        r = requests.post(
             INQUIRY_URL,
-            params={"merchant_order_id": merchant_order_id(invoice_name)},
-            headers={"Authorization": f"Token {secret_key}"},
+            json={"merchant_order_id": merchant_order_id(invoice_name)},
+            headers={"Authorization": f"Token {secret_key}", "Content-Type": "application/json"},
             timeout=15,
         )
-        if r.status_code >= 400:
-            return None, None  # 404: customer has not opened / paid the link yet
-        data = r.json()
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Payment link inquiry failed for {invoice_name}")
-        return None, None
+        return None, None, _("Could not reach Paymob")
+
+    if r.status_code == 404:
+        return None, None, None  # customer has not opened / paid the link yet
+    if r.status_code >= 400:
+        frappe.log_error(
+            f"HTTP {r.status_code}: {r.text[:1000]}", f"Payment link inquiry failed for {invoice_name}"
+        )
+        return None, None, _("Paymob returned HTTP {0}").format(r.status_code)
+    try:
+        data = r.json()
+    except Exception:
+        frappe.log_error(r.text[:1000], f"Payment link inquiry: invalid response for {invoice_name}")
+        return None, None, _("Invalid response from Paymob")
 
     transactions = data if isinstance(data, list) else data.get("results") or [data]
     transactions = [t for t in transactions if isinstance(t, dict) and t.get("id")]
     if not transactions:
-        return None, None
+        return None, None, None
     txn = next((t for t in transactions if t.get("success")), transactions[0])
     txn_id = str(txn.get("id") or "")
     if txn.get("success"):
-        return "Paid", txn_id
+        return "Paid", txn_id, None
     if txn.get("pending"):
-        return "Pending", txn_id
-    return "Failed", txn_id
+        return "Pending", txn_id, None
+    return "Failed", txn_id, None
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +289,7 @@ def check_payment_link_status(invoice_name):
     if docstatus == 2:
         return {"status": "Cancelled", "submitted": False}
 
-    result, txn_id = _inquire(invoice_name)
+    result, txn_id, error = _inquire(invoice_name)
     if result == "Paid" or (status == "Paid" and result is None):
         # Paid (or already marked paid by the webhook but the submit failed): submit now.
         settle_paid_invoice(invoice_name, txn_id, source="cashier check")
@@ -281,7 +298,7 @@ def check_payment_link_status(invoice_name):
         _set_status(invoice_name, "Failed", txn_id=txn_id)
         frappe.db.commit()
         return {"status": "Failed", "submitted": False}
-    return {"status": status or "Pending", "submitted": False}
+    return {"status": status or "Pending", "submitted": False, "error": error}
 
 
 def check_pending_payment_links():

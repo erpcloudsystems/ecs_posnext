@@ -182,6 +182,7 @@ async function checkStatus(row) {
 		const data = res?.message || res || {}
 		if (data.submitted) showSuccess(__("{0} is paid and has been submitted", [row.name]))
 		else if (data.status === "Failed") showWarning(__("The payment for {0} failed", [row.name]))
+		else if (data.error) showError(__("Could not check the payment status: {0}", [data.error]))
 		else showWarning(__("{0} is not paid yet", [row.name]))
 		await load()
 	} catch (e) {

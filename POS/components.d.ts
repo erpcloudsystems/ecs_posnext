@@ -12,6 +12,7 @@ declare module 'vue' {
     AttendanceDialog: typeof import('./src/components/sale/AttendanceDialog.vue')['default']
     AutocompleteSelect: typeof import('./src/components/common/AutocompleteSelect.vue')['default']
     BatchSerialDialog: typeof import('./src/components/sale/BatchSerialDialog.vue')['default']
+    BranchVisitorsDialog: typeof import('./src/components/sale/BranchVisitorsDialog.vue')['default']
     BundleDialog: typeof import('./src/components/sale/BundleDialog.vue')['default']
     CardApprovalDialog: typeof import('./src/components/sale/CardApprovalDialog.vue')['default']
     CheckboxField: typeof import('./src/components/settings/CheckboxField.vue')['default']

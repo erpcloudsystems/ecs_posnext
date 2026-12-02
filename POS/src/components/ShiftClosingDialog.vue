@@ -643,11 +643,12 @@ async function loadClosingData() {
 	}
 }
 
-// Loyalty redemptions and bank transfers aren't counted by the cashier: actual always equals expected
+// Loyalty redemptions, bank transfers and Paymob aren't counted by the cashier: actual always equals expected
 function isAutoMatchedPayment(payment, data = closingData.value) {
 	const loyaltyMode = data?.loyalty_mode_of_payment || "Loyalty"
 	const bankTransferMode = data?.bank_transfer_mode_of_payment || "Bank Transfer"
-	return [loyaltyMode, bankTransferMode].includes(payment?.mode_of_payment)
+	const paymobMode = data?.paymob_mode_of_payment || "Paymob"
+	return [loyaltyMode, bankTransferMode, paymobMode].includes(payment?.mode_of_payment)
 }
 
 function calculateDifference(payment) {
