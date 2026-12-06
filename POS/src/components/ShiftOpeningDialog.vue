@@ -4,6 +4,101 @@
       <div class="flex flex-col gap-6">
         <!-- Step 1: Select POS Profile -->
         <div v-if="step === 1" class="flex flex-col gap-4">
+          <!-- Shift handover: open shifts another cashier holds on my POS Profiles -->
+          <div v-if="takeoverShifts.length > 0">
+            <label class="block text-sm font-medium text-gray-700 mb-2 text-start">
+              {{ __('Take Over an Open Shift') }}
+            </label>
+            <div class="grid grid-cols-1 gap-3">
+              <div
+                v-for="shift in takeoverShifts"
+                :key="shift.name"
+                class="p-4 border border-amber-200 bg-amber-50 rounded-lg"
+              >
+               <div class="flex items-center justify-between gap-3">
+                <div class="text-start min-w-0">
+                  <h3 class="font-medium text-gray-900 truncate">{{ shift.pos_profile }}</h3>
+                  <p class="text-xs text-gray-600 mt-1">
+                    {{ __('With: {0}', [shift.current_cashier_name]) }}
+                    <span v-if="shift.opened_by !== shift.current_cashier"> · {{ __('Opened by: {0}', [shift.opened_by_name]) }}</span>
+                  </p>
+                  <p class="text-xs text-gray-500">{{ formatDateTime(shift.period_start_date) }} · {{ shift.name }}</p>
+                </div>
+                <Button
+                  v-if="cashTarget !== shift.name"
+                  variant="solid"
+                  theme="blue"
+                  :disabled="!!takingOver"
+                  @click="startTakeover(shift)"
+                >
+                  {{ __('Take Over') }}
+                </Button>
+               </div>
+
+               <!-- Drawer cash: confirm what the previous cashier declared, or count it -->
+               <div v-if="cashTarget === shift.name" class="mt-3 pt-3 border-t border-amber-200 text-start">
+                 <template v-if="shift.declared_cash !== null && shift.declared_cash !== undefined && !cashMismatch">
+                   <p class="text-sm text-gray-800">
+                     {{ __('{0} said the drawer has', [shift.current_cashier_name]) }}
+                     <span class="font-bold text-lg" dir="ltr">{{ formatCurrency(shift.declared_cash) }}</span>
+                   </p>
+                   <p class="text-sm font-medium text-gray-900 mt-1">{{ __('Does the drawer have this amount?') }}</p>
+                   <div class="flex gap-2 mt-3">
+                     <Button
+                       variant="solid"
+                       theme="green"
+                       :loading="takingOver === shift.name"
+                       :disabled="!!takingOver"
+                       @click="takeOverShift(shift, { cash_confirmed: 1 })"
+                     >
+                       {{ __('Yes, it matches') }}
+                     </Button>
+                     <Button variant="subtle" theme="red" :disabled="!!takingOver" @click="cashMismatch = true">
+                       {{ __('No') }}
+                     </Button>
+                     <Button variant="ghost" :disabled="!!takingOver" @click="cashTarget = null">
+                       {{ __('Cancel') }}
+                     </Button>
+                   </div>
+                 </template>
+                 <template v-else>
+                   <p v-if="shift.declared_cash === null || shift.declared_cash === undefined" class="text-sm text-gray-800">
+                     {{ __('{0} did not declare the cash. Count the drawer:', [shift.current_cashier_name]) }}
+                   </p>
+                   <p v-else class="text-sm text-gray-800">
+                     {{ __('{0} said {1}. How much is actually in the drawer?', [shift.current_cashier_name, formatCurrency(shift.declared_cash)]) }}
+                   </p>
+                   <div class="flex gap-2 mt-3 items-center">
+                     <div class="w-40">
+                       <Input v-model="countedCash" type="number" min="0" step="0.01" placeholder="0.00" />
+                     </div>
+                     <Button
+                       variant="solid"
+                       theme="blue"
+                       :loading="takingOver === shift.name"
+                       :disabled="!!takingOver || countedCash === '' || countedCash === null"
+                       @click="takeOverShift(shift, { counted_cash: countedCash })"
+                     >
+                       {{ __('Take Over') }}
+                     </Button>
+                     <Button variant="ghost" :disabled="!!takingOver" @click="cashTarget = null">
+                       {{ __('Cancel') }}
+                     </Button>
+                   </div>
+                 </template>
+               </div>
+              </div>
+            </div>
+            <div v-if="takeoverError" class="rounded-md bg-red-50 p-3 mt-3">
+              <p class="text-sm text-red-800">{{ takeoverError }}</p>
+            </div>
+            <div class="flex items-center gap-2 mt-4 text-xs text-gray-400">
+              <div class="flex-1 border-t border-gray-200"></div>
+              {{ __('or open a new shift') }}
+              <div class="flex-1 border-t border-gray-200"></div>
+            </div>
+          </div>
+
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-2 text-start">
               {{ __('Select POS Profile') }}
@@ -126,6 +221,13 @@
                     :tag="'p'"
                     :inner="__('&lt;strong&gt;Opened:&lt;/strong&gt; {0}', [formatDateTime(existingShift.pos_opening_shift?.period_start_date)])"
                   />
+                  <template v-if="existingShift.opened_by_name">
+                    <div class="h-2"></div>
+                    <TranslatedHTML
+                      :tag="'p'"
+                      :inner="__('&lt;strong&gt;Opened by:&lt;/strong&gt; {0}', [existingShift.opened_by_name])"
+                    />
+                  </template>
               </div>
             </div>
 
@@ -211,7 +313,7 @@ const open = computed({
 
 const { createOpeningShift, getOpeningDialogData, checkOpeningShift } =
 	useShift()
-const { formatDateTime } = useFormatters()
+const { formatDateTime, formatCurrency } = useFormatters()
 
 const step = ref(1)
 const selectedProfile = ref(null)
@@ -220,6 +322,13 @@ const existingShift = ref(null)
 const showClosingDialog = ref(false)
 const closingExistingShift = ref(false)
 const restartProfileName = ref(null)
+const takeoverShifts = ref([])
+const takingOver = ref(null)
+const takeoverError = ref("")
+// Take-over cash check: which shift's card is asking, and the incoming cashier's answer
+const cashTarget = ref(null)
+const cashMismatch = ref(false)
+const countedCash = ref("")
 
 // Get POS Profiles
 const profilesResource = createResource({
@@ -230,6 +339,17 @@ const profilesResource = createResource({
 // Get dialog data (payment methods)
 const dialogDataResource = createResource({
 	url: "ecs_posnext.api.shifts.get_opening_dialog_data",
+	auto: false,
+})
+
+// Open shifts another cashier holds on this user's POS Profiles (shift handover)
+const takeoverResource = createResource({
+	url: "ecs_posnext.api.shifts.get_takeover_shifts",
+	auto: false,
+})
+
+const takeOverResource = createResource({
+	url: "ecs_posnext.api.shifts.take_over_shift",
 	auto: false,
 })
 
@@ -283,6 +403,8 @@ async function initDialog() {
 		if (checkResult) {
 			existingShift.value = checkResult
 			step.value = 3
+		} else {
+			await loadTakeoverShifts()
 		}
 	} catch (error) {
 		console.error("Error initializing shift dialog:", error)
@@ -290,7 +412,49 @@ async function initDialog() {
 	}
 }
 
+async function loadTakeoverShifts() {
+	takeoverError.value = ""
+	try {
+		takeoverShifts.value = (await takeoverResource.fetch()) || []
+	} catch (error) {
+		console.error("Error loading shifts to take over:", error)
+		takeoverShifts.value = []
+	}
+}
+
+function startTakeover(shift) {
+	cashTarget.value = shift.name
+	cashMismatch.value = false
+	countedCash.value = ""
+	takeoverError.value = ""
+}
+
+async function takeOverShift(shift, cash = {}) {
+	takingOver.value = shift.name
+	takeoverError.value = ""
+	try {
+		await takeOverResource.submit({ pos_opening_shift: shift.name, ...cash })
+		// Load the shift into the POS state (and offline cache) like a resumed shift
+		await checkOpeningShift.fetch()
+		emit("shift-opened")
+		closeDialog("taken-over")
+	} catch (error) {
+		console.error("Error taking over shift:", error)
+		takeoverError.value =
+			error?.messages?.[0] || error?.message || __("Could not take over the shift")
+		await loadTakeoverShifts()
+	} finally {
+		takingOver.value = null
+	}
+}
+
 function resetDialog() {
+	cashTarget.value = null
+	cashMismatch.value = false
+	countedCash.value = ""
+	takeoverShifts.value = []
+	takingOver.value = null
+	takeoverError.value = ""
 	step.value = 1
 	selectedProfile.value = null
 	openingBalances.value = {}

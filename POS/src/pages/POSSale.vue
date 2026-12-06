@@ -769,7 +769,7 @@
 						</div>
 
 						<!-- Action Buttons -->
-						<div class="space-y-3 max-w-md mx-auto">
+						<div v-if="!signOutCashStep" class="space-y-3 max-w-md mx-auto">
 							<!-- Recommended Action - BLUE -->
 							<button
 								@click="logoutWithCloseShift"
@@ -795,7 +795,7 @@
 							<!-- Alternative Actions -->
 							<div class="grid grid-cols-2 gap-2">
 								<button
-									@click="confirmLogout"
+									@click="startSignOutCash"
 									:disabled="session.logout.loading"
 									class="px-4 py-3 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-semibold text-sm rounded-lg shadow-md hover:shadow-red-500/30 transition-[background,box-shadow,opacity] duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
 								>
@@ -807,6 +807,46 @@
 									class="px-4 py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm rounded-lg transition-[background-color,border-color,opacity] duration-200 disabled:opacity-50 disabled:cursor-not-allowed border border-gray-300 hover:border-gray-400"
 								>
 									{{ __("Cancel") }}
+								</button>
+							</div>
+						</div>
+
+						<!-- Sign out without closing: declare the cash left in the drawer
+						     (the next cashier confirms it when taking the shift over) -->
+						<div v-else class="max-w-md mx-auto">
+							<label class="block text-sm font-semibold text-gray-800 mb-1 text-start">
+								{{ __("How much cash is in the drawer?") }}
+							</label>
+							<p class="text-xs text-gray-500 mb-3 text-start">
+								{{ __("Count the drawer. The next cashier will be asked to confirm this amount.") }}
+							</p>
+							<input
+								ref="signOutCashInput"
+								v-model="signOutCash"
+								type="number"
+								min="0"
+								step="0.01"
+								inputmode="decimal"
+								placeholder="0.00"
+								class="w-full h-12 px-3 text-lg font-semibold border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
+								dir="ltr"
+								@keyup.enter="submitSignOutCash"
+							/>
+							<p v-if="signOutCashError" class="text-xs text-red-600 mt-2 text-start">{{ signOutCashError }}</p>
+							<div class="grid grid-cols-2 gap-2 mt-4">
+								<button
+									@click="signOutCashStep = false"
+									:disabled="signOutCashSaving || session.logout.loading"
+									class="px-4 py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm rounded-lg border border-gray-300 disabled:opacity-50"
+								>
+									{{ __("Back") }}
+								</button>
+								<button
+									@click="submitSignOutCash"
+									:disabled="signOutCashSaving || session.logout.loading || signOutCash === '' || signOutCash === null"
+									class="px-4 py-3 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-semibold text-sm rounded-lg shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+								>
+									{{ signOutCashSaving ? __("Saving...") : __("Save & Sign Out") }}
 								</button>
 							</div>
 						</div>
@@ -1115,6 +1155,12 @@ const containerRef = ref(null);
 const dividerRef = ref(null);
 const pendingPaymentAfterCustomer = ref(false);
 const logoutAfterClose = ref(false);
+// Sign out without closing the shift: the cashier declares the drawer cash first
+const signOutCashStep = ref(false);
+const signOutCash = ref("");
+const signOutCashError = ref("");
+const signOutCashSaving = ref(false);
+const signOutCashInput = ref(null);
 const editCustomer = ref(null); // Customer being edited (null for create mode)
 const showClearCacheDialog = ref(false);
 const clearCacheOverlayRef = ref(null);
@@ -1785,6 +1831,33 @@ onUnmounted(() => {
 	window.removeEventListener("stockSyncError", handleStockSyncError);
 });
 
+// Shift handover: another cashier took over this shift. Drop it here and show the
+// shift dialog (which offers to take it back). The server also blocks any sale on
+// a shift this user no longer holds, so a missed event cannot lead to bad sales.
+async function handleShiftHandedOver(data) {
+	if (!data || data.pos_opening_shift !== shiftStore.currentShift?.name) return;
+	showWarning(__("Shift {0} was taken over by {1}", [data.pos_opening_shift, data.to_user_name || data.to_user]));
+	await shiftStore.checkShift();
+	if (!shiftStore.hasOpenShift) {
+		cartStore.posOpeningShift = null;
+		uiStore.showOpenShiftDialog = true;
+	}
+}
+
+let handoverListenTimer = null;
+function listenForShiftHandover(attempt = 0) {
+	if (window.frappe?.realtime) {
+		window.frappe.realtime.on("pos_shift_handed_over", handleShiftHandedOver);
+	} else if (attempt < 10) {
+		handoverListenTimer = setTimeout(() => listenForShiftHandover(attempt + 1), 3000);
+	}
+}
+onMounted(() => listenForShiftHandover());
+onUnmounted(() => {
+	clearTimeout(handoverListenTimer);
+	window.frappe?.realtime?.off?.("pos_shift_handed_over", handleShiftHandedOver);
+});
+
 // Handlers
 async function handleShiftOpened() {
 	uiStore.showOpenShiftDialog = false;
@@ -2381,6 +2454,43 @@ function confirmLogout() {
 	uiStore.resetAllDialogs();
 	session.logout.submit();
 }
+
+function startSignOutCash() {
+	signOutCash.value = "";
+	signOutCashError.value = "";
+	signOutCashStep.value = true;
+	setTimeout(() => signOutCashInput.value?.focus(), 50);
+}
+
+async function submitSignOutCash() {
+	if (signOutCashSaving.value || signOutCash.value === "" || signOutCash.value === null) return;
+	const amount = Number(signOutCash.value);
+	if (!Number.isFinite(amount) || amount < 0) {
+		signOutCashError.value = __("Enter a valid amount");
+		return;
+	}
+	signOutCashSaving.value = true;
+	signOutCashError.value = "";
+	try {
+		await call("ecs_posnext.api.shifts.declare_sign_out_cash", {
+			pos_opening_shift: shiftStore.currentShift?.name,
+			declared_cash: amount,
+		});
+		signOutCashStep.value = false;
+		confirmLogout();
+	} catch (error) {
+		signOutCashError.value = parseError(error).message || __("Could not save the cash amount");
+	} finally {
+		signOutCashSaving.value = false;
+	}
+}
+
+watch(
+	() => uiStore.showLogoutDialog,
+	(open) => {
+		if (!open) signOutCashStep.value = false;
+	},
+);
 
 function logoutWithCloseShift() {
 	// Open close shift dialog and remember to logout after closing
