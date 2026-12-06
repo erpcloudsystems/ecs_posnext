@@ -170,17 +170,19 @@ def _get_open_shift():
 				pos_profile_doc: Document
 			}
 	"""
-	shift = frappe.db.get_value(
-		"POS Opening Shift",
-		{
-			"user": frappe.session.user,
-			"pos_closing_shift": ["is", "not set"],
-			"docstatus": 1,
-			"status": "Open",
-		},
-		["name", "pos_profile", "period_start_date", "status"],
-		as_dict=True,
-		order_by="period_start_date desc",
+	from ecs_posnext.api.shifts import get_open_shift_for_user
+
+	# Opened by this user, or handed over to them by another cashier
+	shift_name = get_open_shift_for_user(frappe.session.user)
+	shift = (
+		frappe.db.get_value(
+			"POS Opening Shift",
+			shift_name,
+			["name", "pos_profile", "period_start_date", "status"],
+			as_dict=True,
+		)
+		if shift_name
+		else None
 	)
 
 	if not shift:

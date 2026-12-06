@@ -569,6 +569,18 @@ def _mark_sales_order_executed(sales_order):
         frappe.db.set_value("Sales Order", sales_order, "pos_status", "Executed")
 
 
+def _cart_gross_total(invoice_data):
+    """What the closing invoice bills before the deposit line (VAT-inclusive rates).
+
+    Sum of the cart lines less any invoice-level discount, floored at zero.
+    """
+    gross = sum(
+        flt(item.get("qty")) * flt(item.get("rate")) for item in invoice_data.get("items") or []
+    )
+    gross -= flt(invoice_data.get("discount_amount"))
+    return max(flt(gross, 2), 0.0)
+
+
 @frappe.whitelist()
 def close_party_reservation(sales_order, invoice_data, data=None, pos_profile=None):
     """Close a reserved party: bill the full party and net out the deposits paid.
@@ -611,14 +623,19 @@ def close_party_reservation(sales_order, invoice_data, data=None, pos_profile=No
     # Sales Order rows blocks the change yet.
     so_update = sync_sales_order_items(sales_order, invoice_data.get("items"))
 
-    # Net out the deposits already paid with one negative deposit line.
-    if total_deposit > 0:
+    # Net out the deposits already paid with one negative deposit line — but never
+    # more than the bill itself. Customers often pay a deposit equal to (or above)
+    # the final party price; netting the whole deposit would push the invoice below
+    # zero and ERPNext rejects it ("Grand Total must be >= 0"). Prices are VAT
+    # inclusive, so the cart's own line amounts are what the customer is billed.
+    applied_deposit = min(total_deposit, _cart_gross_total(invoice_data))
+    if applied_deposit > 0:
         invoice_data.setdefault("items", []).append(
             {
                 "item_code": _get_or_create_deposit_item(),
                 "item_name": "Party Deposit (paid)",
                 "qty": 1,
-                "rate": -total_deposit,
+                "rate": -applied_deposit,
                 "sales_order": sales_order,
             }
         )
@@ -635,5 +652,9 @@ def close_party_reservation(sales_order, invoice_data, data=None, pos_profile=No
         "sales_order": sales_order,
         "sales_order_update": so_update,
         "total_deposit": total_deposit,
+        "applied_deposit": applied_deposit,
+        # Deposit paid beyond the bill: not netted here, it stays on the deposit
+        # invoice(s) (refund it separately if the customer is owed it).
+        "excess_deposit": flt(total_deposit - applied_deposit, 2),
         "full_invoice": full_result,
     }

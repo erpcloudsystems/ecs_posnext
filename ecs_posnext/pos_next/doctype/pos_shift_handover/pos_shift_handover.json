@@ -1,0 +1,171 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-03 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "pos_opening_shift",
+  "pos_profile",
+  "handover_time",
+  "column_break_1",
+  "from_user",
+  "to_user",
+  "cash_section",
+  "declared_cash",
+  "counted_cash",
+  "column_break_2",
+  "cash_confirmed",
+  "cash_difference",
+  "expected_cash",
+  "cash_declaration"
+ ],
+ "fields": [
+  {
+   "fieldname": "pos_opening_shift",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "POS Opening Shift",
+   "options": "POS Opening Shift",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "pos_opening_shift.pos_profile",
+   "fieldname": "pos_profile",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "POS Profile",
+   "options": "POS Profile",
+   "read_only": 1
+  },
+  {
+   "fieldname": "handover_time",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Handover Time",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "From Cashier",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "to_user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "To Cashier",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "cash_section",
+   "fieldtype": "Section Break",
+   "label": "Drawer Cash"
+  },
+  {
+   "description": "What the previous cashier declared at sign out (empty if they did not)",
+   "fieldname": "declared_cash",
+   "fieldtype": "Currency",
+   "label": "Declared by Previous Cashier",
+   "read_only": 1
+  },
+  {
+   "description": "What the new cashier confirmed / counted in the drawer",
+   "fieldname": "counted_cash",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Confirmed by New Cashier",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cash_confirmed",
+   "fieldtype": "Check",
+   "label": "Matches Declaration",
+   "read_only": 1
+  },
+  {
+   "description": "Confirmed \u2212 Declared",
+   "fieldname": "cash_difference",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Difference",
+   "read_only": 1
+  },
+  {
+   "description": "Opening cash + net cash collected on the shift at handover",
+   "fieldname": "expected_cash",
+   "fieldtype": "Currency",
+   "label": "Expected Cash",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cash_declaration",
+   "fieldtype": "Link",
+   "label": "Cash Declaration",
+   "options": "POS Shift Cash Declaration",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-06 10:52:38.845214",
+ "modified_by": "Administrator",
+ "module": "POS Next",
+ "name": "POS Shift Handover",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "POSNext Cashier"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "pos_opening_shift",
+ "track_changes": 0
+}

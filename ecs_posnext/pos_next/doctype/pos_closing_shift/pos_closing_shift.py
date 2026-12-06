@@ -89,6 +89,14 @@ class POSClosingShift(Document):
             )
 
         self.update_payment_reconciliation()
+        self.update_cashier_summary()
+
+    def update_cashier_summary(self):
+        """Sales per cashier (shift handover): one row per user who made invoices
+        or cash payment entries on this shift."""
+        if not self.meta.has_field("cashier_summary") or not self.pos_opening_shift:
+            return
+        self.set("cashier_summary", get_cashier_summary(self.pos_opening_shift))
 
     def update_payment_reconciliation(self):
         # update the difference values in Payment Reconciliation child table
@@ -390,6 +398,98 @@ class POSClosingShift(Document):
                 "net_currency_breakdown": net_currency_breakdown,
             },
         )
+
+
+def get_cashier_summary(pos_opening_shift):
+    """Per cashier (invoice creator): invoice count, total sales and cash collected.
+
+    total_sales    = base grand total of submitted invoices (returns are negative)
+    cash_collected = payments under Cash-type modes of payment, minus change given,
+                     plus cash Payment Entries received on the shift
+    credit_collected = all other payments except Loyalty and Bank Transfer (card,
+                     Tabby, Paymob ...; same "Credit" as Spot Check), plus non-cash
+                     Payment Entries received on the shift
+    """
+    excluded = [m for m in (_get_loyalty_mode_of_payment(), BANK_TRANSFER_MODE_OF_PAYMENT) if m]
+    rows = {}
+
+    def row(user):
+        return rows.setdefault(
+            user, frappe._dict(cashier=user, invoices=0, total_sales=0.0, cash_collected=0.0, credit_collected=0.0)
+        )
+
+    invoices = frappe.db.sql(
+        """
+        SELECT si.owner, COUNT(*) AS invoices, SUM(si.base_grand_total) AS total_sales
+        FROM `tabSales Invoice` si
+        WHERE si.docstatus = 1 AND si.posa_pos_opening_shift = %(shift)s
+        GROUP BY si.owner
+        """,
+        {"shift": pos_opening_shift},
+        as_dict=True,
+    )
+    for inv in invoices:
+        r = row(inv.owner)
+        r.invoices = inv.invoices
+        r.total_sales = flt(inv.total_sales)
+
+    # Cash per invoice first, so change is only taken off invoices that were paid in cash.
+    cash = frappe.db.sql(
+        """
+        SELECT si.owner, si.base_change_amount AS change_amount, SUM(sip.base_amount) AS cash
+        FROM `tabSales Invoice` si
+        INNER JOIN `tabSales Invoice Payment` sip ON sip.parent = si.name AND sip.parenttype = 'Sales Invoice'
+        INNER JOIN `tabMode of Payment` mop ON mop.name = sip.mode_of_payment AND mop.type = 'Cash'
+        WHERE si.docstatus = 1 AND si.posa_pos_opening_shift = %(shift)s
+        GROUP BY si.name, si.owner, si.base_change_amount
+        """,
+        {"shift": pos_opening_shift},
+        as_dict=True,
+    )
+    for c in cash:
+        row(c.owner).cash_collected += flt(c.cash) - flt(c.change_amount)
+
+    credit = frappe.db.sql(
+        """
+        SELECT si.owner, SUM(sip.base_amount) AS credit
+        FROM `tabSales Invoice` si
+        INNER JOIN `tabSales Invoice Payment` sip ON sip.parent = si.name AND sip.parenttype = 'Sales Invoice'
+        LEFT JOIN `tabMode of Payment` mop ON mop.name = sip.mode_of_payment
+        WHERE si.docstatus = 1 AND si.posa_pos_opening_shift = %(shift)s
+            AND IFNULL(mop.type, '') != 'Cash' AND sip.mode_of_payment NOT IN %(excluded)s
+        GROUP BY si.owner
+        """,
+        {"shift": pos_opening_shift, "excluded": tuple(excluded) or ("",)},
+        as_dict=True,
+    )
+    for c in credit:
+        row(c.owner).credit_collected += flt(c.credit)
+
+    entries = frappe.db.sql(
+        """
+        SELECT pe.owner, (IFNULL(mop.type, '') = 'Cash') AS is_cash, SUM(pe.base_paid_amount) AS amount
+        FROM `tabPayment Entry` pe
+        LEFT JOIN `tabMode of Payment` mop ON mop.name = pe.mode_of_payment
+        WHERE pe.docstatus = 1 AND pe.payment_type = 'Receive' AND pe.reference_no = %(shift)s
+            AND IFNULL(pe.mode_of_payment, '') NOT IN %(excluded)s
+        GROUP BY pe.owner, is_cash
+        """,
+        {"shift": pos_opening_shift, "excluded": tuple(excluded) or ("",)},
+        as_dict=True,
+    )
+    for e in entries:
+        if e.is_cash:
+            row(e.owner).cash_collected += flt(e.amount)
+        else:
+            row(e.owner).credit_collected += flt(e.amount)
+
+    result = sorted(rows.values(), key=lambda r: -r.total_sales)
+    for r in result:
+        r.cashier_name = frappe.db.get_value("User", r.cashier, "full_name") or r.cashier
+        r.total_sales = flt(r.total_sales, 2)
+        r.cash_collected = flt(r.cash_collected, 2)
+        r.credit_collected = flt(r.credit_collected, 2)
+    return result
 
 
 @frappe.whitelist()

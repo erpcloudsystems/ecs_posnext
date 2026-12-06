@@ -17,6 +17,8 @@
   "column_break_7",
   "pos_profile",
   "user",
+  "section_break_cashier_summary",
+  "cashier_summary",
   "section_break_12",
   "pos_transactions",
   "section_break_9",
@@ -96,6 +98,18 @@
    "label": "Cashier",
    "options": "User",
    "reqd": 1
+  },
+  {
+   "fieldname": "section_break_cashier_summary",
+   "fieldtype": "Section Break",
+   "label": "Cashier Summary"
+  },
+  {
+   "fieldname": "cashier_summary",
+   "fieldtype": "Table",
+   "label": "Sales per Cashier",
+   "options": "POS Closing Shift Cashier",
+   "read_only": 1
   },
   {
    "fieldname": "section_break_12",
@@ -200,7 +214,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2023-06-12 03:01:49.146706",
+ "modified": "2026-12-03 14:36:20.242202",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Closing Shift",
