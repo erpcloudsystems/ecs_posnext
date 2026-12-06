@@ -35,7 +35,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-30 19:47:51.186071",
+ "modified": "2026-12-01 18:04:44.338195",
  "modified_by": "mahmoud.k.it@hotmail.com",
  "module": "POS Next",
  "name": "POSNext",
@@ -76,17 +76,17 @@
   {
    "color": "Grey",
    "doc_view": "List",
-   "label": "Item Manger",
-   "type": "URL",
-   "url": "https://mumo15.erpcloud.systems/pos/product-editor?desk=1"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
    "label": "POS Cashier Shift",
    "link_to": "POS Cashier Shift",
    "stats_filter": "[]",
    "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Item Manger",
+   "type": "URL",
+   "url": "https://mumo15.erpnext.cloud/pos/product-editor?desk=1"
   },
   {
    "color": "Grey",

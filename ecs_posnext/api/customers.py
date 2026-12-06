@@ -771,16 +771,20 @@ def get_customer_profile(customer, pos_profile=None, branch=None):
     coupons_total = 0
     coupons_unused = 0
     try:
-        unused_filters = {"customer": customer, "used": 0, "disabled": 0}
+        from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import coupon_usage_error, display_fields, has_balance_field
         coupons_total = frappe.db.count("POS Coupon", {"customer": customer})
-        coupons_unused = frappe.db.count("POS Coupon", unused_filters)
-        coupons = frappe.get_all(
+        # Unused = still usable: an amount coupon with balance left counts, with its balance
+        candidates = frappe.get_all(
             "POS Coupon",
-            filters=unused_filters,
-            fields=["name", "coupon_code", "pricing_rule", "valid_from", "valid_upto"],
+            filters={"customer": customer, "disabled": 0},
+            fields=["name", "coupon_code", "pricing_rule", "valid_from", "valid_upto", "discount_type",
+                    "discount_amount", "discount_percentage", "used", "maximum_use"]
+                   + (["balance"] if has_balance_field() else []) + display_fields(),
             order_by="valid_upto desc",
-            limit=50,
+            limit=200,
         )
+        coupons = [c for c in candidates if not coupon_usage_error(c)][:50]
+        coupons_unused = len(coupons)
     except Exception:
         pass
 
@@ -793,15 +797,20 @@ def get_customer_profile(customer, pos_profile=None, branch=None):
                 """
                 SELECT
                     pc.name, pc.coupon_code, pc.discount_type, pc.discount_percentage,
-                    pc.discount_amount, pc.valid_upto, ccr.complaint_number
+                    pc.discount_amount, pc.valid_upto, ccr.complaint_number,
+                    pc.used, pc.maximum_use{balance}{display}
                 FROM `tabPOS Coupon` pc
                 INNER JOIN `tabCompensation Coupon Request` ccr ON ccr.pos_coupon = pc.name
-                WHERE pc.customer = %s AND pc.used = 0 AND pc.disabled = 0
+                WHERE pc.customer = %s AND pc.disabled = 0
                 ORDER BY pc.valid_upto ASC
-                """,
+                """.format(
+                    balance=", pc.balance" if has_balance_field() else "",
+                    display="".join(f", pc.{f}" for f in display_fields()),
+                ),
                 (customer,),
                 as_dict=True,
             )
+            compensation_coupons = [c for c in compensation_coupons if not coupon_usage_error(c)]
     except Exception:
         pass
 
@@ -1167,7 +1176,8 @@ def get_users_for_assignment():
 def create_complaint_coupon(customer, discount_type, discount_value,
                             valid_upto=None, max_uses=1, company=None,
                             branch=None, complaint_name=None,
-                            include_fees=False, fees_amount=0):
+                            include_fees=False, fees_amount=0,
+                            coupon_reason=None, territory=None):
     """Create a POS Coupon for a customer as complaint compensation.
 
     Not whitelisted: coupons are only ever minted after a Compensation Coupon
@@ -1210,8 +1220,10 @@ def create_complaint_coupon(customer, discount_type, discount_value,
     coupon_name = f"Compensation - {cust.customer_name} - {coupon_code}"
     expiry = valid_upto if valid_upto else add_days(today(), 30)
 
-    fees_amount = frappe.utils.flt(fees_amount) if include_fees and discount_type == "Amount" else 0
-    coupon_amount = discount_value + fees_amount if discount_type == "Amount" else 0
+    # "Include Fees" is honoured at checkout: the POS waives that order's delivery fee (up to
+    # Fees Amount) — see invoices._compensation_fee_waiver. It is no longer added to the
+    # coupon's value, which would give it twice.
+    coupon_amount = discount_value if discount_type == "Amount" else 0
 
     doc = frappe.get_doc({
         "doctype": "POS Coupon",
@@ -1233,20 +1245,18 @@ def create_complaint_coupon(customer, discount_type, discount_value,
         "one_use": 1 if frappe.utils.cint(max_uses) == 1 else 0,
         "used": 0,
     })
+    # What it is for and its free delivery, shown to the cashier in the POS coupon list
+    if doc.meta.has_field("coupon_reason"):
+        doc.coupon_reason = (coupon_reason or "").strip() or None
+    if doc.meta.has_field("free_delivery") and frappe.utils.cint(include_fees):
+        doc.free_delivery = 1
+        doc.free_delivery_amount = frappe.utils.flt(fees_amount)
+        doc.free_delivery_territory = territory or None
     doc.insert(ignore_permissions=True)
 
-    # Create journal entry to charge the branch for the discount (Amount type only)
+    # The compensation is booked when the coupon is USED, for what was actually given
+    # (api.coupon_redemption) — not here.
     je_name = None
-    if discount_type == "Amount":
-        je_name = _create_compensation_journal_entry(
-            company=company,
-            branch=branch,
-            discount_amount=discount_value,
-            coupon_code=coupon_code,
-            customer_name=cust.customer_name,
-            complaint_name=complaint_name,
-            fees_amount=fees_amount,
-        )
 
     frappe.db.commit()
 
@@ -1260,106 +1270,6 @@ def create_complaint_coupon(customer, discount_type, discount_value,
         "maximum_use": doc.maximum_use,
         "journal_entry": je_name,
     }
-
-
-def _create_compensation_journal_entry(company, branch, discount_amount, coupon_code, customer_name,
-                                       complaint_name=None, fees_amount=0):
-    """
-    Create a Journal Entry that debits the branch for the compensation coupon amount.
-      Dr: Compensation Expense Account  (branch cost center)   — coupon value
-      Dr: Compensation Fees Account     (branch cost center)   — delivery fees (optional)
-      Cr: Compensation Credit Account                          — total
-    Account names are read from POS Settings. Fails silently if not configured.
-    """
-    try:
-        # POS Settings is not a Single doctype — query by branch first, fall back to any enabled record
-        filters = {"branch": branch} if branch else {}
-        pos_settings_list = frappe.get_all(
-            "POS Settings",
-            filters=filters,
-            fields=["compensation_expense_account", "compensation_credit_account", "compensation_fees_account"],
-            limit=1,
-        )
-        if not pos_settings_list and branch:
-            pos_settings_list = frappe.get_all(
-                "POS Settings",
-                fields=["compensation_expense_account", "compensation_credit_account", "compensation_fees_account"],
-                limit=1,
-            )
-
-        pos_cfg = pos_settings_list[0] if pos_settings_list else {}
-        expense_account = pos_cfg.get("compensation_expense_account")
-        credit_account  = pos_cfg.get("compensation_credit_account")
-        fees_account    = pos_cfg.get("compensation_fees_account")
-
-        if not expense_account or not credit_account:
-            frappe.log_error(
-                f"Compensation accounts not configured in POS Settings for branch '{branch}'. "
-                f"Skipping JE for coupon {coupon_code}.",
-                "Compensation JE – Missing Config"
-            )
-            return None
-
-        fees_amount = frappe.utils.flt(fees_amount)
-        if fees_amount and not fees_account:
-            frappe.log_error(
-                f"Delivery fees requested but compensation_fees_account not configured in POS Settings "
-                f"for branch '{branch}'. Fees will be skipped for coupon {coupon_code}.",
-                "Compensation JE – Missing Fees Account"
-            )
-            fees_amount = 0
-
-        # Resolve branch cost center
-        cost_center = None
-        if branch:
-            cost_center = (
-                frappe.db.get_value("Cost Center", {"branch": branch, "company": company}, "name")
-                or frappe.db.get_value("Cost Center", {"cost_center_name": branch, "company": company}, "name")
-            )
-
-        remark = f"تعويض عميل – كوبون: {coupon_code} – {customer_name}"
-        if complaint_name:
-            remark += f" – شكوى: {complaint_name}"
-
-        total_credit = discount_amount + fees_amount
-
-        accounts = [
-            {
-                "account": expense_account,
-                "debit_in_account_currency": discount_amount,
-                "credit_in_account_currency": 0,
-                "cost_center": cost_center,
-            },
-        ]
-        if fees_amount:
-            accounts.append({
-                "account": fees_account,
-                "debit_in_account_currency": fees_amount,
-                "credit_in_account_currency": 0,
-                "cost_center": cost_center,
-            })
-        accounts.append({
-            "account": credit_account,
-            "debit_in_account_currency": 0,
-            "credit_in_account_currency": total_credit,
-        })
-
-        je = frappe.get_doc({
-            "doctype": "Journal Entry",
-            "voucher_type": "Journal Entry",
-            "company": company,
-            "posting_date": frappe.utils.today(),
-            "user_remark": remark,
-            "accounts": accounts,
-        })
-        je.insert(ignore_permissions=True)
-        je.submit()
-        frappe.logger().info(f"Compensation JE {je.name} created for coupon {coupon_code}")
-        return je.name
-
-    except Exception:
-        frappe.log_error(frappe.get_traceback(), f"Compensation JE Error – coupon {coupon_code}")
-        return None
 
 
 @frappe.whitelist()
@@ -1443,7 +1353,8 @@ def _publish_coupon_request_changed(action, branch=None):
 @frappe.whitelist()
 def request_complaint_coupon(customer, discount_type, discount_value,
                              valid_upto=None, max_uses=1, branch=None,
-                             complaint_name=None, include_fees=False, fees_amount=0):
+                             complaint_name=None, include_fees=False, fees_amount=0,
+                             coupon_title=None, territory=None):
     """Create a Pending compensation-coupon request for manager approval.
 
     No POS Coupon is created here — that happens only on approval.
@@ -1461,6 +1372,12 @@ def request_complaint_coupon(customer, discount_type, discount_value,
 
     include_fees = 1 if frappe.parse_json(include_fees) else 0
     fees_amount = frappe.utils.flt(fees_amount) if include_fees and discount_type == "Amount" else 0
+    coupon_title = (coupon_title or "").strip()
+    if not coupon_title:
+        frappe.throw(_("Please enter the coupon name / reason"))
+    territory = (territory or None) if include_fees else None
+    if territory and not frappe.db.exists("Territory", territory):
+        frappe.throw(_("Territory {0} not found").format(territory))
 
     cust = frappe.db.get_value(
         "Customer", customer, ["customer_name", "mobile_no"], as_dict=True
@@ -1488,6 +1405,8 @@ def request_complaint_coupon(customer, discount_type, discount_value,
         "max_uses": frappe.utils.cint(max_uses) or 1,
         "include_fees": include_fees,
         "fees_amount": fees_amount,
+        "coupon_title": coupon_title,
+        "territory": territory,
         "status": "Pending",
         "requested_by": frappe.session.user,
     }).insert(ignore_permissions=True)
@@ -1528,6 +1447,7 @@ def get_pending_coupon_requests():
             "name", "customer", "customer_name", "mobile", "branch",
             "complaint", "complaint_number", "discount_type", "discount_value",
             "valid_upto", "max_uses", "include_fees", "fees_amount",
+            "coupon_title", "territory",
             "requested_by", "creation",
         ],
         order_by="creation desc",
@@ -1578,6 +1498,8 @@ def approve_coupon_request(name):
         complaint_name=doc.complaint,
         include_fees=doc.include_fees,
         fees_amount=doc.fees_amount,
+        coupon_reason=doc.get("coupon_title"),
+        territory=doc.get("territory"),
     )
 
     doc.status = "Approved"

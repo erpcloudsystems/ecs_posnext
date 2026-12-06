@@ -83,7 +83,12 @@
   "section_break_compensation",
   "compensation_expense_account",
   "compensation_credit_account",
-  "compensation_fees_account"
+  "compensation_fees_account",
+  "section_break_return_accounts",
+  "return_wastage_expense_account",
+  "return_employee_cogs_account",
+  "return_employee_receivable_account",
+  "return_employee_income_account"
  ],
  "fields": [
   {
@@ -602,26 +607,60 @@
    "fieldtype": "Link",
    "label": "Compensation Expense Account",
    "options": "Account",
-   "description": "Debit account charged to the branch when issuing a compensation coupon (e.g. Customer Compensation Expense)"
+   "description": "Debited when a compensation coupon is USED (on the invoice it is used on), for the discount given plus any delivery fee waived, with the cost center of the complaint's branch (e.g. Customer Compensation). Nothing is posted when the coupon is issued."
   },
   {
    "fieldname": "compensation_credit_account",
    "fieldtype": "Link",
    "label": "Compensation Credit Account",
    "options": "Account",
-   "description": "Credit account when issuing a compensation coupon (e.g. Customer Compensation Payable)"
+   "description": "Not used. The compensation entry credits the account the invoice's discount reduced (the invoice's additional discount account, else its income account), and a waived delivery fee is credited to the delivery charge's shipping account."
   },
   {
    "fieldname": "compensation_fees_account",
    "fieldtype": "Link",
    "label": "Compensation Delivery Fees Account",
    "options": "Account",
-   "description": "Separate debit account for delivery fees included in a compensation coupon (e.g. Delivery Fees Expense)"
+   "description": "Not used. A waived delivery fee is part of the compensation debit above and is credited to the delivery charge's shipping account."
+  },
+  {
+   "fieldname": "section_break_return_accounts",
+   "fieldtype": "Section Break",
+   "label": "Return Handling Accounts",
+   "description": "Used when a return's items are written off as wastage or charged to an employee."
+  },
+  {
+   "fieldname": "return_wastage_expense_account",
+   "fieldtype": "Link",
+   "label": "Wastage Expense Account",
+   "options": "Account",
+   "description": "Wastage return: the Stock Entry (at cost) debits this account (e.g. Wastage) and credits stock, on the branch cost center."
+  },
+  {
+   "fieldname": "return_employee_cogs_account",
+   "fieldtype": "Link",
+   "label": "Employee Charge Cost Account",
+   "options": "Account",
+   "description": "Charged-to-employee return: the Stock Entry (at cost) debits this account (e.g. Cost of Goods Sold) and credits stock, on the branch cost center."
+  },
+  {
+   "fieldname": "return_employee_receivable_account",
+   "fieldtype": "Link",
+   "label": "Employee Receivable Account",
+   "options": "Account",
+   "description": "Charged-to-employee return: the Journal Entry debits this account for the order amount, with Party Type Employee and the employee chosen on the return (e.g. Employee Receivables)."
+  },
+  {
+   "fieldname": "return_employee_income_account",
+   "fieldtype": "Link",
+   "label": "Employee Charge Income Account",
+   "options": "Account",
+   "description": "Charged-to-employee return: the Journal Entry credits this account for the order amount, on the branch cost center (e.g. Sales)."
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-06-07 00:00:00.000000",
+ "modified": "2026-12-06 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Settings",

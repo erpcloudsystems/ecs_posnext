@@ -417,6 +417,47 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			}
 		}
 		rebuildIncrementalCache()
+		await restoreCoupon(invoice)
+	}
+
+	// A draft saved with a coupon (e.g. a Call Center order opened from Need My Action) gets
+	// its coupon back in the cart: the payment is re-sent with it, so the discount, the free
+	// delivery and the redemption are kept — without it the delivery fee came back on top.
+	async function restoreCoupon(invoice) {
+		const row = (invoice.posa_coupons || []).find((r) => r.coupon_code || r.coupon)
+		if (!row || !invoice.customer) return
+		const code = row.coupon_code || row.coupon
+		try {
+			const res = await call("ecs_posnext.api.offers.validate_coupon", {
+				coupon_code: code,
+				customer: invoice.customer,
+				company: invoice.company,
+			})
+			const data = res?.message || res
+			if (!data?.valid || !data.coupon) {
+				showWarning(
+					__("Coupon {0} on this order can no longer be applied: {1}", [
+						code,
+						data?.message || "",
+					]),
+				)
+				return
+			}
+			const coupon = data.coupon
+			const discount = {
+				name: coupon.coupon_name || coupon.coupon_code,
+				code: coupon.coupon_code,
+				percentage: coupon.discount_type === "Percentage" ? coupon.discount_percentage : 0,
+				amount: coupon.discount_type === "Amount" ? coupon.discount_amount : 0,
+				type: coupon.discount_type,
+				coupon,
+				apply_on: coupon.apply_on,
+			}
+			applyDiscount(discount)
+			appliedCoupon.value = discount // re-applies the free delivery (watch above)
+		} catch (error) {
+			console.error("Error restoring coupon:", error)
+		}
 	}
 
 	// Start a fresh cart that will generate a suffixed order number (e.g. P-5-1).
@@ -511,15 +552,44 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		return { rule: best, rate: bestRate }
 	}
 
+	// Compensation coupon with "Include Fees": the delivery fee of THIS order is waived up to
+	// the request's Fees Amount (0 = the whole fee). The zone's charge is never changed —
+	// `rule_rate` keeps the fee after Delivery Charge Rules, `rate` is what is charged, and
+	// the server applies the same waiver (custom_compensation_fee_waived on the invoice).
+	function withFeeWaiver(charge) {
+		if (!charge || charge.is_dummy) return charge
+		const ruleRate = charge.rule_rate ?? charge.rate ?? 0
+		const coupon = appliedCoupon.value?.coupon
+		// Only for the coupon's Free Delivery Territory and the areas inside it (none = any)
+		const zones = coupon?.fee_waiver_territories || []
+		const inTerritory = !zones.length || zones.includes(charge.territory)
+		let waived = 0
+		if (coupon?.fee_waiver_include && inTerritory && ruleRate > 0) {
+			const cap = Number(coupon.fee_waiver_amount) || 0
+			waived = roundCurrency(cap > 0 ? Math.min(ruleRate, cap) : ruleRate)
+		}
+		return { ...charge, rule_rate: ruleRate, rate: roundCurrency(ruleRate - waived), fee_waived: waived }
+	}
+
 	// Re-pick the rule as the cart changes (e.g. crossing a minimum order amount)
 	watch(orderAmountExDelivery, (amount) => {
 		const charge = deliveryCharge.value
 		if (!charge || charge.is_dummy || !charge.rules?.length) return
 		const { rule, rate } = pickDeliveryRule(charge.base_rate || 0, charge.rules, amount)
-		if (rate !== charge.rate || rule?.name !== charge.applied_rule?.name) {
-			deliveryCharge.value = { ...charge, rate, applied_rule: rule }
+		if (rate !== (charge.rule_rate ?? charge.rate) || rule?.name !== charge.applied_rule?.name) {
+			deliveryCharge.value = withFeeWaiver({ ...charge, rule_rate: rate, applied_rule: rule })
 		}
 	})
+
+	// Applying / removing a coupon adds / restores the waived delivery fee
+	watch(
+		() => appliedCoupon.value?.coupon,
+		() => {
+			const charge = deliveryCharge.value
+			if (!charge || charge.is_dummy) return
+			deliveryCharge.value = withFeeWaiver(charge)
+		},
+	)
 
 	// Rules can be branch-specific — re-fetch when the Call Center switches target branch
 	watch(effectiveBranch, () => {
@@ -557,7 +627,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			)
 			if (response) {
 				response.territory = territory
-				deliveryCharge.value = response
+				deliveryCharge.value = withFeeWaiver({ ...response, rule_rate: response.rate })
 			} else {
 				deliveryCharge.value = {
 					territory: territory,

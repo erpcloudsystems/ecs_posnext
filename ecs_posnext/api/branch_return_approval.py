@@ -162,7 +162,10 @@ def approve_branch_return_approval(name):
 	req.approved_by = frappe.session.user
 	req.save(ignore_permissions=True)
 	frappe.db.commit()
-	return {"status": "Approved", "return_invoice": return_invoice}
+	# The cashier already chose the return handling (stock / wastage / charged) in the
+	# return dialog: its Stock Entry was posted with the return, so don't ask again.
+	handling_applied = bool(json.loads(req.data_payload or "{}").get("return_handling"))
+	return {"status": "Approved", "return_invoice": return_invoice, "return_handling_applied": handling_applied}
 
 
 @frappe.whitelist()

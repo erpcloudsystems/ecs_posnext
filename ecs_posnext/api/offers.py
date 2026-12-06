@@ -652,6 +652,8 @@ def get_active_coupons(customer: str, company: str) -> List[Dict]:
 		resolved = frappe.db.get_value("POS Profile", company, "company")
 		company = resolved or company
 
+	from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import coupon_usage_error, display_fields, has_balance_field
+
 	today = getdate()
 	coupons = frappe.get_all(
 		"POS Coupon",
@@ -659,11 +661,14 @@ def get_active_coupons(customer: str, company: str) -> List[Dict]:
 			"company": company,
 			"coupon_type": "Gift Card",
 			"customer": customer,
-			"used": 0,
 			"disabled": 0,
 		},
-		fields=["name", "coupon_code", "coupon_name", "valid_from", "valid_upto"],
+		fields=["name", "coupon_code", "coupon_name", "valid_from", "valid_upto", "discount_type",
+			"discount_amount", "discount_percentage", "used", "maximum_use"]
+			+ (["balance"] if has_balance_field() else []) + display_fields(),
 	)
+	# An amount coupon with balance left is still usable (part of it was spent before)
+	coupons = [c for c in coupons if not coupon_usage_error(c)]
 
 	# Drop coupons outside their validity window so the badge only counts
 	# coupons the customer can actually use right now.
@@ -701,14 +706,27 @@ def validate_coupon(coupon_code: str, customer: str, company: str) -> Dict:
 	if coupon.disabled:
 		return {"valid": False, "message": _("This coupon is disabled")}
 
-	# Check usage limits
-	if coupon.coupon_type == "Gift Card":
-		if coupon.used:
+	# Check usage limits — an amount coupon is usable while it has balance left
+	from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import coupon_balance, coupon_usage_error
+	if coupon_usage_error(coupon):
+		if coupon.coupon_type == "Gift Card":
 			return {"valid": False, "message": _("This gift card has already been used")}
-	else:
-		# Promotional coupons
-		if coupon.maximum_use > 0 and coupon.used >= coupon.maximum_use:
-			return {"valid": False, "message": _("This coupon has reached its usage limit")}
+		return {"valid": False, "message": _("This coupon has reached its usage limit")}
+	balance = coupon_balance(coupon)
+	if balance is not None:
+		# The POS discounts up to what is left, not the coupon's original value
+		coupon.original_discount_amount = coupon.discount_amount
+		coupon.discount_amount = balance
+
+	# Free delivery (compensation coupons): the POS waives the order's delivery fee up to
+	# fee_waiver_amount (0 = the whole fee), only for the coupon's Territory and the areas
+	# inside it (fee_waiver_territories; empty = any Territory)
+	from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import free_delivery_info, territories_covered
+	fd = free_delivery_info(coupon.name)
+	coupon.fee_waiver_include = fd["include"]
+	coupon.fee_waiver_amount = fd["cap"]
+	coupon.fee_waiver_territory = fd["territory"]
+	coupon.fee_waiver_territories = territories_covered(fd["territory"]) if fd["include"] else []
 
 	# Check validity dates
 	if coupon.valid_from and coupon.valid_from > date:

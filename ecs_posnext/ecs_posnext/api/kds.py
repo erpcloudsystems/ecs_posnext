@@ -477,6 +477,19 @@ def _mark_without(row, comp):
     row["removed_ingredients"] = json.dumps(removed)
 
 
+def _add_addon_name(row, comp):
+    """An add-on of the combo itself (cheese on the sandwich) goes to the combo line's
+    green add-ons, not a row of its own."""
+    if row is None:
+        return
+    try:
+        addons = json.loads(row.get("addons") or "[]")
+    except Exception:
+        addons = []
+    addons.append(comp.get("item_name") or comp.get("item_code"))
+    row["addons"] = json.dumps(addons)
+
+
 def _add_ingredient_name(row, comp):
     """List a recipe line by name only under the row it belongs to (no grams on the ticket)."""
     if row is None:
@@ -537,6 +550,9 @@ def _append_component_rows(items_rows, components, combo_name, group_id, invoice
         if cint(comp.get("removed")):
             # Fixed item marked "Without": nothing to prepare, shown on its parent instead
             _mark_without(parent_row, comp)
+            continue
+        if cint(comp.get("is_addon")):
+            _add_addon_name(parent_row, comp)
             continue
         recipe_line = cint(comp.get("from_recipe")) and not comp.get("components")
         if recipe_line and not _get_item_kds_station(comp.get("item_code") or ""):

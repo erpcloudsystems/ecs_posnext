@@ -1560,7 +1560,7 @@ def cancel_sales_order_with_wastage(sales_order, is_wastage=False, items_to_retu
 
             # add employee
             if employee:
-                stock_entry.custom_empolyee = employee
+                stock_entry.custom_employee = employee
             
             # Add wastage items
             for item in wastage_items:

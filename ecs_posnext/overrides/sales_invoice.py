@@ -163,8 +163,12 @@ class CustomSalesInvoice(SalesInvoice):
 								"credit_in_account_currency": payment_mode.base_amount
 								if self.party_account_currency == self.company_currency
 								else payment_mode.amount,
+								# Same rule as ERPNext and as the return's own Debtors entry: a refund
+								# books against the original only when the return settles there
+								# (update_outstanding_for_self off). Booking it there while the credit
+								# sat on the return left the original "Partly Paid" with a false debt.
 								"against_voucher": self.return_against
-								if cint(self.is_return) and self.return_against
+								if cint(self.is_return) and self.return_against and not cint(self.get("update_outstanding_for_self"))
 								else self.name,
 								"against_voucher_type": self.doctype,
 								"cost_center": self.cost_center,

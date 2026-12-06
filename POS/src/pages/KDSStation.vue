@@ -99,13 +99,13 @@
                 <template v-if="computeIngredients(group.item.ingredients, group.item.removed_ingredients).active.length || computeIngredients(group.item.ingredients, group.item.removed_ingredients).removed.length">
                   <ul class="mt-1.5 ml-2 space-y-0.5">
                     <li v-for="(ing, ii) in computeIngredients(group.item.ingredients, group.item.removed_ingredients).active" :key="'ing-' + ii"
-                      class="flex items-baseline gap-1.5 text-sm text-gray-300">
-                      <span class="text-gray-500">•</span>
+                      class="flex items-baseline gap-1.5 text-base text-gray-100">
+                      <span class="text-gray-400">•</span>
                       <span>{{ ing.item_name || ing }}</span>
                     </li>
                     <li v-for="(ri, ri_idx) in computeIngredients(group.item.ingredients, group.item.removed_ingredients).removed" :key="'rm-' + ri_idx"
-                      class="flex items-baseline gap-1.5 text-sm text-red-400">
-                      <span>✕</span><span class="line-through">{{ ri }}</span>
+                      class="flex items-baseline gap-1.5 text-base text-red-300">
+                      <span class="font-bold">بدون {{ ri }}</span>
                     </li>
                   </ul>
                 </template>
@@ -122,29 +122,28 @@
                 <!-- Components for this station -->
                 <div class="ml-2 border-l-2 border-indigo-800 pl-3 space-y-3">
                   <div v-for="(child, ci) in group.children" :key="child.name || ci" :style="{ marginInlineStart: Math.max((child.component_level || 1) - 1, 0) * 1.25 + 'rem' }">
-                    <div v-if="child.parent_component" class="text-xs text-indigo-400">↳ {{ child.parent_component }}</div>
+                    <div v-if="child.parent_component" class="text-sm font-semibold text-indigo-300">↳ {{ child.parent_component }}</div>
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex-1">
                         <span v-if="child.is_addition" class="mr-2 text-xs text-white bg-sky-500 px-2 py-0.5 rounded font-black">NEW</span>
-                        <span v-if="child.section_name" class="text-base text-gray-400">{{ child.section_name }}: </span>
                         <span class="text-xl font-semibold">{{ child.item_name }}</span>
                         <span v-if="child.is_special" class="ml-2 text-xs text-red-300 bg-red-900 px-2 py-0.5 rounded font-bold">SPECIAL</span>
                       </div>
                       <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ child.qty }}</span>
                     </div>
-                    <div v-if="child.component_options" class="text-sm text-sky-300 ml-2">{{ child.component_options }}</div>
-                    <div v-if="parseRemoved(child.addons).length" class="text-sm font-bold text-emerald-400 ml-2">+ {{ parseRemoved(child.addons).join(", ") }}</div>
+                    <div v-if="child.component_options" class="text-base text-sky-200 ml-2">{{ child.component_options }}</div>
+                    <div v-if="parseRemoved(child.addons).length" class="text-base font-bold text-emerald-300 ml-2">+ {{ parseRemoved(child.addons).join(", ") }}</div>
                     <!-- Ingredient list: active + removed -->
                     <template v-if="computeIngredients(child.ingredients, child.removed_ingredients).active.length || computeIngredients(child.ingredients, child.removed_ingredients).removed.length">
                       <ul class="mt-1.5 ml-2 space-y-0.5">
                         <li v-for="(ing, ii) in computeIngredients(child.ingredients, child.removed_ingredients).active" :key="'ing-' + ii"
-                          class="flex items-baseline gap-1.5 text-sm text-gray-300">
-                          <span class="text-gray-500">•</span>
+                          class="flex items-baseline gap-1.5 text-base text-gray-100">
+                          <span class="text-gray-400">•</span>
                           <span>{{ ing.item_name || ing }}</span>
                         </li>
                         <li v-for="(ri, ri_idx) in computeIngredients(child.ingredients, child.removed_ingredients).removed" :key="'rm-' + ri_idx"
-                          class="flex items-baseline gap-1.5 text-sm text-red-400">
-                          <span>✕</span><span class="line-through">{{ ri }}</span>
+                          class="flex items-baseline gap-1.5 text-base text-red-300">
+                          <span class="font-bold">بدون {{ ri }}</span>
                         </li>
                       </ul>
                     </template>
@@ -181,6 +180,7 @@
 </template>
 
 <script setup>
+import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
 import { useRoute, useRouter } from "vue-router"
@@ -437,7 +437,9 @@ function startLive() {
   socket = initSocket()
   socket.connect()
   socket.on("kds_update", (data) => {
-    if (data?.action === "new_order") playNewOrderSound()
+    // Another branch's kitchen: no sound, no alarm, no refresh
+    if (isOtherBranch(data, selectedBranch.value)) return
+    if (data?.action === "new_order" && isForBranch(data, selectedBranch.value)) playNewOrderSound()
     if (data?.action === "order_cancelled" || data?.action === "order_returned" || data?.action === "order_needs_action") showReversalAlert(data)
     loadOrders()
   })

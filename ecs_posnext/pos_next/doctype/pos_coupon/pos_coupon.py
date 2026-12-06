@@ -55,6 +55,95 @@ class POSCoupon(Document):
             if getdate(self.valid_from) > getdate(self.valid_upto):
                 frappe.throw(_("Valid From date cannot be after Valid Until date"))
 
+        # An amount coupon starts with its whole value as balance
+        if self.is_new() and self.discount_type == "Amount" and self.meta.has_field("balance") and not flt(self.balance):
+            self.balance = flt(self.discount_amount)
+
+
+def has_balance_field():
+    return frappe.get_meta("POS Coupon").has_field("balance")
+
+
+def coupon_balance(coupon):
+    """What is left to spend on an amount coupon, or None for a percentage coupon (or
+    before the balance field exists)."""
+    if coupon.get("discount_type") != "Amount" or not has_balance_field():
+        return None
+    return flt(coupon.get("balance"))
+
+
+def coupon_usage_error(coupon):
+    """Why a coupon can't be used any more, or None.
+
+    An amount coupon is open while it has balance: an order smaller than the coupon
+    leaves the rest for the same customer. Other coupons are open while their uses are
+    below the maximum (0 = unlimited).
+    """
+    balance = coupon_balance(coupon)
+    if balance is not None:
+        return None if balance > 0.005 else _("Sorry, this coupon code has been fully redeemed")
+    if coupon.get("maximum_use") and (coupon.get("used") or 0) >= coupon.get("maximum_use"):
+        return _("Sorry, this coupon code has been fully redeemed")
+    return None
+
+
+
+DISPLAY_FIELDS = ("coupon_reason", "free_delivery", "free_delivery_territory", "free_delivery_amount")
+
+
+def display_fields():
+    """Coupon fields the POS lists show (name / reason, free delivery), once they exist."""
+    meta = frappe.get_meta("POS Coupon")
+    return [f for f in DISPLAY_FIELDS if meta.has_field(f)]
+
+
+def free_delivery_info(coupon_name):
+    """Free delivery granted by a coupon: {"include", "cap", "territory"}.
+
+    From the coupon's Free Delivery fields; a coupon from before they existed falls back to
+    its Compensation Coupon Request (Include Delivery Fees / Fees Amount / Territory).
+    cap 0 = the whole fee; territory empty = any Territory.
+    """
+    none = {"include": 0, "cap": 0.0, "territory": None}
+    if not coupon_name:
+        return none
+    if frappe.get_meta("POS Coupon").has_field("free_delivery"):
+        c = frappe.db.get_value(
+            "POS Coupon", coupon_name,
+            ["free_delivery", "free_delivery_amount", "free_delivery_territory"], as_dict=True,
+        )
+        if c and c.free_delivery:
+            return {"include": 1, "cap": flt(c.free_delivery_amount), "territory": c.free_delivery_territory or None}
+    req = frappe.db.get_value(
+        "Compensation Coupon Request", {"pos_coupon": coupon_name},
+        ["include_fees", "fees_amount"]
+        + (["territory"] if frappe.get_meta("Compensation Coupon Request").has_field("territory") else []),
+        as_dict=True,
+    )
+    if req and req.include_fees:
+        return {"include": 1, "cap": flt(req.fees_amount), "territory": req.get("territory") or None}
+    return none
+
+
+def territories_covered(territory):
+    """The Territory and every Territory inside it (its delivery zones)."""
+    if not territory:
+        return []
+    bounds = frappe.db.get_value("Territory", territory, ["lft", "rgt"], as_dict=True)
+    if not bounds:
+        return [territory]
+    return frappe.get_all(
+        "Territory", filters={"lft": [">=", bounds.lft], "rgt": ["<=", bounds.rgt]}, pluck="name"
+    )
+
+
+def free_delivery_applies(info, order_territory):
+    """The coupon's free delivery covers an order delivered to `order_territory`."""
+    if not info or not info.get("include"):
+        return False
+    if not info.get("territory"):
+        return True
+    return bool(order_territory) and order_territory in territories_covered(info["territory"])
 
 
 def check_coupon_code(coupon_code, customer=None, company=None):
@@ -83,9 +172,10 @@ def check_coupon_code(coupon_code, customer=None, company=None):
             res["msg"] = _("Sorry, this coupon code has expired")
             return res
 
-    # Check usage limits
-    if coupon.used and coupon.maximum_use and coupon.used >= coupon.maximum_use:
-        res["msg"] = _("Sorry, this coupon code has been fully redeemed")
+    # Check usage limits (an amount coupon: its remaining balance)
+    usage_error = coupon_usage_error(coupon)
+    if usage_error:
+        res["msg"] = usage_error
         return res
 
     # Check company
@@ -138,7 +228,8 @@ def apply_coupon_discount(coupon, cart_total, net_total=None):
     if coupon.discount_type == "Percentage":
         discount = flt(base_amount) * flt(coupon.discount_percentage) / 100
     elif coupon.discount_type == "Amount":
-        discount = flt(coupon.discount_amount)
+        balance = coupon_balance(coupon)
+        discount = flt(coupon.discount_amount) if balance is None else balance
 
     # Apply maximum discount limit
     if coupon.max_amount and flt(discount) > flt(coupon.max_amount):

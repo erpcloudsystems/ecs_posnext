@@ -35,7 +35,7 @@ def get_stock_items_for_wastage(sales_invoice):
     
     # Get items from Packed Item in Sales Invoice where is_stock_item = 1
     packed_items = frappe.db.sql("""
-        SELECT pi.item_code, i.item_name, pi.qty, pi.warehouse
+        SELECT pi.item_code, i.item_name, pi.qty, pi.warehouse, i.stock_uom
         FROM `tabPacked Item` pi
         JOIN `tabItem` i ON i.name = pi.item_code
         WHERE pi.parent = %s AND i.is_stock_item = 1
@@ -47,7 +47,7 @@ def get_stock_items_for_wastage(sales_invoice):
             "item_name": item.item_name,
             "qty": abs(item.qty),
             "original_qty": abs(item.qty),
-            "uom": "Nos",
+            "uom": item.stock_uom,  # packed qty is in the stock unit
             "warehouse": item.warehouse,
             "source": "packed_items"
         })
@@ -85,6 +85,126 @@ def verify_cancel_manager(pos_profile=None, password=None):
             return {"valid": True, "manager": m.manager_name or m.name}
 
     return {"valid": False}
+
+
+RETURN_HANDLING_METHODS = ("stock", "wastage", "loaded")
+
+
+def apply_return_handling(return_doc, handling):
+    """Post the Stock Entry for a submitted return's chosen handling method.
+
+    The return itself puts back exactly what the sale deducted (its packed items mirror
+    the sale's). Then, by method:
+      - "stock"   : the items stay in stock — no entry;
+      - "wastage" : written off — a هالك (Material Issue) entry consumes them again;
+      - "loaded"  : charged to an employee — a "Loaded" (Material Issue) entry, with the
+                    employee, consumes them again.
+    Runs inside the request that submitted the return, so the two commit together or
+    not at all; it raises on failure. Idempotent per return. Returns the entry name.
+    """
+    handling = frappe.parse_json(handling) if isinstance(handling, str) else (handling or {})
+    method = (handling.get("method") or "stock").strip().lower()
+    if method not in RETURN_HANDLING_METHODS:
+        frappe.throw(_("Unknown return handling method: {0}").format(method))
+    if method == "stock" or not return_doc.get("is_return") or return_doc.docstatus != 1:
+        return None
+    employee = handling.get("employee") or None
+    if method == "loaded" and not employee:
+        frappe.throw(_("Please select the employee the returned items are charged to."))
+
+    # What the return put back: its stock rows (in stock units), per item and warehouse.
+    rows = {}
+    for p in return_doc.get("packed_items") or []:
+        if not frappe.get_cached_value("Item", p.item_code, "is_stock_item"):
+            continue
+        key = (p.item_code, p.warehouse)
+        rows[key] = rows.get(key, 0) + abs(flt(p.qty))
+    wastage_items = [
+        {"item_code": code, "warehouse": wh, "qty": qty,
+         "uom": frappe.get_cached_value("Item", code, "stock_uom")}
+        for (code, wh), qty in rows.items() if qty > 0
+    ]
+    if not wastage_items:
+        return None
+
+    default_warehouse = (return_doc.items[0].warehouse if return_doc.items else None) or \
+        frappe.db.get_single_value("Stock Settings", "default_warehouse")
+    stock_entry = _create_wastage_stock_entry(
+        return_doc.company, default_warehouse, wastage_items,
+        LOADED_STOCK_ENTRY_TYPE if method == "loaded" else WASTAGE_STOCK_ENTRY_TYPE,
+        employee, return_doc.name,
+        reason=handling.get("reason") or return_doc.get("remarks"),
+    )
+    if method == "loaded":
+        # The order is sold to the employee instead of the customer
+        _create_employee_charge_journal_entry(return_doc, employee)
+    return stock_entry
+
+
+def _create_employee_charge_journal_entry(return_doc, employee):
+    """Charge a returned order to the employee it was given to.
+
+    Dr Employee Receivable (Party Type Employee, the employee) / Cr Sales, for the order
+    amount, on the branch cost center — accounts from POS Settings. The return number is
+    the JE's reference (cheque_no), so it shows on the employee's statement. One per
+    return: a retried request finds the existing entry.
+    """
+    existing = frappe.db.sql(
+        """SELECT je.name FROM `tabJournal Entry` je
+        JOIN `tabJournal Entry Account` jea ON jea.parent = je.name AND jea.party_type = 'Employee'
+        WHERE je.cheque_no = %s AND je.company = %s AND je.docstatus = 1 LIMIT 1""",
+        (return_doc.name, return_doc.company),
+    )
+    if existing:
+        return existing[0][0]
+    amount = abs(flt(return_doc.get("base_rounded_total") or return_doc.get("base_grand_total")))
+    if not amount:
+        return None
+    receivable = _return_account(return_doc.name, "receivable")
+    income = _return_account(return_doc.name, "income")
+    cost_center, branch = _invoice_cost_center_and_branch(return_doc.name)
+    employee_name = frappe.db.get_value("Employee", employee, "employee_name") or employee
+
+    je = frappe.new_doc("Journal Entry")
+    je.voucher_type = "Journal Entry"
+    je.company = return_doc.company
+    je.posting_date = nowdate()
+    je.cheque_no = return_doc.name
+    je.cheque_date = nowdate()
+    je.user_remark = _("Charged to employee {0}: returned order {1} (original {2})").format(
+        employee_name, return_doc.name, return_doc.get("return_against") or ""
+    )
+    if branch and je.meta.has_field("branch"):
+        je.branch = branch
+    je.append("accounts", {
+        "account": receivable,
+        "party_type": "Employee",
+        "party": employee,
+        "debit_in_account_currency": amount,
+        "cost_center": cost_center,
+    })
+    je.append("accounts", {
+        "account": income,
+        "credit_in_account_currency": amount,
+        "cost_center": cost_center,
+    })
+    # Linked both ways: the JE and each of its rows name the return, and the return names
+    # its JE. The rows use their own "Return Invoice" column, not Reference Type/Name:
+    # ERPNext only accepts an invoice reference on a row that posts to that invoice's
+    # customer account (Debit To, party = its customer) and then allocates the row against
+    # the invoice — which would change the return's balance.
+    if je.meta.has_field("custom_return_invoice"):
+        je.custom_return_invoice = return_doc.name
+    if frappe.get_meta("Journal Entry Account").has_field("custom_return_invoice"):
+        for row in je.accounts:
+            row.custom_return_invoice = return_doc.name
+    je.flags.ignore_permissions = True
+    je.insert()
+    je.submit()
+    if frappe.get_meta("Sales Invoice").has_field("custom_employee_charge_journal_entry"):
+        frappe.db.set_value("Sales Invoice", return_doc.name, "custom_employee_charge_journal_entry", je.name,
+                            update_modified=False)
+    return je.name
 
 
 @frappe.whitelist()
@@ -130,8 +250,11 @@ def cancel_sales_invoice_with_wastage(sales_invoice, is_wastage=False, items_to_
                 company, default_warehouse, wastage_items, stock_entry_type, employee, sales_invoice
             )
 
-        except Exception as e:
-            frappe.log_error(title="Wastage Stock Entry Error", message=str(e))
+        except Exception:
+            # Never cancel the order without its wastage entry: stop here so the cashier
+            # sees why, instead of logging it and carrying on with stock left wrong.
+            frappe.log_error(title="Wastage Stock Entry Error", message=frappe.get_traceback())
+            raise
     
     # Identify linked Sales Orders
     sales_orders = set()
@@ -198,15 +321,37 @@ def cancel_sales_invoice_with_wastage(sales_invoice, is_wastage=False, items_to_
 WASTAGE_STOCK_ENTRY_TYPE = "هالك"
 
 
-def ensure_wastage_stock_entry_type():
-    """Create the wastage Stock Entry Type (a Material Issue) if the site lacks it."""
-    if not frappe.db.exists("Stock Entry Type", WASTAGE_STOCK_ENTRY_TYPE):
+# Returned items charged to an employee instead of written off as wastage.
+LOADED_STOCK_ENTRY_TYPE = "Loaded"
+
+# Stock Entry.custom_waste_reason option for wastage coming from a customer return.
+RETURN_WASTE_REASON = "مرتجع عميل"
+
+
+def _ensure_issue_type(name):
+    """Create a Material Issue Stock Entry Type if the site lacks it."""
+    if not frappe.db.exists("Stock Entry Type", name):
         frappe.get_doc({
             "doctype": "Stock Entry Type",
-            "name": WASTAGE_STOCK_ENTRY_TYPE,
+            "name": name,
             "purpose": "Material Issue",
         }).insert(ignore_permissions=True)
-    return WASTAGE_STOCK_ENTRY_TYPE
+    return name
+
+
+def ensure_wastage_stock_entry_type():
+    """Create the wastage Stock Entry Type (a Material Issue) if the site lacks it."""
+    return _ensure_issue_type(WASTAGE_STOCK_ENTRY_TYPE)
+
+
+def _existing_wastage_entry(reference):
+    """The submitted wastage / charged entry already posted for this invoice, if any —
+    one per return, so a retried request or a second dialog never issues it twice."""
+    if not reference or not frappe.db.has_column("Stock Entry", "custom_wastage_invoice"):
+        return None
+    return frappe.db.get_value(
+        "Stock Entry", {"custom_wastage_invoice": reference, "docstatus": 1}, "name"
+    )
 
 
 def _invoice_cost_center_and_branch(invoice):
@@ -241,6 +386,56 @@ def _invoice_cost_center_and_branch(invoice):
     return cost_center or inv.cost_center or profile.cost_center, branch
 
 
+RETURN_ACCOUNT_FIELDS = {
+    "wastage": ("return_wastage_expense_account", "Wastage Expense Account"),
+    "cogs": ("return_employee_cogs_account", "Employee Charge Cost Account"),
+    "receivable": ("return_employee_receivable_account", "Employee Receivable Account"),
+    "income": ("return_employee_income_account", "Employee Charge Income Account"),
+}
+
+
+def _return_account(invoice, key):
+    """An account from POS Settings → Return Handling Accounts, for this invoice.
+
+    Looked up on the branch's own POS profile first (a Call Center order is wasted in the
+    branch kitchen), then the invoice's profile, then any POS Settings that sets it.
+    Raises naming the missing setting, so nothing is booked to a default account.
+    """
+    fieldname, label = RETURN_ACCOUNT_FIELDS[key]
+    inv = frappe.db.get_value("Sales Invoice", invoice, ["branch", "pos_profile", "company"], as_dict=True) or frappe._dict()
+    profiles = []
+    if inv.branch:
+        profiles += frappe.get_all(
+            "POS Profile", filters={"branch": inv.branch, "company": inv.company, "disabled": 0}, pluck="name"
+        )
+    if inv.pos_profile:
+        profiles.append(inv.pos_profile)
+    if frappe.get_meta("POS Settings").has_field(fieldname):
+        for profile in profiles:
+            if frappe.db.exists("POS Settings", profile):
+                account = frappe.db.get_value("POS Settings", profile, fieldname)
+                if account:
+                    return account
+        account = frappe.db.get_value("POS Settings", {fieldname: ["is", "set"]}, fieldname)
+        if account:
+            return account
+    frappe.throw(
+        _("Set the {0} in POS Settings → Return Handling Accounts before processing this return.").format(
+            frappe.bold(_(label))
+        ),
+        title=_("Return Account Missing"),
+    )
+
+
+def _valid_uom(item_code, uom):
+    """The unit to issue in: the one given when the item knows it, else its stock unit.
+    Older screens sent "Nos" for every packed (recipe) row, whose qty is in stock units."""
+    stock_uom = frappe.get_cached_value("Item", item_code, "stock_uom")
+    if uom and (uom == stock_uom or frappe.db.exists("UOM Conversion Detail", {"parent": item_code, "uom": uom})):
+        return uom
+    return stock_uom
+
+
 def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock_entry_type, employee, reference, reason=None):
     """Create + submit a stock entry that consumes wasted items out of stock.
 
@@ -251,13 +446,25 @@ def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock
     rows = [w for w in (wastage_items or []) if flt(w.get("qty", 0)) > 0]
     if not rows:
         return None
-    if stock_entry_type == "Loaded" and not employee:
+    if stock_entry_type == LOADED_STOCK_ENTRY_TYPE and not employee:
         frappe.throw(_("Please select an employee"))
-    if stock_entry_type != "Loaded":
+    existing = _existing_wastage_entry(reference)
+    if existing:
+        return existing
+    if stock_entry_type == LOADED_STOCK_ENTRY_TYPE:
+        # "Loaded" (charged to an employee) was offered by the POS but never existed as a
+        # Stock Entry Type, so every such entry failed on its link check.
+        stock_entry_type = _ensure_issue_type(LOADED_STOCK_ENTRY_TYPE)
+    else:
         stock_entry_type = ensure_wastage_stock_entry_type()
 
     reason = (reason or "").strip()
     cost_center, branch = _invoice_cost_center_and_branch(reference)
+    # At cost: wastage → Wastage expense, charged to an employee → Cost of Goods Sold
+    # (the order is sold to the employee), both from POS Settings. Without it ERPNext
+    # booked both to the company's Stock Adjustment account.
+    expense_account = _return_account(reference, "cogs" if stock_entry_type == LOADED_STOCK_ENTRY_TYPE else "wastage") \
+        if reference else None
 
     se = frappe.new_doc("Stock Entry")
     se.stock_entry_type = stock_entry_type  # هالك / Loaded
@@ -270,16 +477,23 @@ def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock
         se.custom_wastage_invoice = reference
     if reason and se.meta.has_field("custom_wastage_reason"):
         se.custom_wastage_reason = reason
+    if (
+        reference and se.meta.has_field("custom_waste_reason")
+        and frappe.db.get_value("Sales Invoice", reference, "is_return")
+        and RETURN_WASTE_REASON in (se.meta.get_field("custom_waste_reason").options or "")
+    ):
+        se.custom_waste_reason = RETURN_WASTE_REASON
     se.remarks = " — ".join(filter(None, [_("Wastage from {0}").format(reference) if reference else None, reason]))
-    if employee and se.meta.has_field("custom_empolyee"):
-        se.custom_empolyee = employee
+    if employee and se.meta.has_field("custom_employee"):
+        se.custom_employee = employee
     for item in rows:
         se.append("items", {
             "item_code": item.get("item_code"),
             "qty": item.get("qty"),
-            "uom": item.get("uom", "Nos"),
+            "uom": _valid_uom(item.get("item_code"), item.get("uom")),
             "s_warehouse": item.get("warehouse") or default_warehouse,
             "cost_center": cost_center,
+            "expense_account": expense_account,
         })
     if not se.items:
         return None
@@ -925,6 +1139,16 @@ def create_wastage_stock_entry_for_invoice(sales_invoice, wastage_items, stock_e
         doc.company, default_warehouse, wastage_items, stock_entry_type, employee, sales_invoice,
         reason=reason,
     )
+    if se and stock_entry_type == LOADED_STOCK_ENTRY_TYPE and employee:
+        # Charged to an employee: the order is also sold to them (receivable JE), referenced
+        # to the return — the one passed in, or the latest return of this order.
+        return_name = sales_invoice if doc.is_return else frappe.db.get_value(
+            "Sales Invoice", {"return_against": sales_invoice, "is_return": 1, "docstatus": 1},
+            "name", order_by="creation desc",
+        )
+        if return_name:
+            ret = doc if doc.is_return else frappe.get_doc("Sales Invoice", return_name)
+            _create_employee_charge_journal_entry(ret, employee)
     if cancelled_by_manager:
         try:
             frappe.db.set_value("Sales Invoice", sales_invoice, "custom_cancelled_by_manager",

@@ -585,6 +585,38 @@ def get_batch_serial_details(item_code, warehouse):
 		frappe.throw(_("Error fetching batch/serial details: {0}").format(str(e)))
 
 
+def _get_item_addons(item_code, price_list=None):
+	"""An item's Item Add-ons rows, each priced at its own Price List rate (the row's
+	price is the fallback when the add-on has no price in that list)."""
+	addons = frappe.db.sql("""
+		SELECT ia.item_code, ia.item_name, ia.price, i.is_stock_item,
+			ia.applicable_attribute, ia.applicable_value
+		FROM `tabItem Addon` ia
+		JOIN `tabItem` i ON ia.item_code = i.name
+		WHERE ia.parent = %s AND ia.parenttype = 'Item'
+		ORDER BY ia.idx
+	""", (item_code,), as_dict=True)
+	if price_list and addons:
+		rates = dict(frappe.get_all(
+			"Item Price",
+			filters={"price_list": price_list, "item_code": ["in", [a.item_code for a in addons]]},
+			fields=["item_code", "price_list_rate"],
+			as_list=True,
+		))
+		for a in addons:
+			if a.item_code in rates:
+				a.price = flt(rates[a.item_code])
+	return addons
+
+
+@frappe.whitelist()
+def get_item_addons(item_code, pos_profile=None, price_list=None):
+	"""Add-ons of a combo item itself (e.g. cheese on the sandwich), for the combo screen."""
+	if not price_list and pos_profile:
+		price_list = frappe.db.get_value("POS Profile", pos_profile, "selling_price_list")
+	return _get_item_addons(item_code, price_list)
+
+
 @frappe.whitelist()
 def get_combo_components(item_code, pos_profile=None, price_list=None):
 	"""Get combo sections and components for an item"""
@@ -607,6 +639,8 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 			"Item",
 			filters={"name": ["in", child_item_codes]},
 			fields=["name", "item_name", "image", "stock_uom", "has_variants", "is_stock_item", "variant_of", "enabled_item_bundle"]
+			# Allow Without (Item): until migrate adds the column every item counts as allowed
+			+ (["custom_allow_without"] if frappe.get_meta("Item").has_field("custom_allow_without") else [])
 		)
 		
 		# Get template names for variants
@@ -682,26 +716,7 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 				c.item_code, template_fallback=not info.get("is_stock_item")
 			)
 
-			# Get addons
-			addons = frappe.db.sql("""
-				SELECT ia.item_code, ia.item_name, ia.price, i.is_stock_item,
-					ia.applicable_attribute, ia.applicable_value
-				FROM `tabItem Addon` ia
-				JOIN `tabItem` i ON ia.item_code = i.name
-				WHERE ia.parent = %s AND ia.parenttype = 'Item'
-				ORDER BY ia.idx
-			""", (c.item_code,), as_dict=True)
-			# An add-on is charged at its own Price List rate; the row's price is the fallback
-			if price_list and addons:
-				rates = dict(frappe.get_all(
-					"Item Price",
-					filters={"price_list": price_list, "item_code": ["in", [a.item_code for a in addons]]},
-					fields=["item_code", "price_list_rate"],
-					as_list=True,
-				))
-				for a in addons:
-					if a.item_code in rates:
-						a.price = flt(rates[a.item_code])
+			addons = _get_item_addons(c.item_code, price_list)
 
 			# Parse locked_attributes
 			locked_attributes = []
@@ -729,6 +744,9 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 				"default_selected": c.default_selected,
 				# Fixed: added automatically, never shown for the cashier to pick
 				"is_fixed": getattr(c, "is_fixed", 0) or 0,
+				# A fixed part the cashier may mark "Without" — off for e.g. the bread of a sandwich
+				# Off on the combo row (this sandwich's bread) or on the item itself (bread anywhere)
+				"allow_without": 0 if (getattr(c, "allow_without", 1) == 0 or info.get("custom_allow_without") == 0) else 1,
 				"is_standalone": c.is_standalone,
 				"show_bundle_in_pos": c.show_bundle_in_pos,
 				"ingredients": ingredients,

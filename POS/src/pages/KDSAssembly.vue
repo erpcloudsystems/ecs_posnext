@@ -214,7 +214,7 @@
 
             <!-- Items: in the order they were added; the same item with different picks stays in its own block -->
             <div class="flex-1 px-3.5 py-2.5 space-y-3">
-              <div v-for="(group, gi) in groupedItems(order)" :key="group.name ? group.name + '-' + gi : gi">
+              <div v-for="(group, gi) in groupedItems(order)" :key="group.name ? group.name + '-' + gi : gi" :class="{ 'border-t border-neutral-700 pt-3': gi > 0 }">
                 <!-- Item title with one checkbox for the whole item -->
                 <div class="flex items-start gap-2 mb-1.5" dir="rtl">
                   <button
@@ -231,32 +231,32 @@
                   <span class="text-2xl font-black text-yellow-300 shrink-0">×{{ fmtQty(group.qty) }}</span>
                 </div>
 
-                <div class="space-y-1 pr-8" dir="rtl">
-                  <!-- The item's own changes (a simple item, or the combo as a whole) -->
-                  <div v-if="ingredientNames(group.ingredients).length" class="text-xs text-neutral-400">• {{ ingredientNames(group.ingredients).join(" • ") }}</div>
-                  <div v-for="(ri, idx) in parseRemoved(group.removed_ingredients)" :key="'r'+idx" class="text-sm font-bold text-red-500" :class="{ 'line-through font-normal text-red-400': !ri.without }">
-                    {{ ri.without ? __('Without {0}', [ri.item_name]) : '✕ ' + (ri.item_name || ri) }}
+                <div class="space-y-1 me-2 ms-3 ps-3 border-s-2 border-neutral-500" dir="rtl">
+
+                  <!-- The kitchen sees only what to make: the chosen items, no section names; each
+                       nesting level adds a guide line, so a nested pick sits under its parent -->
+                  <div v-for="(row, ri) in componentRows(group)" :key="ri" class="flex items-stretch">
+                    <span v-for="n in row.level - 1" :key="'g' + n" class="w-3 shrink-0 border-s-2 border-neutral-500"></span>
+                    <div class="flex-1 min-w-0">
+                      <div class="text-lg leading-snug break-words whitespace-normal" :class="row.ready ? 'text-neutral-400' : 'text-white'">
+                        <span v-if="row.isAddition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>
+                        <span class="font-bold">{{ row.name }}</span>
+                        <span v-if="row.qty > 1" class="font-black text-yellow-300"> ×{{ fmtQty(row.qty) }}</span>
+                      </div>
+                      <div v-if="row.options" class="text-base text-sky-200">{{ row.options }}</div>
+                      <div v-if="row.ingredients.length" class="text-base text-neutral-200">• {{ row.ingredients.join(" • ") }}</div>
+                      <div v-if="row.addons.length" class="text-base font-bold text-emerald-300">+ {{ row.addons.join(" + ") }}</div>
+                      <div v-for="(rm, rix) in row.removedIngredients" :key="'cr'+rix" class="text-base font-bold text-red-400">{{ withoutLabel(rm) }}</div>
+                      <div v-if="row.note" class="mt-1 px-2 py-1 rounded-md border border-amber-400/70 bg-amber-500/15 text-amber-100 text-base font-semibold">📝 {{ row.note }}</div>
+                    </div>
                   </div>
 
-                  <!-- Picks: Section: Selection, nested picks indented under their parent -->
-                  <div v-for="(row, ri) in componentRows(group)" :key="ri" :style="{ paddingInlineStart: row.indent + 'rem' }">
-                    <div class="text-sm leading-tight break-words whitespace-normal" :class="row.ready ? 'text-neutral-500' : 'text-neutral-100'">
-                      <span v-if="row.isAddition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>
-                      <span v-if="row.indent" class="text-indigo-400">↳ </span>
-                      <span v-if="row.section" class="text-neutral-400">{{ row.section }}: </span>
-                      <span class="font-bold">{{ row.name }}</span>
-                      <span v-if="row.qty > 1" class="font-black text-yellow-300"> ×{{ fmtQty(row.qty) }}</span>
-                    </div>
-                    <div v-if="row.options" class="text-xs text-sky-300">{{ row.options }}</div>
-                    <div v-if="row.ingredients.length" class="text-xs text-neutral-400">• {{ row.ingredients.join(" • ") }}</div>
-                    <div v-if="row.addons.length" class="text-sm font-bold text-emerald-400">+ {{ row.addons.join(" + ") }}</div>
-                    <div v-for="(rm, rix) in row.removedIngredients" :key="'cr'+rix" class="text-sm" :class="rm.without ? 'font-bold text-red-500' : 'text-red-400 line-through'">
-                      {{ rm.without ? __('Without {0}', [rm.item_name]) : '✕ ' + (rm.item_name || rm) }}
-                    </div>
-                    <div v-if="row.note" class="mt-1 px-2 py-1 rounded-md border border-amber-400/60 bg-amber-500/10 text-amber-200 text-sm font-semibold">📝 {{ row.note }}</div>
-                  </div>
+                  <!-- The item's own changes (a simple item, or the combo as a whole), under its picks -->
+                  <div v-if="parseRemoved(group.addons).length" class="text-base font-bold text-emerald-300">+ {{ parseRemoved(group.addons).join(" + ") }}</div>
+                  <div v-if="ingredientNames(group.ingredients).length" class="text-base text-neutral-200">• {{ ingredientNames(group.ingredients).join(" • ") }}</div>
+                  <div v-for="(ri, idx) in parseRemoved(group.removed_ingredients)" :key="'r'+idx" class="text-base font-bold text-red-400">{{ withoutLabel(ri) }}</div>
 
-                  <div v-if="group.special_notes" class="mt-1 px-2 py-1 rounded-md border border-amber-400/60 bg-amber-500/10 text-amber-200 text-sm font-semibold">📝 {{ group.special_notes }}</div>
+                  <div v-if="group.special_notes" class="mt-1 px-2 py-1 rounded-md border border-amber-400/70 bg-amber-500/15 text-amber-100 text-base font-semibold">📝 {{ group.special_notes }}</div>
                 </div>
               </div>
             </div>
@@ -326,6 +326,7 @@
 </template>
 
 <script setup>
+import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
 import { useRoute, useRouter } from "vue-router"
@@ -541,6 +542,10 @@ const averageLabel = computed(() => {
 
 // ── Combo helpers ────────────────────────────────────────────────────
 // The fixed recipe lines of an item (sauce, lettuce…), by name — not its whole recipe
+// The kitchen reads Arabic whatever the screen's language: "بدون خس"
+function withoutLabel(entry) {
+  return "بدون " + (entry?.item_name || entry?.item_code || entry || "")
+}
 function ingredientNames(raw) {
   return parseRemoved(raw).filter((i) => i && i.fixed).map((i) => i.item_name || i.item_code)
 }
@@ -592,11 +597,13 @@ function componentRows(group) {
     const line = {
       name: c.item_name,
       section: c.section_name || "",
+      sections: c.section_name ? [c.section_name] : [],
       qty: Number(c.qty) || 0,
       ready: isReady(c),
       note: c.special_notes || "",
       isAddition: !!c.is_addition,
-      // Nested combo picks sit under their parent component
+      // Nested combo picks sit under their parent component (one guide line per level)
+      level: Math.max(c.component_level || 1, 1),
       indent: Math.max((c.component_level || 1) - 1, 0) * 1.25,
       options: c.component_options || "",
       removedIngredients: parseRemoved(c.removed_ingredients),
@@ -610,7 +617,9 @@ function componentRows(group) {
     if (same) {
       same.qty += line.qty
       same.ready = same.ready && line.ready
-      if (same.section !== line.section) same.section = ""  // First / Second Sauce → just "Buffalo ×2"
+      // Buffalo picked in First Sauce and Second Sauce → one "Buffalo ×2" under both names
+      for (const sec of line.sections) if (!same.sections.includes(sec)) same.sections.push(sec)
+      same.section = same.sections.join(" / ")
       continue
     }
     byKey[key] = line
@@ -733,8 +742,11 @@ function startLive() {
   socket = initSocket()
   socket.connect()
   socket.on("kds_update", (data) => {
-    if (data?.action === "new_order") playNewOrderSound()
-    if (data?.action === "order_supplemented") playNewOrderSound()
+    // Another branch's kitchen: no sound, no alarm, no refresh
+    if (isOtherBranch(data, selectedBranch.value)) return
+    const mine = isForBranch(data, selectedBranch.value)
+    if (mine && data?.action === "new_order") playNewOrderSound()
+    if (mine && data?.action === "order_supplemented") playNewOrderSound()
     if (data?.action === "order_cancelled" || data?.action === "order_returned" || data?.action === "order_needs_action") showReversalAlert(data)
     loadOrders()
   })

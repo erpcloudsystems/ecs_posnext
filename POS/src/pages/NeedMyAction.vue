@@ -212,11 +212,15 @@
 							</span>
 						</div>
 						<div class="p-4 flex-1 text-sm text-gray-700 space-y-1">
+							<div v-if="r.coupon_title" class="font-bold text-gray-900">{{ r.coupon_title }}</div>
 							<div>
 								{{ r.discount_type === 'Percentage'
 									? __('{0}% discount coupon', [r.discount_value])
 									: __('Amount coupon: {0}', [r.discount_value]) }}
-								<span v-if="r.include_fees && r.fees_amount"> + {{ __('fees') }} {{ r.fees_amount }}</span>
+							</div>
+							<div v-if="r.include_fees" class="inline-block px-1.5 py-0.5 text-[11px] font-bold text-blue-700 bg-blue-100 rounded">
+								🚚 {{ __("Free delivery") }}<span v-if="r.fees_amount"> · {{ __("up to {0}", [r.fees_amount]) }}</span>
+								· {{ r.territory || __("Any Territory") }}
 							</div>
 							<div v-if="r.complaint_number" class="text-xs text-gray-400">{{ __('Complaint') }}: {{ r.complaint_number }}</div>
 							<div class="text-xs text-gray-400">
@@ -750,6 +754,7 @@
 </template>
 
 <script setup>
+import { isForThisDevice } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { useRouter } from "vue-router"
 import { usePOSCartStore } from "@/stores/posCart"
@@ -1155,7 +1160,13 @@ async function confirmBranchApprovalPwd() {
 		branchApprovals.value = branchApprovals.value.filter((x) => x.name !== r.name)
 		showBranchPwd.value = false
 		window.frappe?.show_alert?.({ message: __("Approved — return {0} created", [res.return_invoice || ""]), indicator: "green" })
-		// Open the SAME (old) wastage dialog, loaded with the returned items' composition.
+		// The handling (stock / wastage / charged) was chosen in the return dialog and its
+		// Stock Entry posted with the return — nothing left to ask.
+		if (res.return_handling_applied) {
+			fetchOrders()
+			return
+		}
+		// Older requests: open the SAME (old) wastage dialog, loaded with the returned items' composition.
 		branchWastageInvoice.value = res.return_invoice
 		wastageContext.value = "branch"
 		const items = await call("ecs_posnext.api.kitchen_order.get_stock_items_for_wastage", { sales_invoice: res.return_invoice })
@@ -1749,7 +1760,7 @@ const { onOrderChanged, playNewOrderSound } = useRealtimeOrders()
 // A past-grace return creates a Branch Return Approval (not an order change), so it
 // won't fire pos_order_changed. Listen to kds_update and refresh + chime when one lands.
 function onNeedsActionUpdate(data) {
-	if (data?.action === "order_needs_action") {
+	if (data?.action === "order_needs_action" && isForThisDevice(data)) {
 		try { playNewOrderSound() } catch { /* noop */ }
 		scheduleRealtimeRefresh()
 	}

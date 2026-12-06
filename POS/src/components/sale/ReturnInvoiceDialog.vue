@@ -650,6 +650,47 @@
 					</div>
 				</div>
 
+				<!-- Return handling: what happens to the returned items' stock. The Stock Entry
+				     (wastage / charged to an employee) is posted with the return itself. -->
+				<div v-if="selectedItems.length > 0">
+					<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{ __('Returned Items') }}</label>
+					<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+						<button
+							v-for="opt in returnHandlingOptions"
+							:key="opt.value"
+							type="button"
+							@click="returnHandling = opt.value"
+							class="px-3 py-2.5 rounded-xl border-2 text-sm font-bold text-start transition-colors"
+							:class="returnHandling === opt.value ? opt.activeClass : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'"
+						>
+							{{ opt.label }}
+							<span class="block text-[11px] font-normal opacity-80">{{ opt.hint }}</span>
+						</button>
+					</div>
+					<div v-if="returnHandling === 'loaded'" class="relative mt-2">
+						<input
+							v-model="handlingEmployeeSearch"
+							type="text"
+							:placeholder="__('Search employee...')"
+							class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+							:class="handlingEmployee ? 'border-green-400' : 'border-red-300'"
+							@input="searchHandlingEmployees"
+						/>
+						<div v-if="handlingEmployees.length" class="absolute z-[60] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-auto">
+							<button
+								v-for="emp in handlingEmployees"
+								:key="emp.value"
+								type="button"
+								@click="handlingEmployee = emp.value; handlingEmployeeSearch = emp.description || emp.value; handlingEmployees = []"
+								class="w-full text-start px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-50 last:border-0"
+							>
+								<span class="font-medium text-gray-900">{{ emp.description || emp.value }}</span>
+								<span class="text-xs text-gray-400 ms-2">{{ emp.value }}</span>
+							</button>
+						</div>
+					</div>
+				</div>
+
 				<!-- Return Reason -->
 				<div v-if="selectedItems.length > 0">
 					<label class="block text-sm font-medium text-gray-700 mb-2 text-start">
@@ -768,7 +809,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
-import { Button, Dialog, FeatherIcon, createResource } from "frappe-ui"
+import { Button, Dialog, FeatherIcon, call, createResource } from "frappe-ui"
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
 
 const { showSuccess, showError, showWarning } = useToast()
@@ -817,6 +858,35 @@ let lastReturnParams = null
 const preparedReturnDoc = ref(null)
 const returnItems = ref([])
 const returnReason = ref("")
+// What happens to the returned items' stock: back to stock, written off as wastage
+// (هالك), or charged to an employee (Loaded). Sent with the return; the server posts
+// the matching Stock Entry in the same request.
+const returnHandling = ref("stock")
+const handlingEmployee = ref(null)
+const handlingEmployeeSearch = ref("")
+const handlingEmployees = ref([])
+const returnHandlingOptions = [
+	{ value: "stock", label: __("Back to Stock"), hint: __("Items return to the shelf"), activeClass: "border-blue-500 bg-blue-50 text-blue-800" },
+	{ value: "wastage", label: __("Wastage (هالك)"), hint: __("Written off — removed from stock"), activeClass: "border-amber-500 bg-amber-50 text-amber-800" },
+	{ value: "loaded", label: __("Charge to Employee"), hint: __("Removed from stock, charged to an employee"), activeClass: "border-red-500 bg-red-50 text-red-800" },
+]
+
+async function searchHandlingEmployees() {
+	handlingEmployee.value = null
+	const txt = (handlingEmployeeSearch.value || "").trim()
+	if (txt.length < 2) {
+		handlingEmployees.value = []
+		return
+	}
+	try {
+		handlingEmployees.value = (await call("frappe.desk.search.search_link", {
+			txt, doctype: "Employee", ignore_user_permissions: 0,
+			reference_doctype: "Sales Invoice", filters: JSON.stringify({ status: "Active" }), page_length: 20,
+		})) || []
+	} catch {
+		handlingEmployees.value = []
+	}
+}
 const paymentMethods = ref([])
 const refundPayments = ref([])
 // How the original was ACTUALLY collected, per mode — includes Call Center / COD
@@ -1152,6 +1222,11 @@ const createReturnResource = createResource({
 		const params = {
 			invoice: JSON.stringify(invoiceData),
 			data: JSON.stringify({
+				return_handling: {
+					method: returnHandling.value,
+					employee: returnHandling.value === "loaded" ? handlingEmployee.value : null,
+					reason: returnReason.value || "",
+				},
 				return_source: props.returnSource || "User",
 				branch_approved: branchApproved.value ? 1 : 0,
 				cancelled_by_manager: props.approvedManager || null,
@@ -1405,6 +1480,8 @@ const canCreateReturn = computed(() => {
 // New flow: cancel original invoice and recreate with remaining items.
 // Only requires items to be selected and a POS shift to be open.
 const canProcessReturn = computed(() => {
+	// Charging to an employee needs the employee
+	if (returnHandling.value === "loaded" && !handlingEmployee.value) return false
 	return selectedItems.value.length > 0 && hasOpenShift.value
 })
 
@@ -1790,6 +1867,10 @@ function resetForm() {
 	preparedReturnDoc.value = null
 	returnItems.value = []
 	returnReason.value = ""
+	returnHandling.value = "stock"
+	handlingEmployee.value = null
+	handlingEmployeeSearch.value = ""
+	handlingEmployees.value = []
 	refundPayments.value = []
 	branchApproved.value = false
 	showBranchApprovalDialog.value = false

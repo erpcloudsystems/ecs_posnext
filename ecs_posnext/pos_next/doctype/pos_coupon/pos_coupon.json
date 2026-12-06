@@ -26,10 +26,17 @@
   "discount_type",
   "discount_percentage",
   "discount_amount",
+  "balance",
   "column_break_discount",
   "min_amount",
   "max_amount",
   "apply_on",
+  "compensation_section",
+  "coupon_reason",
+  "free_delivery",
+  "column_break_free_delivery",
+  "free_delivery_territory",
+  "free_delivery_amount",
   "uses",
   "valid_from",
   "valid_upto",
@@ -163,6 +170,16 @@
    "precision": "2"
   },
   {
+   "depends_on": "eval:doc.discount_type=='Amount'",
+   "description": "What is left of an amount coupon. An order smaller than the coupon uses only part of it; the rest stays here for the same customer until the coupon expires. A full return gives the used part back.",
+   "fieldname": "balance",
+   "fieldtype": "Currency",
+   "label": "Remaining Balance",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "column_break_discount",
    "fieldtype": "Column Break"
   },
@@ -188,6 +205,44 @@
    "label": "Apply Discount On",
    "options": "Grand Total\nNet Total",
    "reqd": 1
+  },
+  {
+   "fieldname": "compensation_section",
+   "fieldtype": "Section Break",
+   "label": "Compensation"
+  },
+  {
+   "fieldname": "coupon_reason",
+   "fieldtype": "Data",
+   "label": "Name / Reason",
+   "in_list_view": 1,
+   "description": "What the coupon is for — shown to the cashier in the POS coupon list."
+  },
+  {
+   "fieldname": "free_delivery",
+   "fieldtype": "Check",
+   "label": "Free Delivery",
+   "default": "0",
+   "description": "The order this coupon is used on gets its delivery fee waived (up to Free Delivery Up To)."
+  },
+  {
+   "fieldname": "column_break_free_delivery",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "free_delivery_territory",
+   "fieldtype": "Link",
+   "options": "Territory",
+   "label": "Free Delivery Territory",
+   "depends_on": "free_delivery",
+   "description": "The fee is waived only when the order is delivered to this Territory (or an area inside it). Empty = any Territory."
+  },
+  {
+   "fieldname": "free_delivery_amount",
+   "fieldtype": "Currency",
+   "label": "Free Delivery Up To",
+   "depends_on": "free_delivery",
+   "description": "Most of the delivery fee that is waived. 0 = the whole fee."
   },
   {
    "fieldname": "uses",
@@ -271,7 +326,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2021-07-30 00:17:17.711972",
+ "modified": "2026-12-06 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Coupon",

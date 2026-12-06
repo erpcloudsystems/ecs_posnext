@@ -250,6 +250,46 @@
 						</div>
 						<p class="text-gray-600 font-medium">{{ __('No components configured for this combo.') }}</p>
 					</div>
+
+					<!-- Add-ons: in the same scrolling area as the picks, as big tiles. The combo's own
+					     add-ons first, then those of each picked item. -->
+					<div v-if="!loading && (comboAddons.length || selectedOptions.some((sel) => addonsFor(sel).length))" class="mt-3 rounded-xl p-3 border-2 border-emerald-300 bg-emerald-50/50">
+						<h3 class="text-base font-bold text-emerald-800 mb-2">
+							{{ item?.addons_label || __('Add-ons') }}
+							<span class="text-xs font-medium text-gray-500">({{ __('optional') }})</span>
+						</h3>
+						<div v-if="comboAddons.length" class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+							<button
+								v-for="a in comboAddons"
+								:key="'copt-' + a.item_code"
+								type="button"
+								@click="toggleComboLevelAddon(a)"
+								class="min-h-[3.25rem] flex items-center justify-between gap-2 text-start px-3 py-2 rounded-xl border-2 text-sm transition-colors"
+								:class="chosenComboAddons.some((x) => x.item_code === a.item_code) ? 'border-emerald-600 bg-emerald-600 text-white font-bold' : 'border-emerald-200 bg-white text-gray-800 hover:border-emerald-400'"
+							>
+								<span class="leading-tight">{{ chosenComboAddons.some((x) => x.item_code === a.item_code) ? '✓ ' : '+ ' }}{{ a.item_name }}</span>
+								<span class="whitespace-nowrap font-bold">+{{ formatCurrency(a.price || 0) }}</span>
+							</button>
+						</div>
+						<template v-for="sel in selectedOptions" :key="'adg-' + sel.key">
+							<div v-if="addonsFor(sel).length" class="mt-3">
+								<div class="text-sm font-semibold text-gray-700 mb-1.5">{{ __('Add-ons for {0}', [sel.selected_variant?.item_name || sel.item_name]) }}</div>
+								<div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+									<button
+										v-for="a in addonsFor(sel)"
+										:key="'opt-' + sel.key + a.item_code"
+										type="button"
+										@click="toggleComboAddon(sel, a)"
+										class="min-h-[3.25rem] flex items-center justify-between gap-2 text-start px-3 py-2 rounded-xl border-2 text-sm transition-colors"
+										:class="hasComboAddon(sel, a) ? 'border-emerald-600 bg-emerald-600 text-white font-bold' : 'border-emerald-200 bg-white text-gray-800 hover:border-emerald-400'"
+									>
+										<span class="leading-tight">{{ hasComboAddon(sel, a) ? '✓ ' : '+ ' }}{{ a.item_name }}</span>
+										<span class="whitespace-nowrap font-bold">+{{ formatCurrency(a.price || 0) }}</span>
+									</button>
+								</div>
+							</div>
+						</template>
+					</div>
 				</div>
 
 				<!-- Right: Summary Sidebar -->
@@ -279,34 +319,20 @@
 									<div v-for="a in chosenAddons(sel)" :key="'ad-' + a.item_code" class="text-[10px] font-bold text-emerald-600 mt-0.5 ml-6">
 										+ {{ a.item_name }} <span class="font-black">+{{ formatCurrency((a.price || 0) * (a.qty || 1)) }}</span>
 									</div>
-									<template v-if="addonsFor(sel).length">
-										<button
-											type="button"
-											@click="addonsOpenFor = addonsOpenFor === sel.key ? null : sel.key"
-											class="mt-1 ml-6 text-[10px] font-bold text-emerald-700 border border-emerald-300 bg-emerald-50 rounded px-2 py-0.5"
-										>
-											+ {{ __('Add') }}
-										</button>
-										<div v-if="addonsOpenFor === sel.key" class="mt-1 ml-6 space-y-1">
-											<button
-												v-for="a in addonsFor(sel)"
-												:key="'opt-' + a.item_code"
-												type="button"
-												@click="toggleComboAddon(sel, a)"
-												class="w-full flex justify-between items-center gap-2 text-[10px] px-2 py-1 rounded border"
-												:class="hasComboAddon(sel, a) ? 'border-emerald-500 bg-emerald-50 text-emerald-700 font-bold' : 'border-gray-200 bg-white text-gray-700'"
-											>
-												<span class="text-start leading-tight">{{ a.item_name }}</span>
-												<span class="whitespace-nowrap">+{{ formatCurrency(a.price || 0) }}</span>
-											</button>
-										</div>
-									</template>
 								</div>
 								<span v-if="sel.extra_price > 0" class="text-[10px] font-bold text-blue-600 whitespace-nowrap ml-2">
 									+{{ formatCurrency(sel.extra_price * sel.quantity) }}
 								</span>
 							</li>
 						</ul>
+
+						<!-- Chosen add-ons of the combo item itself (picked in the main area) -->
+						<div v-if="chosenComboAddons.length" class="mt-3 pt-2 border-t border-gray-200">
+							<h5 class="text-xs font-bold text-gray-700 mb-1">{{ item?.addons_label || __('Add-ons') }}</h5>
+							<div v-for="a in chosenComboAddons" :key="'cad-' + a.item_code" class="text-[11px] font-bold text-emerald-600">
+								+ {{ a.item_name }} <span class="font-black">+{{ formatCurrency(a.price || 0) }}</span>
+							</div>
+						</div>
 
 						<!-- Fixed items: always included, but the cashier can take one out ("Without") -->
 						<div v-if="fixedOptions.length" class="mt-3 pt-2 border-t border-gray-200">
@@ -318,6 +344,7 @@
 									</span>
 									<span v-else class="text-xs text-gray-700 leading-tight">{{ opt.qty || 1 }}x {{ opt.item_name }}</span>
 									<button
+										v-if="opt.allow_without !== 0"
 										type="button"
 										@click="toggleFixedRemoved(opt)"
 										class="text-[10px] font-bold px-2 py-1 rounded border shrink-0"
@@ -346,13 +373,6 @@
 							</div>
 						</div>
 
-						<div class="flex gap-2">
-							<div class="flex-1 h-10 border border-gray-300 rounded-lg flex items-center overflow-hidden bg-white">
-								<button @click="comboQty = Math.max(1, comboQty - 1)" class="w-8 h-full bg-gray-50 hover:bg-gray-100 active:bg-gray-200 transition-colors border-r">-</button>
-								<div class="flex-1 text-center text-sm font-bold">{{ comboQty }}</div>
-								<button @click="comboQty++" class="w-8 h-full bg-gray-50 hover:bg-gray-100 active:bg-gray-200 transition-colors border-l">+</button>
-							</div>
-						</div>
 					</div>
 				</div>
 			</div>
@@ -371,7 +391,7 @@
 					:disabled="!isValid"
 					:loading="submitting"
 				>
-					{{ __('Add {0} to Order', [comboQty]) }}
+					{{ __('Add to Order') }}
 				</Button>
 			</div>
 		</template>
@@ -431,13 +451,23 @@ const sections = ref([])
 // Combo components flagged Fixed: always included unless the cashier marks one "Without"
 const fixedOptions = ref([])
 const removedFixed = ref({}) // item_code → true for fixed items taken out
-const addonsOpenFor = ref(null) // item_code of the selection whose "+ Add" list is open
+// Add-ons configured on the combo item itself (its Item Add-ons table)
+const comboAddons = ref([])
+const chosenComboAddons = ref([])
+
+function toggleComboLevelAddon(addon) {
+	const idx = chosenComboAddons.value.findIndex((a) => a.item_code === addon.item_code)
+	if (idx >= 0) chosenComboAddons.value.splice(idx, 1)
+	else chosenComboAddons.value.push({ ...addon, price: addon.price || 0 })
+}
 
 function toggleFixedRemoved(opt) {
+	if (opt.allow_without === 0) return // Allow Without is off on this item (e.g. the bread)
 	if (removedFixed.value[opt.key]) delete removedFixed.value[opt.key]
 	else removedFixed.value[opt.key] = true
 }
 const selections = ref({}) // key: item_code, value: selection object
+// Always one combo per add: the quantity is changed in the cart only
 const comboQty = ref(1)
 
 const dialogTitle = computed(() => {
@@ -610,7 +640,15 @@ async function loadComboData() {
 	sections.value = []
 	fixedOptions.value = []
 	removedFixed.value = {}
-	addonsOpenFor.value = null
+	comboAddons.value = []
+	chosenComboAddons.value = []
+	call("ecs_posnext.api.items.get_item_addons", {
+		item_code: props.item.item_code,
+		pos_profile: props.posProfile,
+		price_list: props.priceList,
+	})
+		.then((res) => { comboAddons.value = res?.message || res || [] })
+		.catch((error) => console.error("Error loading combo add-ons:", error))
 	try {
 		const res = await call("ecs_posnext.api.items.get_combo_components", {
 			item_code: props.item.item_code,
@@ -997,7 +1035,7 @@ const totalExtras = computed(() => {
 	return selectedOptions.value.reduce((sum, opt) => {
 		const addons = chosenAddons(opt).reduce((s, a) => s + (a.price || 0) * (a.qty || 1), 0)
 		return sum + ((opt.extra_price || 0) + addons) * opt.quantity
-	}, 0)
+	}, chosenComboAddons.value.reduce((s, a) => s + (a.price || 0), 0))
 })
 
 // "+ Add" list: the option's add-ons (those tied to a variant attribute only when it matches)
@@ -1103,6 +1141,29 @@ function confirm() {
 			removed_ingredients: [],
 			removed_ingredient_names: [],
 			ingredients: opt.ingredients || [],
+			notes: ""
+		})
+	})
+
+	// The combo's own add-ons travel as components flagged is_addon: deducted from stock
+	// (and their recipe) like any pick, shown in green in the cart and on the kitchen ticket
+	chosenComboAddons.value.forEach(a => {
+		components.push({
+			item_code: a.item_code,
+			item_name: a.item_name,
+			section: __("Add-ons"),
+			variant_of: "",
+			attributes: [],
+			is_combo: 0,
+			is_addon: 1,
+			components: [],
+			quantity: 1,
+			extra_price: a.price || 0,
+			is_stock_item: a.is_stock_item,
+			selected_addons: [],
+			removed_ingredients: [],
+			removed_ingredient_names: [],
+			ingredients: [],
 			notes: ""
 		})
 	})

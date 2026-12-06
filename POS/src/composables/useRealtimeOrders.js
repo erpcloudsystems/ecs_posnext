@@ -10,6 +10,7 @@
  */
 
 import { ref, readonly } from "vue"
+import { isForThisDevice } from "@/composables/useBranchScope"
 import { call } from "@/utils/apiWrapper"
 
 const EVENT_NAME = "pos_order_changed"
@@ -78,10 +79,11 @@ function handleOrderChanged(data) {
 		try { fn(data) } catch { /* ignore */ }
 	})
 
-	// Sound only for new Call Center drafts
+	// Sound only for new Call Center drafts — and only on the branch the order is for
+	// (the Call Center itself hears every branch)
 	if (data?.action === "create") {
 		const profile = (data.pos_profile || "").toLowerCase()
-		if (profile.includes("call center")) {
+		if (profile.includes("call center") && isForThisDevice(data)) {
 			playNewOrderSound()
 		}
 	}

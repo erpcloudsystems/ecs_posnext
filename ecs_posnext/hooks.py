@@ -106,6 +106,12 @@ fixtures = [
 					"Item-custom_company",
 					"Item-custom_allow_rate_edit",
 					"Item-custom_pos_sort_order",
+					"Item-custom_allow_without",
+					"Sales Invoice-custom_compensation_fee_waived",
+					"Sales Invoice-custom_employee_charge_journal_entry",
+					"Journal Entry-custom_return_invoice",
+					"Journal Entry Account-custom_return_invoice",
+					"Stock Entry-custom_employee",
 					"Item Group-custom_pos_sort_order",
 					"POS Profile-posa_cash_mode_of_payment",
 					"POS Profile-posa_allow_delete",
@@ -304,7 +310,14 @@ doc_events = {
 			# Cash refunds must sit on the branch's open cashier shift (blocks if none).
 			"ecs_posnext.api.business_day.bind_cash_refund_on_validate",
 			# A return reverses exactly the components its sale deducted (every combo level).
-			"ecs_posnext.api.sales_invoice_hooks.mirror_return_packed_items"
+			"ecs_posnext.api.sales_invoice_hooks.mirror_return_packed_items",
+			# After ERPNext computed it: a return settled on its original has no balance of its own.
+			"ecs_posnext.api.sales_invoice_hooks.clear_settled_return_outstanding"
+		],
+		# Before ERPNext's validate computes outstanding: returns settle on the original
+		# invoice whatever path created them.
+		"before_validate": [
+			"ecs_posnext.api.sales_invoice_hooks.settle_return_against_original"
 		],
 		"before_cancel": [
 			"ecs_posnext.api.business_day.block_closed_period_invoice_cancel",
@@ -320,13 +333,16 @@ doc_events = {
 			# An addition is a separate invoice — refresh what the driver must collect.
 			"ecs_posnext.api.order_chain.sync_delivery_collection_on_addition",
 			# A whole-order return takes its additions (separate invoices) with it.
-			"ecs_posnext.api.order_chain.return_additions_with_order"
+			"ecs_posnext.api.order_chain.return_additions_with_order",
+			# Coupon use: redemption record, balance, compensation JE; a full return gives it back.
+			"ecs_posnext.api.coupon_redemption.on_submit"
 		],
 		"on_cancel": [
 			"ecs_posnext.realtime_events.emit_stock_update_event",
 			"ecs_posnext.realtime_events.emit_order_changed_event",
 			"ecs_posnext.api.sales_invoice_hooks.cancel_payment_entries_on_cancel",
-			"ecs_posnext.ecs_posnext.api.kds.on_sales_invoice_cancel"
+			"ecs_posnext.ecs_posnext.api.kds.on_sales_invoice_cancel",
+			"ecs_posnext.api.coupon_redemption.on_cancel"
 		],
 		"after_insert": [
 			"ecs_posnext.realtime_events.emit_invoice_created_event",

@@ -31,15 +31,14 @@
    "read_only": 1
   },
   {
-   "fetch_from": "coupon.pos_offer",
-   "fetch_if_empty": 1,
    "fieldname": "pos_offer",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "POS Offer",
    "options": "POS Offer",
    "read_only": 1,
-   "reqd": 1
+   "reqd": 0,
+   "description": "Only for coupons tied to a POS Offer. POS Coupon has no offer field, so nothing is fetched from it."
   },
   {
    "fetch_from": "coupon.coupon_type",
@@ -69,7 +68,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2021-07-25 18:30:50.096464",
+ "modified": "2026-12-06 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Coupon Detail",

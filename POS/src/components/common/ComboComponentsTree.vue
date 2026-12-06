@@ -3,6 +3,7 @@
 		<li v-for="(comp, i) in list" :key="i" class="text-xs leading-tight">
 			<!-- A fixed item the cashier took out -->
 			<div v-if="comp.removed" class="font-bold text-red-500">{{ __("Without {0}", [comp.item_name || comp.item_code]) }}</div>
+			<div v-else-if="comp.is_addon" :class="dark ? 'font-bold text-emerald-300' : 'font-bold text-emerald-700'">+ {{ comp.item_name || comp.item_code }}</div>
 			<template v-else>
 			<div :class="dark ? 'text-gray-300' : 'text-gray-700'">
 				<span v-if="comp.section" :class="dark ? 'text-gray-500' : 'text-gray-400'">{{ comp.section }}: </span>

@@ -314,34 +314,6 @@
 								<button @click="addVariantManually" class="mt-3 w-full py-1.5 border border-dashed border-gray-300 rounded-lg text-xs text-gray-500 hover:text-blue-600 hover:border-blue-300 transition-colors">+ {{ __('إضافة متغير') }}</button>
 							</div>
 						</div>
-						<!-- Addons -->
-						<div class="rounded-xl border border-gray-200">
-							<div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 text-xs font-semibold text-slate-800"><span>{{ __('الإضافات') }}</span><button @click="showAddAddonDialog=true" class="p-1 rounded text-blue-600 hover:bg-blue-50"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg></button></div>
-							<div class="p-3">
-								<input v-model="product.addons_label" type="text" :placeholder="__('عنوان الإضافات')" class="form-input text-xs mb-3"/>
-								<div v-if="product.addons.length===0" class="text-center text-xs text-gray-400 py-3">{{ __('لا توجد إضافات') }}</div>
-								<div v-for="(a,idx) in product.addons" :key="idx" class="bg-gray-50 rounded-lg border border-gray-200 p-2 mb-2 space-y-2">
-									<div class="flex items-center gap-2">
-										<span class="text-xs font-semibold flex-1">{{ a.item_name||a.item_code }}</span>
-										<div class="flex items-center gap-1">
-											<input v-model.number="a.price" type="number" min="0" class="form-input !py-1 text-[10px] !w-16" dir="ltr"/>
-											<span class="text-[8px] text-gray-400">EGP</span>
-										</div>
-										<button @click="product.addons.splice(idx,1)" class="p-1 text-red-500 hover:bg-red-50 rounded transition-colors"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
-									</div>
-									<div class="flex items-center gap-2">
-										<select v-model="a.applicable_attribute" class="form-input !py-0.5 text-[9px] flex-1">
-											<option value="">{{ __('كل الأحجام') }}</option>
-											<option v-for="at in product.attributes" :key="at.attribute" :value="at.attribute">{{ at.attribute }}</option>
-										</select>
-										<select v-if="a.applicable_attribute" v-model="a.applicable_value" class="form-input !py-0.5 text-[9px] flex-1">
-											<option value="">{{ __('كل القيم') }}</option>
-											<option v-for="av in (product.attributes.find(at => at.attribute === a.applicable_attribute)?.values || [])" :key="av" :value="av">{{ av }}</option>
-										</select>
-									</div>
-								</div>
-							</div>
-						</div>
 					</template>
 					<div v-else class="text-center text-gray-400 py-10 text-xs">{{ __('فعّل الـ Variants لإضافة أحجام وأنواع') }}</div>
 				</div>
@@ -400,6 +372,10 @@
 										<!-- Fixed item toggle -->
 										<label v-if="!opt.has_variants" class="flex items-center gap-1 flex-shrink-0 cursor-pointer text-[10px] text-gray-500" :title="__('ثابت: يُضاف تلقائياً بدون اختيار الكاشير، ويظهر في المطبخ ويُخصم من المخزون')">
 											<input v-model="opt.is_fixed" type="checkbox" class="toggle-cb"/>{{ __('ثابت') }}
+										</label>
+										<!-- A fixed part the cashier may mark "Without" (lettuce: yes, bread: no) -->
+										<label v-if="!opt.has_variants && opt.is_fixed" class="flex items-center gap-1 flex-shrink-0 cursor-pointer text-[10px] text-gray-500" :title="__('يمكن حذفه: يقدر الكاشير يختار «بدون» للمكوّن الثابت ده (زي الخس). اشيلها من المكونات اللي مينفعش الطبق يتعمل من غيرها (زي العيش)')">
+											<input :checked="opt.allow_without !== false" @change="opt.allow_without = $event.target.checked" type="checkbox" class="toggle-cb"/>{{ __('يمكن حذفه') }}
 										</label>
 
 										<!-- Expand toggle for variant group -->
@@ -480,6 +456,9 @@
 											<label class="flex items-center gap-1 flex-shrink-0 cursor-pointer text-[10px] text-gray-500" :title="__('ثابت: يُضاف تلقائياً بدون اختيار الكاشير، ويظهر في المطبخ ويُخصم من المخزون')">
 												<input v-model="vr.is_fixed" type="checkbox" class="toggle-cb"/>{{ __('ثابت') }}
 											</label>
+											<label v-if="vr.is_fixed" class="flex items-center gap-1 flex-shrink-0 cursor-pointer text-[10px] text-gray-500" :title="__('يمكن حذفه: يقدر الكاشير يختار «بدون» للمكوّن الثابت ده (زي الخس). اشيلها من المكونات اللي مينفعش الطبق يتعمل من غيرها (زي العيش)')">
+												<input :checked="vr.allow_without !== false" @change="vr.allow_without = $event.target.checked" type="checkbox" class="toggle-cb"/>{{ __('يمكن حذفه') }}
+											</label>
 											<span class="text-xs text-slate-700 font-medium flex-1 truncate min-w-0">{{ vr.item_name }}</span>
 											<!-- Lock group tag -->
 											<input v-model="vr.lock_group" type="text"
@@ -535,6 +514,43 @@
 					<div v-if="hasVariants" class="mb-4">
 						<div class="text-sm font-bold text-slate-800 mb-3 pb-2 border-b-2 border-gray-200">{{ __('الوصفات') }}</div>
 						<div class="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-700">{{ __('اضغط على أيقونة المكونات بجوار كل variant') }}</div>
+					</div>
+					<!-- Add-ons: extras the cashier can add to this item (cheese, jalapeños, an extra fillet),
+					     each charged at its own Price List rate and deducted with its recipe -->
+					<div class="mb-5 rounded-xl border-2 border-emerald-200 bg-white">
+						<div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-emerald-100">
+							<div>
+								<div class="text-sm font-bold text-slate-800">{{ __('الإضافات') }}</div>
+								<div class="text-[10px] text-gray-500">{{ __('إضافات يقدر الكاشير يضيفها للصنف بسعرها') }}</div>
+							</div>
+							<button @click="showAddAddonDialog=true" class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex-shrink-0">
+								<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>{{ __('إضافة') }}
+							</button>
+						</div>
+						<div class="p-3">
+								<input v-model="product.addons_label" type="text" :placeholder="__('عنوان الإضافات')" class="form-input text-xs mb-3"/>
+								<div v-if="product.addons.length===0" class="text-center text-xs text-gray-400 py-3">{{ __('لا توجد إضافات') }}</div>
+								<div v-for="(a,idx) in product.addons" :key="idx" class="bg-gray-50 rounded-lg border border-gray-200 p-2 mb-2 space-y-2">
+									<div class="flex items-center gap-2">
+										<span class="text-xs font-semibold flex-1">{{ a.item_name||a.item_code }}</span>
+										<div class="flex items-center gap-1">
+											<input v-model.number="a.price" type="number" min="0" class="form-input !py-1 text-[10px] !w-16" dir="ltr"/>
+											<span class="text-[8px] text-gray-400">EGP</span>
+										</div>
+										<button @click="product.addons.splice(idx,1)" class="p-1 text-red-500 hover:bg-red-50 rounded transition-colors"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+									</div>
+									<div v-if="hasVariants" class="flex items-center gap-2">
+										<select v-model="a.applicable_attribute" class="form-input !py-0.5 text-[9px] flex-1">
+											<option value="">{{ __('كل الأحجام') }}</option>
+											<option v-for="at in product.attributes" :key="at.attribute" :value="at.attribute">{{ at.attribute }}</option>
+										</select>
+										<select v-if="a.applicable_attribute" v-model="a.applicable_value" class="form-input !py-0.5 text-[9px] flex-1">
+											<option value="">{{ __('كل القيم') }}</option>
+											<option v-for="av in (product.attributes.find(at => at.attribute === a.applicable_attribute)?.values || [])" :key="av" :value="av">{{ av }}</option>
+										</select>
+									</div>
+								</div>
+						</div>
 					</div>
 					<!-- Packaging -->
 					<div class="mt-4">
@@ -1712,7 +1728,8 @@ async function loadProduct(id) {
 	for (const list of [product.packaging_dinein, product.packaging_takeaway]) {
 		for (const pkg of list) await onPackagingSelect(pkg)
 	}
-	product.addons = (item.custom_addons || []).map((a) => ({ item_code: a.item_code, item_name: a.item_name, price: a.price || 0 }))
+	// Keep the size/attribute an add-on applies to, or the next save would drop it
+	product.addons = (item.custom_addons || []).map((a) => ({ item_code: a.item_code, item_name: a.item_name, price: a.price || 0, applicable_attribute: a.applicable_attribute || "", applicable_value: a.applicable_value || "" }))
 	product.addons_label = item.custom_addons_label || ""
 
 	if (item.enabled_item_bundle && item.combo_components) await loadComboSections(item.combo_components)
@@ -1756,6 +1773,7 @@ async function loadComboSections(components) {
 			extra_prices: extraPricesArray,
 			default_selected: c.default_selected === 1,
 			is_fixed: c.is_fixed === 1,
+			allow_without: c.allow_without !== 0,
 			qty: c.qty || 1,
 			locked_attributes: c.locked_attributes || "[]",
 			lock_group: c.lock_group || "",
@@ -2243,12 +2261,12 @@ async function saveComboItem() {
 					if (vr.item_code) {
 						const ep = JSON.stringify(vr.extra_prices || [])
 						const la = JSON.stringify(opt.locked_attributes || [])
-						components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: vr.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: vr.default_selected ? 1 : 0, is_fixed: vr.is_fixed ? 1 : 0, extra_price: vr.extra_price || 0, extra_prices: ep, qty: opt.qty || vr.qty || 1, is_standalone: 0, locked_attributes: la, lock_group: vr.lock_group || "" })
+						components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: vr.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: vr.default_selected ? 1 : 0, is_fixed: vr.is_fixed ? 1 : 0, allow_without: vr.allow_without === false ? 0 : 1, extra_price: vr.extra_price || 0, extra_prices: ep, qty: opt.qty || vr.qty || 1, is_standalone: 0, locked_attributes: la, lock_group: vr.lock_group || "" })
 					}
 				}
 			} else if (opt.item_code) {
 				const ep = JSON.stringify(opt.extra_prices || [])
-				components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: opt.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: opt.default_selected ? 1 : 0, is_fixed: opt.is_fixed ? 1 : 0, extra_price: opt.extra_price || 0, extra_prices: ep, qty: opt.qty || 1, is_standalone: 1 })
+				components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: opt.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: opt.default_selected ? 1 : 0, is_fixed: opt.is_fixed ? 1 : 0, allow_without: opt.allow_without === false ? 0 : 1, extra_price: opt.extra_price || 0, extra_prices: ep, qty: opt.qty || 1, is_standalone: 1 })
 			}
 		}
 	}
@@ -2261,6 +2279,9 @@ async function saveComboItem() {
 		custom_is_pos_item: product.custom_is_pos_item, custom_fast_sell: product.custom_fast_sell,
 		is_stock_item: 0, include_item_in_manufacturing: 0, enabled_item_bundle: 1,
 		combo_components: components,
+		// A combo has add-ons of its own too (cheese on the sandwich)
+		custom_addons: product.addons.filter((a) => a.item_code),
+		custom_addons_label: product.addons_label || "",
 		packaging_delivery: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
 		packaging_dinein: product.packaging_dinein.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
 		packaging_takeaway: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),

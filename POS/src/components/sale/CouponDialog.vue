@@ -68,7 +68,15 @@
 											<h4 class="text-sm font-bold text-gray-900">
 												{{ card.coupon_code }}
 											</h4>
-											<p class="text-xs text-gray-600">{{ card.coupon_name }}</p>
+											<p class="text-xs text-gray-600">{{ card.coupon_reason || card.coupon_name }}</p>
+											<p class="text-[11px] font-semibold text-purple-700">
+												{{ card.discount_type === 'Percentage'
+													? `${card.discount_percentage || 0}%`
+													: __('Balance {0}', [Number(card.balance ?? card.discount_amount ?? 0).toFixed(2)]) }}
+											</p>
+											<span v-if="card.free_delivery" class="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-100 rounded">
+												🚚 {{ __("Free delivery") }}<span v-if="card.free_delivery_territory"> · {{ card.free_delivery_territory }}</span>
+											</span>
 										</div>
 									</div>
 								</div>

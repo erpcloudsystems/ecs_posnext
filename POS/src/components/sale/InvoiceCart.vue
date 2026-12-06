@@ -873,6 +873,8 @@
 										<div v-for="comp in item.components.filter(c => !c.is_fixed || c.removed)" :key="comp.item_code" class="text-[10px]">
 											<!-- Fixed item taken out by the cashier -->
 											<div v-if="comp.removed" class="font-bold text-red-600">{{ __("Without {0}", [comp.item_name]) }}</div>
+											<!-- Add-on of the combo itself -->
+											<div v-else-if="comp.is_addon" class="font-bold text-green-600">+ {{ comp.item_name }}</div>
 											<div v-else class="flex items-center gap-1">
 												<span class="font-bold text-gray-800">{{ comp.quantity }}x</span>
 												<span class="font-medium text-gray-700">{{ comp.item_name }}</span>
@@ -1267,6 +1269,10 @@
 							class="px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-semibold"
 							:title="__('Delivery Charge Rule')"
 						>{{ cartStore.deliveryCharge.applied_rule.title }}</span>
+						<span
+							v-if="cartStore.deliveryCharge.fee_waived > 0"
+							class="px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-semibold"
+						>{{ __("Compensation") }}</span>
 						<button 
 							@click="cartStore.setDeliveryCharge(null)"
 							class="text-red-400 hover:text-red-600 transition-colors ml-1"
@@ -1278,12 +1284,12 @@
 						</button>
 					</div>
 					<span
-						v-if="cartStore.deliveryCharge.applied_rule && cartStore.deliveryCharge.base_rate > cartStore.deliveryCharge.rate"
+						v-if="(cartStore.deliveryCharge.applied_rule || cartStore.deliveryCharge.fee_waived > 0) && cartStore.deliveryCharge.base_rate > cartStore.deliveryCharge.rate"
 						class="line-through text-gray-400 ms-auto me-1"
 					>{{ formatCurrency(cartStore.deliveryCharge.base_rate) }}</span>
 					<span
 						class="font-bold text-center min-w-[60px]"
-						:class="(cartStore.deliveryCharge.free_delivery || !cartStore.deliveryCharge.rate || cartStore.deliveryCharge.applied_rule) ? 'text-green-600' : 'text-gray-900'"
+						:class="(cartStore.deliveryCharge.free_delivery || !cartStore.deliveryCharge.rate || cartStore.deliveryCharge.applied_rule || cartStore.deliveryCharge.fee_waived > 0) ? 'text-green-600' : 'text-gray-900'"
 					>{{
 						(cartStore.deliveryCharge.free_delivery || !cartStore.deliveryCharge.rate)
 							? __("Free")

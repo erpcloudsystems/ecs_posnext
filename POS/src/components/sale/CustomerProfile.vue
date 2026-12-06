@@ -218,11 +218,22 @@
 						>
 							<div>
 								<p class="text-xs font-bold" :class="isCouponExpired(coupon) ? 'text-gray-500' : 'text-green-800'">{{ coupon.coupon_code }}</p>
+								<p v-if="coupon.coupon_reason" class="text-[11px] text-gray-700">{{ coupon.coupon_reason }}</p>
+								<span v-if="coupon.free_delivery" class="inline-block px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-100 rounded">
+									🚚 {{ __("Free delivery") }}<span v-if="coupon.free_delivery_territory"> · {{ coupon.free_delivery_territory }}</span>
+								</span>
 								<p class="text-[10px]" :class="isCouponExpired(coupon) ? 'text-red-500' : 'text-green-600'">
 									{{ isCouponExpired(coupon) ? __("Expired") : __("Valid until") }}: {{ coupon.valid_upto }}
 								</p>
 							</div>
-							<span class="text-lg">🎟️</span>
+							<!-- What is left to spend: an order smaller than the coupon keeps the rest here -->
+							<div v-if="coupon.discount_type === 'Amount' && coupon.balance != null" class="text-end">
+								<p class="text-[10px] text-gray-500">{{ __("Remaining Balance") }}</p>
+								<p class="text-sm font-bold text-green-800">{{ Number(coupon.balance).toFixed(2) }}</p>
+								<p v-if="Number(coupon.balance) < Number(coupon.discount_amount)" class="text-[10px] text-gray-400">{{ __("of {0}", [Number(coupon.discount_amount).toFixed(2)]) }}</p>
+							</div>
+							<span v-else-if="coupon.discount_type === 'Percentage'" class="text-sm font-bold text-green-800">{{ coupon.discount_percentage }}%</span>
+							<span v-else class="text-lg">🎟️</span>
 						</div>
 					</div>
 					<div v-else class="text-center py-4">

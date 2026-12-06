@@ -449,3 +449,33 @@ def mirror_return_packed_items(doc, method=None):
 	doc.set("packed_items", [])
 	for row in rows:
 		doc.append("packed_items", row)
+
+
+def settle_return_against_original(doc, method=None):
+	"""Every return settles on the invoice it reverses, whichever path created it.
+
+	ERPNext defaults update_outstanding_for_self to 1, so a return made from the desk,
+	a branch return request, the Call Center or the wastage flow kept its credit on
+	itself while its refund (and the original's balance) stayed on the original — the
+	original showed "Partly Paid" and the customer a debt that does not exist. With the
+	flag off, the credit and any refund both post against the original, as the POS
+	return path already did: a fully refunded paid invoice stays settled, an unpaid one
+	is reduced by what was returned, and a return still to be refunded leaves the
+	customer in credit, never in debt.
+	"""
+	if doc.get("is_return") and doc.get("return_against") and doc.get("update_outstanding_for_self"):
+		doc.update_outstanding_for_self = 0
+
+
+def clear_settled_return_outstanding(doc, method=None):
+	"""A return settled on its original shows no balance of its own.
+
+	With update_outstanding_for_self off, the return's credit (and any refund) posts
+	against the original invoice; nothing is ever booked against the return itself. For
+	a POS return ERPNext still computed grand total − paid (e.g. −100 for an unpaid
+	original), a figure the ledger never moves — so set it to 0, as ERPNext already does
+	for non-POS returns. Later entries against the return (a refund paid afterwards)
+	update it from the ledger as usual.
+	"""
+	if doc.get("is_return") and doc.get("return_against") and not doc.get("update_outstanding_for_self"):
+		doc.outstanding_amount = 0

@@ -18,7 +18,12 @@
   "discount_section",
   "discount_type",
   "discount_percentage",
-  "discount_amount"
+  "discount_amount",
+  "journal_entry",
+  "section_return",
+  "returned",
+  "return_invoice",
+  "returned_on"
  ],
  "fields": [
   {
@@ -108,12 +113,47 @@
    "in_list_view": 1,
    "label": "Discount Value",
    "read_only": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Compensation Journal Entry",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "description": "Dr Customer Compensation (branch of the complaint) / Cr the invoice's discount account. Cancelled when the order is fully returned."
+  },
+  {
+   "fieldname": "section_return",
+   "fieldtype": "Section Break",
+   "label": "Return"
+  },
+  {
+   "default": "0",
+   "fieldname": "returned",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Returned",
+   "read_only": 1,
+   "description": "The order was fully returned: the coupon use (or its amount) was given back to the customer."
+  },
+  {
+   "fieldname": "return_invoice",
+   "fieldtype": "Link",
+   "label": "Return Invoice",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "returned_on",
+   "fieldtype": "Datetime",
+   "label": "Returned On",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "in_create": 1,
  "links": [],
- "modified": "2026-09-01 00:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Coupon Redemption",

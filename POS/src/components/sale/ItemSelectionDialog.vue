@@ -218,21 +218,13 @@
 
 					<!-- Bottom Sidebar: Qty and Price -->
 					<div class="pt-2 border-t border-gray-200 space-y-2">
-						<!-- Quantity Control -->
-						<div class="flex flex-col gap-2">
-							<label class="text-[10px] font-black text-gray-400 uppercase tracking-widest">{{ __('Quantity') }}</label>
-							<div class="flex items-center bg-white rounded-xl overflow-hidden h-10 border border-gray-200 shadow-sm">
-								<button @click="decrementQuantity" class="w-10 h-full flex items-center justify-center hover:bg-gray-50 active:bg-gray-100 transition-colors font-black text-gray-600">−</button>
-								<input v-model.number="quantity" type="number" class="flex-1 text-center bg-transparent border-0 focus:ring-0 text-sm font-black h-full" @blur="validateQuantity" />
-								<button @click="incrementQuantity" class="w-10 h-full flex items-center justify-center hover:bg-gray-50 active:bg-gray-100 transition-colors font-black text-gray-600">+</button>
-							</div>
-						</div>
-
+						<!-- No quantity counter here: each add puts 1 in the cart (or the qty a scale
+						     barcode resolved); the quantity is changed in the cart only -->
 						<!-- Total Price Summary -->
 						<div class="bg-gray-900 rounded-xl p-3 text-white shadow-lg border border-gray-800">
 							<div class="flex justify-between items-center mb-1.5">
 								<span class="text-[10px] text-gray-400 uppercase tracking-widest font-black">{{ __('Summary') }}</span>
-								<span class="text-[10px] text-gray-400 font-bold">{{ quantity }} × {{ formatCurrency(totalPrice) }}</span>
+								<span v-if="quantity !== 1" class="text-[10px] text-gray-400 font-bold">{{ quantity }} × {{ formatCurrency(totalPrice) }}</span>
 							</div>
 							<div class="flex justify-between items-end">
 								<span class="text-xs text-blue-400 font-black uppercase tracking-tight">{{ __('Total') }}</span>
@@ -356,30 +348,6 @@ const stockWarning = computed(() => {
 	}
 	return null
 })
-
-/**
- * Validates quantity input ensuring it's a valid positive integer
- */
-function validateQuantity() {
-	// Handle invalid, negative, or decimal values
-	if (!quantity.value || isNaN(quantity.value) || quantity.value < 1) {
-		quantity.value = 1
-	} else {
-		// Round to nearest integer for UOM quantities
-		quantity.value = Math.max(1, Math.round(quantity.value))
-	}
-}
-
-// Quantity counter functions
-function incrementQuantity() {
-	quantity.value = Math.max(1, quantity.value + 1)
-}
-
-function decrementQuantity() {
-	if (quantity.value > 1) {
-		quantity.value = quantity.value - 1
-	}
-}
 
 // Computed: Build a map of all available attribute values
 const variantAttributesMap = computed(() => {

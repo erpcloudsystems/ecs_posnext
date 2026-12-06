@@ -38,3 +38,9 @@ ecs_posnext.patches.add_cash_custody_accounts
 ecs_posnext.patches.seed_branch_expense_types
 ecs_posnext.patches.add_product_bundle_item_fixed_flag
 ecs_posnext.patches.add_branch_accounting_dimension
+ecs_posnext.patches.kitchen_receipt_section_layout
+ecs_posnext.patches.backfill_coupon_redemptions #2026-12-06 match older coupons by validity and exact value
+ecs_posnext.patches.fix_settled_return_outstanding
+ecs_posnext.patches.rename_stock_entry_employee_field #2026-12-06 remove old field when both exist
+ecs_posnext.patches.link_employee_charge_journal_entries
+ecs_posnext.patches.coupon_free_delivery_fields

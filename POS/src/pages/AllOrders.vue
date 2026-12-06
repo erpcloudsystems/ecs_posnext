@@ -1060,6 +1060,7 @@
 </template>
 
 <script setup>
+import { isForThisDevice } from "@/composables/useBranchScope"
 import ComboComponentsTree from "@/components/common/ComboComponentsTree.vue"
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { useRouter } from "vue-router"
@@ -1749,8 +1750,18 @@ async function confirmDelete() {
 // The return dialog created a credit-note return. Offer the wastage step on the
 // items that were actually returned (so wasted food is consumed out of stock).
 function handleReturnInvoiceCreated(returnInvoice) {
-	wastageTargetInvoice.value = returnInvoice?.name || null
 	showReturnInvoiceDialog.value = false
+	// The return dialog already chose the handling (stock / wastage / charged) and its
+	// Stock Entry was posted with the return — nothing left to ask.
+	if (returnInvoice?.return_handling_applied) {
+		if (returnInvoice.wastage_stock_entry) {
+			window.frappe?.show_alert?.({ message: __("Stock entry {0} created.", [returnInvoice.wastage_stock_entry]), indicator: "green" })
+		}
+		orderToDelete.value = null
+		fetchOrders()
+		return
+	}
+	wastageTargetInvoice.value = returnInvoice?.name || null
 	if (wastageTargetInvoice.value) {
 		showWastageQuestion.value = true
 	} else {
@@ -2031,7 +2042,8 @@ const { onOrderChanged, playNewOrderSound } = useRealtimeOrders()
 // Debounce rapid-fire events into a single refresh
 let realtimeRefreshTimer = null
 function scheduleRealtimeRefresh(data) {
-	if (data?.action === "create") {
+	// Chime only for this device's branch (the Call Center hears every branch)
+	if (data?.action === "create" && isForThisDevice(data)) {
 		playNewOrderSound()
 	}
 	clearTimeout(realtimeRefreshTimer)
@@ -2058,6 +2070,7 @@ function onKdsUpdate(data) {
 
 function showReversalAlert(data) {
 	if (!data?.is_call_center) return
+	if (!isForThisDevice(data)) return // another branch's return — not this screen's alarm
 	const kind = data.action === "order_returned"
 		? "returned"
 		: data.action === "order_cancelled"

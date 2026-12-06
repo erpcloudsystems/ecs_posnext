@@ -1092,6 +1092,27 @@ def _fill_missing_packed_items(invoice_doc):
             })
 
 
+def _compensation_fee_waiver(coupon_code, territory=None):
+    """(include, cap) for a coupon that gives free delivery on this order.
+
+    The coupon's Free Delivery settings decide it (pos_coupon.free_delivery_info, which
+    falls back to the Compensation Coupon Request for older coupons): the order's delivery
+    fee is waived up to the cap (0 = the whole fee) — only when the order goes to the
+    coupon's Free Delivery Territory (or an area inside it), if it has one.
+    Any other coupon, or none, waives nothing.
+    """
+    if not coupon_code or not frappe.db.table_exists("POS Coupon"):
+        return False, 0.0
+    coupon = frappe.db.get_value("POS Coupon", {"coupon_code": cstr(coupon_code).upper()}, "name")
+    if not coupon:
+        return False, 0.0
+    from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import free_delivery_applies, free_delivery_info
+    info = free_delivery_info(coupon)
+    if not free_delivery_applies(info, territory):
+        return False, 0.0
+    return True, flt(info["cap"])
+
+
 def _apply_delivery_charge_rule(invoice_doc):
     """Re-resolve the Delivery Charge Rule for this invoice and set the final delivery charge.
 
@@ -1120,6 +1141,17 @@ def _apply_delivery_charge_rule(invoice_doc):
         order_amount=order_amount,
     )
 
+    # A compensation coupon may waive this order's fee (never the zone's): charge what is
+    # left after the waiver and record the waived part as compensation on the invoice.
+    rule_rate = flt(final_rate)
+    include_waiver, waiver_cap = invoice_doc.flags.get("fee_waiver") or (False, 0.0)
+    waived = 0.0
+    if include_waiver and rule_rate > 0:
+        waived = flt(min(rule_rate, waiver_cap) if waiver_cap > 0 else rule_rate, invoice_doc.precision("grand_total"))
+    final_rate = flt(rule_rate - waived, invoice_doc.precision("grand_total"))
+    if invoice_doc.meta.has_field("custom_compensation_fee_waived"):
+        invoice_doc.custom_compensation_fee_waived = waived
+
     client_rate = flt(invoice_doc.flags.get("client_delivery_charge_rate"))
     if abs(flt(final_rate) - client_rate) > 0.01:
         frappe.throw(
@@ -1140,8 +1172,10 @@ def _apply_delivery_charge_rule(invoice_doc):
 
     if rule:
         frappe.logger().info(
-            f"Delivery Charge Rule {rule['name']} applied: {charge_name} {base_rate} -> {final_rate}"
+            f"Delivery Charge Rule {rule['name']} applied: {charge_name} {base_rate} -> {rule_rate}"
         )
+    if waived:
+        frappe.logger().info(f"Compensation waived {waived} of delivery charge {charge_name}: {rule_rate} -> {final_rate}")
     if flt(final_rate) > 0:
         row.tax_amount = final_rate
     else:
@@ -1360,6 +1394,14 @@ def _prepare_invoice_doc(data):
     # server-side once totals are known (_apply_delivery_charge_rule), so an expired or
     # out-of-scope offer can't reach the invoice. Older clients don't send a base rate.
     client_delivery_charge_rate = delivery_charge_rate
+    # Compensation free delivery: resolved from the order's coupon (the coupon block below
+    # runs after this one) and applied with the Delivery Charge Rules in
+    # _apply_delivery_charge_rule. Reset first, so a removed coupon leaves no waiver behind.
+    invoice_doc.flags.fee_waiver = _compensation_fee_waiver(
+        data.get("coupon_code"), passed_territory or invoice_doc.get("territory")
+    )
+    if invoice_doc.meta.has_field("custom_compensation_fee_waived"):
+        invoice_doc.custom_compensation_fee_waived = 0
     if data.get("posa_delivery_charges_base_rate") not in (None, ""):
         delivery_charge_rate = flt(data.get("posa_delivery_charges_base_rate"))
 
@@ -1406,10 +1448,13 @@ def _prepare_invoice_doc(data):
                 "add_deduct_tax": "Add",
                 "included_in_print_rate": 0
             })
-            
-            # Recalculate totals
-            invoice_doc.calculate_taxes_and_totals()
 
+            # No totals here: they are calculated once the invoice is complete (after
+            # set_missing_values), then _apply_delivery_charge_rule settles the final fee —
+            # rules and a compensation fee waiver. Calculating now threw "Please select Apply
+            # Discount On" on any order with a discount (e.g. a coupon); the error was
+            # swallowed below, so the zone's full fee stayed on the invoice and the free
+            # delivery / delivery offer was silently lost.
             invoice_doc.flags.delivery_charge_base_rate = delivery_charge_rate
             invoice_doc.flags.client_delivery_charge_rate = client_delivery_charge_rate
             
@@ -1593,6 +1638,18 @@ def _prepare_invoice_doc(data):
                 error_msg = coupon_result.get("msg", "Invalid coupon code") if coupon_result else "Invalid coupon code"
                 frappe.throw(_(error_msg))
             invoice_doc.coupon_code = coupon_code
+            # Keep the coupon ON the invoice (Sales Invoice has no coupon_code column, so the
+            # line above is never saved). The submit hook reads this row to record the
+            # redemption, whichever path submits the invoice — e.g. a Call Center draft that a
+            # branch approves later, which used to leave the coupon used with no record.
+            coupon = coupon_result["coupon"]
+            invoice_doc.set("posa_coupons", [{
+                "coupon": coupon.name,
+                "coupon_code": coupon.coupon_code,
+                "customer": invoice_doc.customer,
+                "applied": 1,
+                "type": coupon.coupon_type,
+            }])
 
     invoice_doc.flags.ignore_permissions = True
     frappe.flags.ignore_account_permission = True
@@ -2026,6 +2083,7 @@ def submit_invoice(invoice=None, data=None):
         sync_record_name = dedup_result.get("sync_record_name") if dedup_result else None
 
     invoice_submitted = False
+    wastage_stock_entry = None  # set when a return carries a wastage / charged handling
 
     try:
         # Debug before prepare
@@ -2063,19 +2121,10 @@ def submit_invoice(invoice=None, data=None):
                         "allocated_percentage": member.get("allocated_percentage", 0),
                     })
 
-        # Handle POS Coupon
+        # POS Coupon usage, redemption record, balance and compensation entry are all
+        # handled when the invoice is SUBMITTED (Sales Invoice on_submit →
+        # api.coupon_redemption), from the coupon row saved on the invoice.
         coupon_code = invoice.get("coupon_code") or data.get("coupon_code")
-
-        if coupon_code:
-            if frappe.db.table_exists("POS Coupon"):
-                try:
-                    from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import increment_coupon_usage
-                    increment_coupon_usage(coupon_code)
-                except Exception as e:
-                    frappe.log_error(
-                        title="Failed to increment coupon usage",
-                        message=f"Coupon: {coupon_code}, Error: {str(e)}"
-                    )
 
         # Auto-set batch numbers for returns
         _auto_set_return_batches(invoice_doc)
@@ -2300,19 +2349,6 @@ def submit_invoice(invoice=None, data=None):
             invoice_doc.submit()
         invoice_submitted = True
 
-        # Record the redemption (Customer, Order, discount value, date) now that the
-        # invoice has a name and is actually submitted — used by the coupon redemption
-        # report and the customer's coupon usage count.
-        if coupon_code and invoice_doc.docstatus == 1 and frappe.db.table_exists("POS Coupon"):
-            try:
-                from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import record_coupon_redemption
-                record_coupon_redemption(coupon_code, invoice_doc)
-            except Exception as e:
-                frappe.log_error(
-                    title="Failed to record coupon redemption",
-                    message=f"Coupon: {coupon_code}, Invoice: {invoice_doc.name}, Error: {str(e)}"
-                )
-
         # Handle wallet transaction reversal for returns
         if invoice_doc.get("is_return") and invoice_doc.get("return_against"):
             try:
@@ -2345,6 +2381,14 @@ def submit_invoice(invoice=None, data=None):
                 _reconcile_return_against_original(invoice_doc)
             except Exception:
                 frappe.log_error(title="Return auto-settle failed", message=frappe.get_traceback())
+
+            # Return handling chosen in the return dialog (back to stock / wastage /
+            # charged to an employee): its Stock Entry is posted here, in the same request
+            # as the return, so it cannot be skipped and an error stops the whole return.
+            return_handling = data.get("return_handling") or invoice.get("return_handling")
+            if return_handling and invoice_doc.docstatus == 1:
+                from ecs_posnext.api.kitchen_order import apply_return_handling
+                wastage_stock_entry = apply_return_handling(invoice_doc, return_handling)
 
         # Complete the offline sync record
         if sync_record_name:
@@ -2408,6 +2452,10 @@ def submit_invoice(invoice=None, data=None):
 
         if offline_id:
             result["offline_id"] = offline_id
+        if invoice_doc.get("is_return") and (data.get("return_handling") or invoice.get("return_handling")):
+            # The return dialog already chose the handling: the screen must not ask again.
+            result["return_handling_applied"] = 1
+            result["wastage_stock_entry"] = wastage_stock_entry
 
         return result
 

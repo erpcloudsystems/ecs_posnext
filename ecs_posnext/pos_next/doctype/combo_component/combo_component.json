@@ -16,6 +16,7 @@
   "max_qty",
   "default_selected",
   "is_fixed",
+  "allow_without",
   "show_bundle_in_pos",
   "is_standalone",
   "column_break_2",
@@ -102,6 +103,14 @@
    "label": "Fixed Item"
   },
   {
+   "default": "1",
+   "depends_on": "eval:doc.is_fixed",
+   "description": "A fixed item the cashier may take out (\"Without\"), e.g. lettuce. Untick for parts the dish can't be made without, e.g. the bread.",
+   "fieldname": "allow_without",
+   "fieldtype": "Check",
+   "label": "Can Be Removed (Without)"
+  },
+  {
    "default": "0",
    "description": "If checked, Product Bundle will be visible in POS cashier",
    "fieldname": "show_bundle_in_pos",
@@ -160,7 +169,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-15 12:02:12.572322",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "Combo Component",

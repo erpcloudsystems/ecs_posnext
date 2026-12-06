@@ -480,6 +480,10 @@
 							>
 								<div class="min-w-0">
 									<p class="text-sm font-bold text-emerald-800 tracking-wide">{{ cc.coupon_code }}</p>
+									<p v-if="cc.coupon_reason" class="text-xs text-emerald-900 truncate">{{ cc.coupon_reason }}</p>
+									<p v-if="cc.free_delivery" class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-100 rounded">
+										🚚 {{ __("Free delivery") }}<span v-if="cc.free_delivery_territory"> · {{ cc.free_delivery_territory }}</span>
+									</p>
 									<p class="text-[10px] text-emerald-600">
 										{{ cc.discount_type === 'Percentage' ? `${cc.discount_percentage}%` : formatCurrency(cc.discount_amount) }}
 										<span v-if="cc.valid_upto"> · {{ __("Expires") }} {{ formatDate(cc.valid_upto) }}</span>
@@ -606,6 +610,17 @@
 
 								<!-- Coupon form -->
 								<div v-if="drawer.couponOpen" class="space-y-3">
+									<!-- Name / reason: saved on the coupon, shown in the POS coupon list -->
+									<div>
+										<label class="block text-[10px] text-gray-500 font-bold mb-1">{{ __("Coupon Name / Reason") }} *</label>
+										<input
+											v-model="drawer.coupon.coupon_title"
+											type="text"
+											maxlength="140"
+											:placeholder="__('e.g. Late delivery – missing item')"
+											class="w-full h-8 px-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-400"
+										/>
+									</div>
 									<div class="grid grid-cols-2 gap-3">
 										<!-- Discount type -->
 										<div>
@@ -671,6 +686,18 @@
 											:placeholder="__('Delivery fees amount')"
 											class="w-full h-8 px-2 text-xs border border-blue-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-400 bg-blue-50"
 										/>
+										<!-- Free delivery only for orders delivered to this Territory (empty = any) -->
+										<div v-if="drawer.coupon.include_fees">
+											<label class="block text-[10px] text-gray-500 font-bold mb-1">{{ __("Free Delivery Territory") }}</label>
+											<select
+												v-model="drawer.coupon.territory"
+												class="w-full h-8 px-2 text-xs border border-blue-300 rounded-lg bg-blue-50 focus:outline-none focus:ring-1 focus:ring-blue-400"
+											>
+												<option value="">{{ __("Any Territory") }}</option>
+												<option v-for="t in deliveryTerritories" :key="t.name" :value="t.name">{{ t.label && t.label !== t.name ? `${t.name} (${t.label})` : t.name }}</option>
+											</select>
+											<p class="text-[10px] text-gray-400 mt-0.5">{{ __("The delivery fee is waived only when the order is delivered to this Territory.") }}</p>
+										</div>
 									</div>
 
 									<!-- Request submitted for approval -->
@@ -687,7 +714,7 @@
 									<button
 										v-if="!drawer.coupon.requested"
 										@click="issueCoupon"
-										:disabled="!drawer.coupon.discount_value || drawer.coupon.issuing || (drawer.coupon.include_fees && !drawer.coupon.fees_amount)"
+										:disabled="!drawer.coupon.discount_value || !drawer.coupon.coupon_title?.trim() || drawer.coupon.issuing || (drawer.coupon.include_fees && !drawer.coupon.fees_amount)"
 										class="w-full h-8 text-xs font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-1.5"
 									>
 										<svg v-if="drawer.coupon.issuing" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -798,7 +825,7 @@ const drawer = ref({
 	data: null,
 	form: { status: "", assigned_to: "", type: "", response_by: "", resolution_notes: "" },
 	couponOpen: false,
-	coupon: { discount_type: "Percentage", discount_value: null, valid_upto: "", max_uses: 1, include_fees: false, fees_amount: null, generated: null, requested: false, issuing: false },
+	coupon: { discount_type: "Percentage", discount_value: null, valid_upto: "", max_uses: 1, include_fees: false, fees_amount: null, coupon_title: "", territory: "", generated: null, requested: false, issuing: false },
 	compensationCoupons: [],
 })
 
@@ -1079,7 +1106,7 @@ async function openDetail(row) {
 			resolution_notes: detail.resolution_notes || "",
 		}
 		drawer.value.couponOpen = false
-		drawer.value.coupon = { discount_type: "Percentage", discount_value: null, valid_upto: "", max_uses: 1, include_fees: false, fees_amount: null, generated: null, issuing: false }
+		drawer.value.coupon = { discount_type: "Percentage", discount_value: null, valid_upto: "", max_uses: 1, include_fees: false, fees_amount: null, coupon_title: "", territory: "", generated: null, issuing: false }
 		drawer.value.compensationCoupons = []
 		if (detail.customer) {
 			try {
@@ -1160,6 +1187,8 @@ async function issueCoupon() {
 			complaint_name: drawer.value.data.name || null,
 			include_fees: drawer.value.coupon.include_fees ? 1 : 0,
 			fees_amount: drawer.value.coupon.include_fees ? (drawer.value.coupon.fees_amount || 0) : 0,
+			coupon_title: (drawer.value.coupon.coupon_title || "").trim(),
+			territory: drawer.value.coupon.include_fees ? (drawer.value.coupon.territory || null) : null,
 		})
 		drawer.value.coupon.requested = true
 		showSuccess(__("Coupon request sent for approval"))
@@ -1179,6 +1208,19 @@ function resetCoupon() {
 	drawer.value.coupon.discount_type = "Percentage"
 	drawer.value.coupon.include_fees = false
 	drawer.value.coupon.fees_amount = null
+	drawer.value.coupon.coupon_title = ""
+	drawer.value.coupon.territory = ""
+}
+
+// Delivery zones for the coupon's Free Delivery Territory (loaded once)
+const deliveryTerritories = ref([])
+async function loadDeliveryTerritories() {
+	if (deliveryTerritories.value.length) return
+	try {
+		deliveryTerritories.value = (await call("ecs_posnext.api.customers.get_delivery_territories", {})) || []
+	} catch {
+		deliveryTerritories.value = []
+	}
 }
 
 async function copyCode(code) {
@@ -1191,6 +1233,7 @@ async function copyCode(code) {
 }
 
 onMounted(() => {
+	loadDeliveryTerritories()
 	loadComplaints()
 	loadComplaintTypes()
 	loadBranches()
