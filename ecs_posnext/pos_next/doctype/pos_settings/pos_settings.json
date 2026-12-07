@@ -6,6 +6,7 @@
  "field_order": [
   "pos_profile",
   "enabled",
+  "invoice_type",
   "section_break_localization",
   "allowed_locales",
   "section_break_wallet",
@@ -106,6 +107,14 @@
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enabled"
+  },
+  {
+   "default": "POS Invoice",
+   "fieldname": "invoice_type",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Invoice Type",
+   "options": "POS Invoice\nSales Invoice"
   },
   {
    "fieldname": "section_break_localization",
