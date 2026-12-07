@@ -23,6 +23,7 @@ declare module 'vue' {
     CreateCustomerDialog: typeof import('./src/components/sale/CreateCustomerDialog.vue')['default']
     CustomerCommentsDialog: typeof import('./src/components/sale/CustomerCommentsDialog.vue')['default']
     CustomerDialog: typeof import('./src/components/sale/CustomerDialog.vue')['default']
+    CustomerProfileDialog: typeof import('./src/components/sale/CustomerProfileDialog.vue')['default']
     DailyPaymentForm: typeof import('./src/components/daily_payment/DailyPaymentForm.vue')['default']
     DailyPaymentManagement: typeof import('./src/components/daily_payment/DailyPaymentManagement.vue')['default']
     DiscountOtpDialog: typeof import('./src/components/sale/DiscountOtpDialog.vue')['default']
