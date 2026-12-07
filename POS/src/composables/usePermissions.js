@@ -191,7 +191,7 @@ export function usePOSPermissions() {
 
 	// Settings permissions
 	const canEditSettings = async () =>
-		await checkPermission("POS Settings", "write")
+		await checkPermission("POS Next Settings", "write")
 
 	return {
 		canCreateCustomer,

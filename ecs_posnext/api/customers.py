@@ -277,7 +277,7 @@ def get_default_loyalty_program_from_settings():
     """
     # Find POS Settings with default_loyalty_program set
     pos_settings = frappe.get_all(
-        "POS Settings",
+        "POS Next Settings",
         filters={"enabled": 1, "default_loyalty_program": ["is", "set"]},
         fields=["default_loyalty_program"],
         limit=1

@@ -21,8 +21,8 @@ def _get_post_change_gl_entries_setting():
 	- ERPNext v15: Field is in 'Accounts Settings'
 	- ERPNext v16: Field moved to ERPNext's 'POS Settings' (singleton)
 
-	Since ecs_posnext has its own 'POS Settings' doctype (non-singleton) that overrides
-	ERPNext's, we read directly from the Singles table for v16 compatibility.
+	Since ecs_posnext used to ship a clashing "POS Settings" doctype (now "POS Next Settings"),
+	we read ERPNext's Singles table directly for v16 compatibility.
 
 	Returns:
 		int: 1 if post_change_gl_entries is enabled, 0 otherwise (default: 0)

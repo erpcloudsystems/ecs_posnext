@@ -72,7 +72,7 @@ def get_allowed_locales_from_settings():
 	try:
 		# Get the first POS Settings (or we could use a specific one based on user's profile)
 		pos_settings_list = frappe.get_all(
-			"POS Settings",
+			"POS Next Settings",
 			filters={"enabled": 1},
 			fields=["name"],
 			limit=1
@@ -81,7 +81,7 @@ def get_allowed_locales_from_settings():
 		if not pos_settings_list:
 			return default_locales
 
-		pos_settings = frappe.get_doc("POS Settings", pos_settings_list[0].name)
+		pos_settings = frappe.get_doc("POS Next Settings", pos_settings_list[0].name)
 
 		if pos_settings.allowed_locales and len(pos_settings.allowed_locales) > 0:
 			return {row.language.lower() for row in pos_settings.allowed_locales}

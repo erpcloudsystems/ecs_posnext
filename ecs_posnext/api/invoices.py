@@ -29,7 +29,7 @@ FIELD_ALLOW_NEGATIVE_STOCK = "allow_negative_stock"
 
 # Doctypes
 DOCTYPE_SALES_INVOICE = "Sales Invoice"
-DOCTYPE_POS_SETTINGS = "POS Settings"
+DOCTYPE_POS_SETTINGS = "POS Next Settings"
 DOCTYPE_POS_PROFILE = "POS Profile"
 DOCTYPE_COMMENT = "Comment"
 
@@ -524,7 +524,7 @@ def _should_block(pos_profile):
         # Check if POS Settings allows negative stock
         pos_settings_allow_negative = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": pos_profile},
                 "allow_negative_stock"
             ) or 0
@@ -553,7 +553,7 @@ def _draft_on_insufficient_stock(pos_profile):
     return bool(
         cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": pos_profile},
                 "custom_draft_on_insufficient_stock",
             )
@@ -702,7 +702,7 @@ def validate_return_items(original_invoice_name, return_items, doctype="Sales In
     if invoice_info.pos_profile:
         return_validity_days = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": invoice_info.pos_profile},
                 "return_validity_days"
             ) or 0
@@ -1913,7 +1913,7 @@ def _prepare_invoice_for_submit(invoice=None, data=None, hold_on_error=False):
         if pos_profile:
             pos_settings_allow_negative = cint(
                 frappe.db.get_value(
-                    "POS Settings",
+                    "POS Next Settings",
                     {"pos_profile": pos_profile},
                     "allow_negative_stock"
                 ) or 0
@@ -2489,7 +2489,7 @@ def get_returnable_invoices(limit=50, pos_profile=None):
     if pos_profile:
         return_validity_days = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": pos_profile},
                 "return_validity_days"
             ) or 0
@@ -2661,7 +2661,7 @@ def check_invoice_return_validity(invoice_name):
     if invoice_info.pos_profile:
         return_validity_days = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": invoice_info.pos_profile},
                 "return_validity_days"
             ) or 0
@@ -2711,7 +2711,7 @@ def get_invoice_for_return(invoice_name):
     if invoice_info.pos_profile:
         return_validity_days = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": invoice_info.pos_profile},
                 "return_validity_days"
             ) or 0
@@ -2874,7 +2874,7 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
     if invoice_info.pos_profile:
         return_validity_days = cint(
             frappe.db.get_value(
-                "POS Settings",
+                "POS Next Settings",
                 {"pos_profile": invoice_info.pos_profile},
                 "return_validity_days"
             ) or 0

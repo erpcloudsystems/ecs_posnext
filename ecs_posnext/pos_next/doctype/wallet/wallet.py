@@ -215,7 +215,7 @@ def get_default_wallet_account(company):
 	"""Get default wallet account for a company"""
 	# Try to get from POS Settings
 	wallet_account = frappe.db.get_value(
-		"POS Settings",
+		"POS Next Settings",
 		{"company": company},
 		"wallet_account"
 	)

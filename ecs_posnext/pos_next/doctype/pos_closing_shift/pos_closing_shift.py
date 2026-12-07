@@ -816,7 +816,7 @@ def _create_cash_transfer_payment_entry(closing_shift_doc):
 
         # Get POS Settings for this profile
         pos_settings = frappe.db.get_value(
-            "POS Settings",
+            "POS Next Settings",
             {"pos_profile": pos_profile, "enabled": 1},
             ["enable_auto_cash_transfer"],
             as_dict=True,

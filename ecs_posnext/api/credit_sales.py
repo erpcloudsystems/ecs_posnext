@@ -139,7 +139,7 @@ def check_credit_sale_enabled(pos_profile):
 
 	# Get POS Settings for the profile
 	pos_settings = frappe.db.get_value(
-		"POS Settings",
+		"POS Next Settings",
 		{"pos_profile": pos_profile},
 		"allow_credit_sale",
 		as_dict=False

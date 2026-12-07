@@ -93,7 +93,7 @@ def get_pos_settings(pos_profile):
 	try:
 		# Get POS Settings linked to this POS Profile
 		pos_settings = frappe.db.get_value(
-			"POS Settings",
+			"POS Next Settings",
 			{"pos_profile": pos_profile, "enabled": 1},
 			POS_SETTINGS_FIELDS,
 			as_dict=True

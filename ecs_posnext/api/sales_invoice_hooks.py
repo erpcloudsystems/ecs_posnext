@@ -200,7 +200,7 @@ def apply_tax_inclusive(doc):
 	try:
 		# Get POS Settings for this profile
 		pos_settings = frappe.db.get_value(
-			"POS Settings",
+			"POS Next Settings",
 			{"pos_profile": doc.pos_profile},
 			["tax_inclusive"],
 			as_dict=True
@@ -251,7 +251,7 @@ def auto_assign_loyalty_program_on_invoice(doc):
 
 	# Get POS Settings
 	pos_settings = frappe.db.get_value(
-		"POS Settings",
+		"POS Next Settings",
 		{"pos_profile": doc.pos_profile},
 		["enable_loyalty_program", "default_loyalty_program"],
 		as_dict=True

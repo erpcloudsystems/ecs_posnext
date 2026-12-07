@@ -793,12 +793,12 @@ def _build_item_group_node(group_name):
 
 def get_all_items_excluded_groups(pos_profile):
 	"""Item groups (with descendants) excluded from the All Items tab via POS Settings."""
-	settings_name = frappe.db.get_value("POS Settings", {"pos_profile": pos_profile}, "name")
+	settings_name = frappe.db.get_value("POS Next Settings", {"pos_profile": pos_profile}, "name")
 	if not settings_name:
 		return []
 	groups = frappe.get_all(
 		"POS Excluded Item Group",
-		filters={"parent": settings_name, "parenttype": "POS Settings"},
+		filters={"parent": settings_name, "parenttype": "POS Next Settings"},
 		pluck="item_group",
 	)
 	excluded = set()

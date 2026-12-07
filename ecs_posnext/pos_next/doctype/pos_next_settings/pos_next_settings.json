@@ -571,7 +571,7 @@
  "modified": "2026-10-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
- "name": "POS Settings",
+ "name": "POS Next Settings",
  "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [

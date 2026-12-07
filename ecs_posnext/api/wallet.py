@@ -340,7 +340,7 @@ def get_pos_settings(pos_profile):
 		return None
 
 	return frappe.db.get_value(
-		"POS Settings",
+		"POS Next Settings",
 		{"pos_profile": pos_profile},
 		[
 			"enable_loyalty_program",

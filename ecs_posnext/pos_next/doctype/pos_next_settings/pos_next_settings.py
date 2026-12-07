@@ -6,7 +6,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt
 
 
-class POSSettings(Document):
+class POSNextSettings(Document):
 	def validate(self):
 		"""Validate POS Settings"""
 		# Guard against None values and validate discount percentage
@@ -65,7 +65,7 @@ class POSSettings(Document):
 			if current_stock_setting:
 				# Use count for better performance and clarity
 				other_enabled_count = frappe.db.count(
-					"POS Settings",
+					"POS Next Settings",
 					{
 						"allow_negative_stock": 1,
 						"enabled": 1,  # Only check enabled POS Settings
@@ -102,11 +102,11 @@ def get_pos_settings(pos_profile):
 		{"parent": pos_profile, "user": frappe.session.user}
 	)
 
-	if not has_access and not frappe.has_permission("POS Settings", "read"):
+	if not has_access and not frappe.has_permission("POS Next Settings", "read"):
 		frappe.throw(_("You don't have access to this POS Profile"))
 
 	settings = frappe.db.get_value(
-		"POS Settings",
+		"POS Next Settings",
 		{"pos_profile": pos_profile},
 		"*",
 		as_dict=True
@@ -127,7 +127,7 @@ def get_pos_settings(pos_profile):
 
 def create_default_settings(pos_profile):
 	"""Create default POS Settings for a POS Profile"""
-	doc = frappe.new_doc("POS Settings")
+	doc = frappe.new_doc("POS Next Settings")
 	doc.pos_profile = pos_profile
 	doc.enabled = 1
 	doc.insert()
@@ -150,18 +150,18 @@ def update_pos_settings(pos_profile, settings):
 		{"parent": pos_profile, "user": frappe.session.user}
 	)
 
-	if not has_access and not frappe.has_permission("POS Settings", "write"):
+	if not has_access and not frappe.has_permission("POS Next Settings", "write"):
 		frappe.throw(_("You don't have permission to update this POS Profile"))
 
 	# Check if settings exist
-	existing = frappe.db.exists("POS Settings", {"pos_profile": pos_profile})
+	existing = frappe.db.exists("POS Next Settings", {"pos_profile": pos_profile})
 
 	if existing:
-		doc = frappe.get_doc("POS Settings", existing)
+		doc = frappe.get_doc("POS Next Settings", existing)
 		doc.update(settings)
 		doc.save()
 	else:
-		doc = frappe.new_doc("POS Settings")
+		doc = frappe.new_doc("POS Next Settings")
 		doc.pos_profile = pos_profile
 		doc.update(settings)
 		doc.insert()

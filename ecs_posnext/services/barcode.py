@@ -89,7 +89,7 @@ def resolve_barcode(barcode: str, pos_profile: str) -> BarcodeResult | None:
             resolve_barcode as _resolve_barcode,
         )
         # get POS Settings
-        pos_settings = frappe.get_doc("POS Settings", {"pos_profile": pos_profile})
+        pos_settings = frappe.get_doc("POS Next Settings", {"pos_profile": pos_profile})
         barcode_rules = [rule.barcode_rule for rule in pos_settings.barcode_rules if not rule.disable]
         return _resolve_barcode(barcode, barcode_rules)
     except ImportError:
