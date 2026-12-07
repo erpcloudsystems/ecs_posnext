@@ -92,6 +92,18 @@
 
 							<!-- Action Buttons -->
 							<div class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
+								<!-- Customer profile: parent birthday, kids and their birthdays -->
+								<button
+									v-if="!isDefaultCompanyCustomer"
+									type="button"
+									@click.stop="showCustomerProfile = true"
+									class="w-7 h-7 flex items-center justify-center text-blue-500 hover:bg-blue-50 active:bg-blue-100 rounded-lg transition-colors touch-manipulation"
+									:title="__('Show Customer Profile')"
+								>
+									<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+										<path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+									</svg>
+								</button>
 								<!-- Customer comments (permanent / temporary); red dot when any is set -->
 								<button
 									type="button"
@@ -1398,6 +1410,10 @@
 
 		<KidPhotoDialog v-model="showKidPhotoDialog" :item="kidPhotoItem" />
 
+		<CustomerProfileDialog
+			v-model="showCustomerProfile"
+			:customer="customer?.name || (typeof customer === 'string' ? customer : '')"
+		/>
 		<CustomerCommentsDialog
 			v-model="showCustomerComments"
 			:customer="customer?.name || (typeof customer === 'string' ? customer : '')"
@@ -1438,6 +1454,7 @@ import EditItemDialog from "./EditItemDialog.vue"
 import ReservationSelector from "./ReservationSelector.vue"
 import KidPhotoDialog from "./KidPhotoDialog.vue"
 import CustomerCommentsDialog from "./CustomerCommentsDialog.vue"
+import CustomerProfileDialog from "./CustomerProfileDialog.vue"
 import { call } from "@/utils/apiWrapper"
 import { useKidPhotoItems } from "@/composables/useKidPhotoItems"
 import { useToast } from "@/composables/useToast"
@@ -1583,6 +1600,7 @@ const isDefaultCompanyCustomer = computed(
 
 // Customer comments (permanent / temporary): cached for the red-dot indicator.
 const showCustomerComments = ref(false)
+const showCustomerProfile = ref(false)
 const customerComments = ref({ permanent_comment: "", temporary_comment: "" })
 const hasCustomerComments = computed(
 	() => !!(customerComments.value.permanent_comment || customerComments.value.temporary_comment),

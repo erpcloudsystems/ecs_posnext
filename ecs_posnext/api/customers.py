@@ -306,6 +306,62 @@ def get_customer_details(customer):
     return frappe.get_cached_doc("Customer", customer).as_dict()
 
 
+@frappe.whitelist()
+def get_customer_profile(customer):
+    """Read-only profile for the POS: parent birthday, kids (name, birthday) and kids count."""
+    if not customer or not frappe.db.exists("Customer", customer):
+        frappe.throw(_("Customer {0} not found").format(customer))
+    frappe.has_permission("Customer", "read", customer, throw=True)
+
+    meta = frappe.get_meta("Customer")
+    wanted = [
+        f
+        for f in (
+            "customer_name",
+            "mobile_no",
+            "posa_birthday",
+            "custom_birth_day",
+            "custom_birth_month",
+            "custom_new_number_of_children_boys",
+            "custom_new_number_of_children_girls",
+        )
+        if f in ("customer_name", "mobile_no") or meta.has_field(f)
+    ]
+    values = frappe.db.get_value("Customer", customer, wanted, as_dict=True) or {}
+
+    kids = []
+    if meta.has_field("customer_family_detail"):
+        rows = frappe.get_all(
+            "Customer Family Detail",
+            filters={"parent": customer, "parenttype": "Customer", "parentfield": "customer_family_detail"},
+            fields=["child_name", "person_name", "first_name", "dob", "gender", "child", "adult"],
+            order_by="idx asc",
+        )
+        for r in rows:
+            if r.get("adult") and not r.get("child"):
+                continue
+            name = r.get("child_name") or r.get("person_name") or r.get("first_name")
+            if not name and not r.get("dob"):
+                continue
+            kids.append({"name": name or "", "dob": r.get("dob"), "gender": r.get("gender") or ""})
+
+    parent_birthday = values.get("posa_birthday")
+    day, month = values.get("custom_birth_day"), values.get("custom_birth_month")
+
+    return {
+        "customer": customer,
+        "customer_name": values.get("customer_name") or customer,
+        "mobile_no": values.get("mobile_no") or "",
+        "parent_birthday": parent_birthday,
+        "birth_day": day if not parent_birthday else None,
+        "birth_month": month if not parent_birthday else None,
+        "kids": kids,
+        "kids_count": len(kids),
+        "boys": values.get("custom_new_number_of_children_boys") or "",
+        "girls": values.get("custom_new_number_of_children_girls") or "",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Customer comments (ported from posawesome's Customer.vue)
 #   - Permanent Comment: set from the Customer form, read-only in the POS
