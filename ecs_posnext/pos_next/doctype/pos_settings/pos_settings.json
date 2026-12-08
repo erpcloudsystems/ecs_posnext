@@ -76,6 +76,19 @@
  ],
  "fields": [
   {
+   "fieldname": "invoice_type",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Invoice Type (ERPNext v16 compat)"
+  },
+  {
+   "default": "1",
+   "fieldname": "post_change_gl_entries",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Post Change GL Entries (ERPNext v16 compat)"
+  },
+  {
    "fieldname": "pos_profile",
    "fieldtype": "Link",
    "in_list_view": 1,
