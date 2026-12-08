@@ -506,7 +506,8 @@
     "url": null
    }
   ],
-  "title": "Home"
+  "title": "Home",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -1337,7 +1338,8 @@
     "url": null
    }
   ],
-  "title": "CRM"
+  "title": "CRM",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -2502,7 +2504,8 @@
     "url": null
    }
   ],
-  "title": "Selling"
+  "title": "Selling",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -3504,7 +3507,8 @@
     "url": null
    }
   ],
-  "title": "Buying"
+  "title": "Buying",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -4003,7 +4007,8 @@
     "url": null
    }
   ],
-  "title": "Website"
+  "title": "Website",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -4665,7 +4670,8 @@
     "url": null
    }
   ],
-  "title": "Tools"
+  "title": "Tools",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -5031,7 +5037,8 @@
     "url": null
    }
   ],
-  "title": "Users"
+  "title": "Users",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -5426,7 +5433,8 @@
   ],
   "sequence_id": 59.0,
   "shortcuts": [],
-  "title": "Integrations"
+  "title": "Integrations",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -6634,7 +6642,8 @@
     "url": null
    }
   ],
-  "title": "Accounting"
+  "title": "Accounting",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -8106,7 +8115,8 @@
     "url": null
    }
   ],
-  "title": "Stock"
+  "title": "Stock",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -8524,7 +8534,8 @@
     "url": null
    }
   ],
-  "title": "Assets"
+  "title": "Assets",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -8976,7 +8987,8 @@
     "url": null
    }
   ],
-  "title": "Projects"
+  "title": "Projects",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -9351,7 +9363,8 @@
     "url": null
    }
   ],
-  "title": "Support"
+  "title": "Support",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -10022,7 +10035,8 @@
     "url": null
    }
   ],
-  "title": "HR"
+  "title": "HR",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -10394,7 +10408,8 @@
     "url": null
    }
   ],
-  "title": "Quality"
+  "title": "Quality",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -11122,7 +11137,8 @@
     "url": null
    }
   ],
-  "title": "Manufacturing"
+  "title": "Manufacturing",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -11290,7 +11306,8 @@
     "url": null
    }
   ],
-  "title": "Payroll"
+  "title": "Payroll",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -11703,7 +11720,8 @@
     "url": "https://frappecloud.com/marketplace"
    }
   ],
-  "title": "ERPNext Integrations"
+  "title": "ERPNext Integrations",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -12596,7 +12614,8 @@
     "url": null
    }
   ],
-  "title": "ERPNext Settings"
+  "title": "ERPNext Settings",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -13016,7 +13035,8 @@
     "url": null
    }
   ],
-  "title": "Recruitment"
+  "title": "Recruitment",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -13660,7 +13680,8 @@
     "url": null
    }
   ],
-  "title": "Employee Lifecycle"
+  "title": "Employee Lifecycle",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -14178,7 +14199,8 @@
     "url": null
    }
   ],
-  "title": "Shift & Attendance"
+  "title": "Shift & Attendance",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -14572,7 +14594,8 @@
     "url": null
    }
   ],
-  "title": "Leaves"
+  "title": "Leaves",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -14965,7 +14988,8 @@
     "url": null
    }
   ],
-  "title": "Performance"
+  "title": "Performance",
+  "type": "Workspace"
  },
  {
   "charts": [
@@ -15510,7 +15534,8 @@
     "url": null
    }
   ],
-  "title": "Expense Claims"
+  "title": "Expense Claims",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -16292,7 +16317,8 @@
     "url": null
    }
   ],
-  "title": "Salary Payout"
+  "title": "Salary Payout",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -16613,7 +16639,8 @@
     "url": null
    }
   ],
-  "title": "Tax & Benefits"
+  "title": "Tax & Benefits",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -16647,7 +16674,8 @@
   ],
   "sequence_id": 55.0,
   "shortcuts": [],
-  "title": "Welcome Workspace"
+  "title": "Welcome Workspace",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -17014,7 +17042,8 @@
     "url": null
    }
   ],
-  "title": "Payables"
+  "title": "Payables",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -17469,7 +17498,8 @@
     "url": null
    }
   ],
-  "title": "Receivables"
+  "title": "Receivables",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -17929,7 +17959,8 @@
   "roles": [],
   "sequence_id": 42.0,
   "shortcuts": [],
-  "title": "Financial Reports"
+  "title": "Financial Reports",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -18168,7 +18199,8 @@
     "url": null
    }
   ],
-  "title": "Maintenance Dept"
+  "title": "Maintenance Dept",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -18446,7 +18478,8 @@
     "url": null
    }
   ],
-  "title": "Item Guide"
+  "title": "Item Guide",
+  "type": "Workspace"
  },
  {
   "charts": [],
@@ -19141,6 +19174,7 @@
     "url": null
    }
   ],
-  "title": "Build"
+  "title": "Build",
+  "type": "Workspace"
  }
 ]
