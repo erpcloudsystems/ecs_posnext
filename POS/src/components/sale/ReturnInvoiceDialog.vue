@@ -809,6 +809,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
+import { pickServerMessage } from "@/utils/errorHandler"
 import { Button, Dialog, FeatherIcon, call, createResource } from "frappe-ui"
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
 
@@ -1562,6 +1563,8 @@ function extractErrorMessage(
 	fallbackMessage = __("Failed to create return invoice"),
 ) {
 	if (!error) return fallbackMessage
+	const serverMessage = pickServerMessage(error)
+	if (serverMessage) return serverMessage.message
 	if (error.messages?.length) return error.messages.join(", ")
 
 	if (error._server_messages) {

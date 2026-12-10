@@ -50,6 +50,32 @@ function cleanErrorMessage(rawMessage) {
 }
 
 /**
+ * The real error of a failed request from its _server_messages. The server may log
+ * informational toasts (alert) ahead of the error; they are skipped and the last
+ * remaining message wins, because the exception message is logged last.
+ * @returns {{message: string, title?: string}|null}
+ */
+export function pickServerMessage(error) {
+	if (!error?._server_messages) return null
+	try {
+		const entries = JSON.parse(error._server_messages)
+			.map((m) => {
+				try {
+					return JSON.parse(m)
+				} catch {
+					return null
+				}
+			})
+			.filter((m) => m && (m.message || m.title))
+		const real = entries.filter((m) => !m.alert)
+		const picked = (real.length ? real : entries).slice(-1)[0]
+		return picked ? { message: picked.message || picked.title, title: picked.title } : null
+	} catch {
+		return null
+	}
+}
+
+/**
  * Parse error and return structured error information
  * @param {Error} error - The error object from API call
  * @returns {Object} - Structured error information
@@ -88,7 +114,11 @@ export function parseError(error) {
 	}
 
 	// Extract primary message
-	if (
+	const serverMessage = pickServerMessage(error)
+	if (serverMessage) {
+		context.message = cleanErrorMessage(serverMessage.message)
+		if (serverMessage.title) context.title = serverMessage.title
+	} else if (
 		error.messages &&
 		Array.isArray(error.messages) &&
 		error.messages.length > 0

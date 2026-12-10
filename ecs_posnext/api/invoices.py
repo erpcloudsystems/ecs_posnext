@@ -1416,7 +1416,14 @@ def _prepare_invoice_doc(data):
     # the delivery charge the customer already paid on the original. Charging it again bills
     # one trip twice, and the driver's collection total (built from the whole order chain)
     # carries the duplicate straight to the customer's door.
-    if data.get("parent_invoice") or data.get("parent_order_number"):
+    # A saved addition (draft the Call Center resumes in Take Action / Edit Order) is
+    # re-sent without the parent keys, so it is recognised by its own parent link too.
+    if (
+        data.get("parent_invoice")
+        or data.get("parent_order_number")
+        or data.get("custom_parent_invoice")
+        or invoice_doc.get("custom_parent_invoice")
+    ):
         if delivery_charge_rate:
             frappe.logger().info(
                 f"Skipping delivery charge {delivery_charge_name} ({delivery_charge_rate}) "
@@ -2352,7 +2359,32 @@ def submit_invoice(invoice=None, data=None):
         # otherwise it gets stuck as a Draft and never reverses the original.
         is_return_invoice = bool(invoice_doc.get("is_return"))
 
-        if not is_call_center_invoice or force_submit or call_center_can_submit or is_talabat or is_return_invoice:
+        will_submit = (
+            not is_call_center_invoice or force_submit or call_center_can_submit or is_talabat or is_return_invoice
+        )
+
+        # A Call Center order may only be submitted with an amount still due when the cashier
+        # chose how it will be collected (Expected Payment Type, e.g. Cash on delivery).
+        # Without it the order went through Unpaid unnoticed (payment removed in Take Action).
+        # Other profiles' credit / pay-later sales and returns are not touched.
+        if (
+            will_submit
+            and is_call_center_invoice
+            and not is_return_invoice
+            and not is_talabat
+            and doctype == "Sales Invoice"
+            and flt(invoice_doc.outstanding_amount) > 0
+            and not invoice_doc.custom_payment_type
+        ):
+            frappe.throw(
+                _(
+                    "This order has {0} unpaid. Add the payment, or choose an Expected Payment Type "
+                    "(e.g. Cash on delivery) to submit it unpaid."
+                ).format(frappe.format_value(invoice_doc.outstanding_amount, {"fieldtype": "Currency"}, currency=invoice_doc.currency)),
+                title=_("Payment Required"),
+            )
+
+        if will_submit:
             invoice_doc.submit()
         invoice_submitted = True
 

@@ -336,7 +336,17 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		additionalDiscount.value = invoice.discount_amount || 0
 		deliveryNote.value = invoice.custom_delivery_note || ""
 
-		if (invoice.customer_address) {
+		if (invoice.customer_address && invoice.custom_parent_invoice) {
+			// An addition never re-charges delivery (the fee is on the parent order):
+			// keep the address but do not fetch the zone's fee again.
+			customerAddress.value = invoice.customer_address
+			deliveryCharge.value = {
+				territory: invoice.territory,
+				rate: 0,
+				name: null,
+				is_dummy: true,
+			}
+		} else if (invoice.customer_address) {
 			await setCustomerAddress(invoice.customer_address, invoice.territory)
 		}
 
