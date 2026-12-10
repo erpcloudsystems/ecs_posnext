@@ -1223,6 +1223,12 @@ def _prepare_invoice_doc(data):
         name = None
         data.pop("name", None)
 
+    # The POS sends its POS Coupon code as "coupon_code". From v16 Sales Invoice has its
+    # own coupon_code Link to ERPNext "Coupon Code", so copying the key onto the doc
+    # fails with "Could not find Coupon Code". Build the doc without it; the coupon is
+    # validated below from `data` and kept on the invoice in posa_coupons.
+    doc_data = {k: v for k, v in data.items() if k != "coupon_code"}
+
     if name:
         invoice_doc = frappe.get_doc(doctype, name)
         # What was already saved on this draft, read before `update` overwrites it.
@@ -1233,9 +1239,9 @@ def _prepare_invoice_doc(data):
         invoice_doc.set("items", [])
         invoice_doc.set("payments", [])
         invoice_doc.set("sales_team", [])
-        invoice_doc.update(data)
+        invoice_doc.update(doc_data)
     else:
-        invoice_doc = frappe.get_doc(data)
+        invoice_doc = frappe.get_doc(doc_data)
         existing_discount = 0.0
 
     _add_missing_line_packed_items(invoice_doc)
@@ -1637,9 +1643,10 @@ def _prepare_invoice_doc(data):
             if not coupon_result or not coupon_result.get("valid"):
                 error_msg = coupon_result.get("msg", "Invalid coupon code") if coupon_result else "Invalid coupon code"
                 frappe.throw(_(error_msg))
-            invoice_doc.coupon_code = coupon_code
-            # Keep the coupon ON the invoice (Sales Invoice has no coupon_code column, so the
-            # line above is never saved). The submit hook reads this row to record the
+            # Do NOT set invoice_doc.coupon_code: from v16 Sales Invoice has its own
+            # coupon_code Link to ERPNext "Coupon Code", and a POS Coupon code fails that
+            # link check ("Could not find Coupon Code"). The coupon rides on posa_coupons.
+            # Keep the coupon ON the invoice through that row. The submit hook reads it to record the
             # redemption, whichever path submits the invoice — e.g. a Call Center draft that a
             # branch approves later, which used to leave the coupon used with no record.
             coupon = coupon_result["coupon"]
