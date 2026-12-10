@@ -1252,7 +1252,9 @@ const createReturnResource = createResource({
 			// credit note then simply clears the original invoice's outstanding.
 			payments: (addToCustomerCredit.value || isOriginalCreditSale.value)
 				? []
-				: refundPayments.value.map((payment) => ({
+				: refundPayments.value
+						.filter((payment) => Number(payment.amount) > 0)
+						.map((payment) => ({
 						mode_of_payment: payment.mode_of_payment,
 						amount: -Math.abs(payment.amount),
 				  })),
@@ -1512,7 +1514,7 @@ const canCreateReturn = computed(() => {
 
 	if (!payments.length) return false
 	const hasValidPayments = payments.every(
-		(payment) => payment.mode_of_payment && payment.amount > 0,
+		(payment) => payment.mode_of_payment && payment.amount >= 0,
 	)
 	return (
 		hasValidPayments &&
@@ -1589,14 +1591,36 @@ watch(normalizedSearchTerm, (searchTerm) => {
 })
 
 // Auto-populate payment amount when return total changes (single payment only)
-watch(returnTotal, (newTotal) => {
-	if (!returnModal.visible || !showDialog.value || isOriginalCreditSale.value)
-		return
-	if (refundPayments.value.length !== 1 || newTotal <= 0) return
-
-	refundPayments.value[0].amount = isPartiallyPaid.value
+// The refund is the value of the selected items (plus the delivery fee only when its box is
+// ticked), never the whole amount paid, and never more than was collected. With several
+// payment rows it is spread over them in order, each capped at what was collected in that mode.
+function autoFillRefundAmounts() {
+	if (isOriginalCreditSale.value || addToCustomerCredit.value) return
+	const rows = refundPayments.value
+	if (!rows.length) return
+	const paid = Number(originalPaidAmount.value) || 0
+	let remaining = isPartiallyPaid.value
 		? roundCurrency(maxRefundableAmount.value)
-		: newTotal
+		: roundCurrency(
+				paid > 0 ? Math.min(returnTotal.value, paid) : returnTotal.value,
+			)
+	const collected = {}
+	;(originalCollection.value?.payments || []).forEach((p) => {
+		collected[p.mode_of_payment] = Math.abs(Number(p.amount) || 0)
+	})
+	rows.forEach((row, index) => {
+		const cap =
+			row.mode_of_payment in collected ? collected[row.mode_of_payment] : Infinity
+		const isLast = index === rows.length - 1
+		const take = isLast ? remaining : Math.min(remaining, cap)
+		row.amount = roundCurrency(Math.max(0, take))
+		remaining = roundCurrency(remaining - row.amount)
+	})
+}
+
+watch([returnTotal, addToCustomerCredit], () => {
+	if (!returnModal.visible || !showDialog.value) return
+	autoFillRefundAmounts()
 })
 
 // Methods
@@ -1690,7 +1714,9 @@ function initializePaymentsFromInvoice() {
 	if (collected?.length) {
 		refundPayments.value = collected.map((payment) => ({
 			mode_of_payment: payment.mode_of_payment,
-			amount: isPartiallyPaid.value ? 0 : Math.abs(payment.amount),
+			// Filled by autoFillRefundAmounts() from the returned items - never the
+			// whole amount paid.
+			amount: 0,
 		}))
 	} else {
 		refundPayments.value = [

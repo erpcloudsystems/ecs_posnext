@@ -3178,7 +3178,20 @@ def get_all_orders(
 	# Return credit notes carry mixed DB statuses (Return / Unpaid / Overdue) — the
 	# "Return" label is derived from is_return — so filter on the flag, not the status.
 	visibility.append("IFNULL(si.is_return, 0) = 0")
-	visibility.append("IFNULL(si.status, '') != 'Credit Note Issued'")
+	# ERPNext sets "Credit Note Issued" on the original as soon as ANY return exists, so
+	# the status alone would hide an order after a partial return (and its additions with
+	# it). Hide only an order whose items have ALL been returned; a partly returned one
+	# stays, shown as "Partly Returned" (see DISPLAY_STATUS_SQL / _enrich_all_orders).
+	visibility.append(
+		"""NOT (IFNULL(si.status, '') = 'Credit Note Issued' AND (
+			SELECT IFNULL(SUM(ABS(ri.qty)), 0)
+			FROM `tabSales Invoice Item` ri
+			INNER JOIN `tabSales Invoice` rs ON rs.name = ri.parent
+			WHERE rs.return_against = si.name AND rs.is_return = 1 AND rs.docstatus = 1
+		) >= (
+			SELECT IFNULL(SUM(ABS(oi.qty)), 0) FROM `tabSales Invoice Item` oi WHERE oi.parent = si.name
+		) - 0.001)"""
+	)
 
 	# ── Screen filters ───────────────────────────────────────────────────────────
 	conds = []
@@ -3432,6 +3445,7 @@ DISPLAY_STATUS_SQL = """(CASE
 	WHEN IFNULL(si.is_return, 0) = 1 THEN 'Return'
 	WHEN si.outstanding_amount > 0 THEN 'Unpaid'
 	WHEN si.status = 'Paid' THEN 'Paid'
+	WHEN si.status = 'Credit Note Issued' THEN 'Partly Returned'
 	ELSE COALESCE(NULLIF(si.status, ''), 'Submitted')
 END)"""
 
@@ -3570,6 +3584,9 @@ def _enrich_all_orders(invoices):
 				inv.display_status = "Unpaid"
 			elif inv.status == "Paid":
 				inv.display_status = "Paid"
+			elif inv.status == "Credit Note Issued":
+				# Fully returned orders are filtered out of the list, so any left is partial.
+				inv.display_status = "Partly Returned"
 			else:
 				inv.display_status = inv.status or "Submitted"
 
@@ -3708,9 +3725,125 @@ def _post_delivery_charge_gl_adjustment(invoice_doc, delta, removed_row, new_cha
 	)
 
 
+def _validate_refund_mode(invoice_doc, mode_of_payment):
+	if not frappe.db.exists("Mode of Payment", mode_of_payment):
+		frappe.throw(_("Invalid mode of payment: {0}").format(mode_of_payment))
+	if not get_bank_cash_account(mode_of_payment, invoice_doc.company).get("account"):
+		frappe.throw(
+			_("No account is set for mode of payment {0} in company {1}.").format(mode_of_payment, invoice_doc.company)
+		)
+
+
 @frappe.whitelist()
-def convert_order_type(invoice_name, order_type, territory=None):
+def get_convert_order_type_preview(invoice_name, order_type):
+	"""What converting to `order_type` would do, without changing anything.
+
+	Used by All Orders to ask for confirmation and, for a paid order that loses its delivery
+	fee, to let the user pick the refund method. Zone changes into Delivery are not previewed.
+	"""
+	invoice_doc = frappe.get_doc("Sales Invoice", invoice_name)
+	frappe.has_permission("Sales Invoice", "read", doc=invoice_doc, throw=True)
+	fee = 0
+	refund_due = 0
+	if order_type != "Delivery" and invoice_doc.docstatus == 1:
+		old_total = flt(invoice_doc.grand_total)
+		removed = _remove_delivery_charge_row(invoice_doc)
+		fee = flt(removed.tax_amount) if removed else 0
+		invoice_doc.calculate_taxes_and_totals()
+		delta = flt(invoice_doc.grand_total) - old_total
+		if delta < 0:
+			refund_due = min(abs(delta), max(-flt(invoice_doc.outstanding_amount), 0))
+	modes = []
+	if refund_due > 0:
+		paid = frappe.get_all(
+			"Sales Invoice Payment",
+			filters={"parent": invoice_name, "amount": [">", 0]},
+			fields=["mode_of_payment", "amount"],
+			order_by="amount desc",
+		)
+		modes = [p.mode_of_payment for p in paid if p.mode_of_payment]
+		profile_modes = frappe.get_all(
+			"POS Payment Method", filters={"parent": invoice_doc.pos_profile}, pluck="mode_of_payment", order_by="idx"
+		) if invoice_doc.pos_profile else []
+		for m in profile_modes:
+			if m not in modes:
+				modes.append(m)
+	return {
+		"fee": fee,
+		"refund_due": flt(refund_due),
+		"modes": modes,
+		"default_mode": modes[0] if modes else None,
+		"currency": invoice_doc.currency,
+	}
+
+
+def _create_fee_refund_payment_entry(invoice_doc, amount, mode_of_payment):
+	"""Pay `amount` back to the customer against the invoice.
+
+	Accounting: Dr Debtors (customer, against the invoice - clears the credit balance the
+	fee removal created) / Cr the refund mode's cash/bank account. Together with the fee
+	adjustment (Dr Debtors / Cr Delivery income) the net effect is Dr Delivery income /
+	Cr cash-bank, and the invoice's outstanding returns to 0.
+	"""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	from ecs_posnext.api.cashier_shift import _is_cash_mode, open_shift_for_profile
+
+	pe = get_payment_entry("Sales Invoice", invoice_doc.name, party_amount=-flt(amount))
+	bank = get_bank_cash_account(mode_of_payment, invoice_doc.company)
+	pe.payment_type = "Pay"
+	pe.mode_of_payment = mode_of_payment
+	pe.paid_from = bank.get("account")
+	pe.paid_from_account_currency = bank.get("account_currency") or invoice_doc.currency
+	pe.paid_amount = flt(amount)
+	pe.received_amount = flt(amount)
+	pe.remarks = _("Refund of delivery fee: order {0} converted to {1}").format(
+		invoice_doc.name, invoice_doc.custom_order_type
+	)
+	if _is_cash_mode(mode_of_payment) and invoice_doc.get("branch"):
+		profile = frappe.db.get_value("POS Profile", {"branch": invoice_doc.branch, "disabled": 0}, "name")
+		shift = open_shift_for_profile(profile, prefer_user=frappe.session.user) if profile else None
+		if shift:
+			pe.reference_no = shift
+			cs = frappe.db.get_value(
+				"POS Cashier Shift", {"pos_opening_shift": shift}, ["name", "pos_business_day"], as_dict=True
+			)
+			if cs:
+				if pe.meta.has_field("custom_pos_cashier_shift"):
+					pe.custom_pos_cashier_shift = cs.name
+				if pe.meta.has_field("custom_pos_business_day"):
+					pe.custom_pos_business_day = cs.pos_business_day
+	# Bank-type accounts require a reference; a cash refund keeps the shift in reference_no.
+	pe.reference_no = pe.reference_no or invoice_doc.name
+	pe.reference_date = pe.reference_date or nowdate()
+	pe.flags.ignore_permissions = True
+	pe.insert()
+	pe.submit()
+	return pe
+
+
+def _log_order_type_change(invoice_doc, old_type, new_type, fee, delta, refund_due, mode, refund_pe):
+	"""Leave a trace on the invoice: who changed the order type, the fee and the refund."""
+	lines = [
+		_("Order type changed from {0} to {1} by {2}.").format(old_type or "-", new_type, frappe.session.user),
+	]
+	if fee or delta:
+		lines.append(_("Delivery fee removed/changed: {0}; invoice total change: {1}.").format(fee, delta))
+	if refund_due > 0:
+		lines.append(
+			_("Fee refunded: {0} by {1} (Payment Entry {2}).").format(refund_due, mode, refund_pe.name if refund_pe else "-")
+		)
+	invoice_doc.add_comment("Info", "<br>".join(lines))
+
+
+@frappe.whitelist()
+def convert_order_type(invoice_name, order_type, territory=None, refund_mode_of_payment=None):
 	"""Convert an order between Pickup/Delivery/Dine In from the All Orders page.
+
+	When the order was already paid, dropping/lowering the delivery fee leaves a credit
+	balance (negative outstanding). The caller must then pass `refund_mode_of_payment`:
+	a Payment Entry (Pay to the customer, against the invoice) is booked in the same
+	transaction so outstanding goes back to 0. Who/what/how much is logged on the invoice.
 
 	Unlike a plain field rename, this must keep the Delivery Charges tax row,
 	posa_delivery_charges*, territory and grand_total/outstanding_amount in sync
@@ -3773,10 +3906,26 @@ def convert_order_type(invoice_name, order_type, territory=None):
 		invoice_doc.posa_delivery_charges = None
 		invoice_doc.posa_delivery_charges_rate = 0
 
+	old_order_type = invoice_doc.custom_order_type
+	old_fee = flt(removed_row.tax_amount) if removed_row else 0
 	invoice_doc.custom_order_type = order_type
 	invoice_doc.calculate_taxes_and_totals()
 	delta = flt(invoice_doc.grand_total) - old_grand_total
 
+	# Fee already collected: the new total is lower than what the customer paid.
+	refund_due = 0
+	if invoice_doc.docstatus == 1 and delta < 0:
+		refund_due = min(abs(delta), max(-flt(invoice_doc.outstanding_amount), 0))
+		refund_due = flt(refund_due, invoice_doc.precision("grand_total"))
+		if refund_due > 0:
+			if not refund_mode_of_payment:
+				frappe.throw(
+					_("The delivery fee {0} was already paid. Choose how to refund it before converting.").format(refund_due),
+					title=_("Refund Method Required"),
+				)
+			_validate_refund_mode(invoice_doc, refund_mode_of_payment)
+
+	refund_pe = None
 	if invoice_doc.docstatus == 1:
 		invoice_doc.flags.ignore_validate_update_after_submit = True
 		invoice_doc.flags.ignore_permissions = True
@@ -3784,6 +3933,10 @@ def convert_order_type(invoice_name, order_type, territory=None):
 		invoice_doc.update_children()
 		if delta:
 			_post_delivery_charge_gl_adjustment(invoice_doc, delta, removed_row, new_charge)
+		if refund_due > 0:
+			refund_pe = _create_fee_refund_payment_entry(invoice_doc, refund_due, refund_mode_of_payment)
+		_log_order_type_change(invoice_doc, old_order_type, order_type, old_fee, delta, refund_due, refund_mode_of_payment, refund_pe)
+		invoice_doc.reload()
 	else:
 		invoice_doc.flags.ignore_permissions = True
 		invoice_doc.save()
@@ -3801,7 +3954,13 @@ def convert_order_type(invoice_name, order_type, territory=None):
 		)
 	except Exception:
 		pass
-	return {"status": "success", "grand_total": invoice_doc.grand_total, "outstanding_amount": invoice_doc.outstanding_amount}
+	return {
+		"status": "success",
+		"grand_total": invoice_doc.grand_total,
+		"outstanding_amount": invoice_doc.outstanding_amount,
+		"refunded": refund_due,
+		"refund_payment_entry": refund_pe.name if refund_pe else None,
+	}
 
 
 @frappe.whitelist()

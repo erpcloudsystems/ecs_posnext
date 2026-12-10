@@ -622,3 +622,51 @@ def sync_payment_type_on_submit(doc, method=None):
 		sync_payment_type(doc.name, top.mode_of_payment)
 	except Exception:
 		frappe.log_error(title="Payment type sync failed", message=frappe.get_traceback())
+
+
+# --- Talabat orders: only Cash or the Talabat card ---------------------------------------
+# A Talabat order is settled in cash (the Talabat driver hands it over) or by the
+# aggregator's own card mode ("Credit Card Talabat"). Insta pay, Vodafone cash, plain
+# cards, hospitality ... are never valid for it. Mode names carry branch suffixes, so match
+# by keyword, like payment_type_for_mode.
+def is_talabat_payment_mode_allowed(mode_of_payment):
+	mode = (mode_of_payment or "").lower()
+	if not mode:
+		return True
+	if "talabat" in mode:
+		return True
+	return payment_type_for_mode(mode_of_payment) in _CASH_TYPES
+
+
+def _throw_talabat_mode(mode_of_payment, invoice_name):
+	frappe.throw(
+		_("Talabat order {0} can only be paid with Cash or Credit Card Talabat, not {1}.").format(
+			invoice_name, mode_of_payment
+		),
+		title=_("Payment Method Not Allowed for Talabat"),
+	)
+
+
+def validate_talabat_payment_modes(doc, method=None):
+	"""Sales Invoice validate: a Talabat order's own payment rows must be Cash / Talabat card."""
+	if doc.get("is_return") or (doc.get("custom_order_type") or "").strip().lower() != "talabat":
+		return
+	for row in doc.get("payments") or []:
+		if frappe.utils.flt(row.amount) > 0 and not is_talabat_payment_mode_allowed(row.mode_of_payment):
+			_throw_talabat_mode(row.mode_of_payment, doc.get("name") or "")
+
+
+def validate_talabat_payment_entry(doc, method=None):
+	"""Payment Entry validate: a collection against a Talabat invoice must be Cash / Talabat card."""
+	if doc.get("payment_type") != "Receive" or doc.get("party_type") != "Customer":
+		return
+	if is_talabat_payment_mode_allowed(doc.get("mode_of_payment")):
+		return
+	for ref in doc.get("references") or []:
+		if ref.reference_doctype != "Sales Invoice" or not ref.reference_name:
+			continue
+		inv = frappe.db.get_value(
+			"Sales Invoice", ref.reference_name, ["custom_order_type", "is_return"], as_dict=True
+		)
+		if inv and not inv.is_return and (inv.custom_order_type or "").strip().lower() == "talabat":
+			_throw_talabat_mode(doc.get("mode_of_payment"), ref.reference_name)

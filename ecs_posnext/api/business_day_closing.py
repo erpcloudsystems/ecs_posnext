@@ -143,6 +143,25 @@ def collect_closing_issues(bd):
 				)
 			)
 
+	# 4b — customer credit left on a submitted invoice (negative outstanding), e.g. a
+	# delivery fee removed from a paid order without refunding it. Always reported.
+	for inv in submitted:
+		if inv.is_return or flt(inv.outstanding_amount) >= 0:
+			continue
+		# An original with a return against it carries the return's credit by design
+		# (settled against the original) - only credit left with no return is a mistake.
+		if frappe.db.exists("Sales Invoice", {"return_against": inv.name, "docstatus": 1}):
+			continue
+		issues.append(
+			_issue(
+				"Customer Credit Left On Invoice",
+				_("Invoice has a negative outstanding (customer credit not refunded)."),
+				_("Refund The Customer"),
+				document_type="Sales Invoice", document_no=inv.name, user_employee=inv.owner,
+				amount=inv.outstanding_amount,
+			)
+		)
+
 	# 6 — draft orders
 	if settings.get("custom_require_no_draft_orders", 1):
 		for inv in drafts:

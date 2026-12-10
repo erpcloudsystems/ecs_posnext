@@ -302,6 +302,7 @@ doc_events = {
 	"Sales Invoice": {
 		"validate": [
 			"ecs_posnext.api.sales_invoice_hooks.validate",
+			"ecs_posnext.api.sales_invoice_hooks.validate_talabat_payment_modes",
 			"ecs_posnext.api.wallet.validate_wallet_payment",
 			"ecs_posnext.api.business_day.guard_closed_business_day",
 			# Cash refunds must sit on the branch's open cashier shift (blocks if none).
@@ -371,6 +372,7 @@ doc_events = {
 	"Payment Entry": {
 		"validate": [
 			"ecs_posnext.api.business_day.guard_closed_business_day",
+			"ecs_posnext.api.sales_invoice_hooks.validate_talabat_payment_entry",
 			# A collection must never be booked onto a shift that was already counted —
 			# no reconciliation would ever see the money.
 			"ecs_posnext.api.cashier_shift.redirect_collection_from_closed_shift"

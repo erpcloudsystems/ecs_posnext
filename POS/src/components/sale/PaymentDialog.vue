@@ -1205,7 +1205,7 @@ import {
 	getCurrencySymbol,
 	roundCurrency,
 } from "@/utils/currency"
-import { getPaymentIcon } from "@/utils/payment"
+import { getPaymentIcon, isTalabatPaymentModeAllowed } from "@/utils/payment"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
 import { Dialog, createResource, call } from "frappe-ui"
@@ -1904,6 +1904,10 @@ const filteredPaymentMethods = computed(() => {
 		if (isWalletPaymentMethod(method.mode_of_payment)) {
 			return walletInfo.value.wallet_enabled
 		}
+		// Talabat orders: Cash or Credit Card Talabat only (also enforced on the server)
+		if (isTalabat.value && !isTalabatPaymentModeAllowed(method.mode_of_payment)) {
+			return false
+		}
 		return true
 	})
 })
@@ -2601,9 +2605,11 @@ function selectPaymentMethod(method) {
 
 // Helper to get default non-wallet payment method
 function getDefaultNonWalletMethod() {
+	// Talabat orders only offer Cash / Credit Card Talabat
+	const allowed = (m) => !isTalabat.value || isTalabatPaymentModeAllowed(m.mode_of_payment)
 	// First try to find the default method that's not a wallet payment
 	const defaultMethod = paymentMethods.value.find(
-		(m) => m.default && !isWalletPaymentMethod(m.mode_of_payment),
+		(m) => m.default && !isWalletPaymentMethod(m.mode_of_payment) && allowed(m),
 	)
 	if (defaultMethod) return defaultMethod
 
@@ -2611,6 +2617,7 @@ function getDefaultNonWalletMethod() {
 	const cashMethod = paymentMethods.value.find(
 		(m) =>
 			!isWalletPaymentMethod(m.mode_of_payment) &&
+			allowed(m) &&
 			(m.mode_of_payment.toLowerCase().includes("cash") ||
 				m.type?.toLowerCase() === "cash"),
 	)
@@ -2618,7 +2625,7 @@ function getDefaultNonWalletMethod() {
 
 	// Fall back to first non-wallet method
 	return paymentMethods.value.find(
-		(m) => !isWalletPaymentMethod(m.mode_of_payment),
+		(m) => !isWalletPaymentMethod(m.mode_of_payment) && allowed(m),
 	)
 }
 
