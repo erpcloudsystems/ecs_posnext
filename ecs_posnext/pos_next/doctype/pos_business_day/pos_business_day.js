@@ -101,6 +101,7 @@ function _close(frm, force, reason) {
 		args: { business_day: frm.doc.name, force: force, reason: reason || null },
 		freeze: true,
 		freeze_message: __("Closing Business Day..."),
+		error: () => frm.reload_doc(),
 		callback: (r) => {
 			frm.reload_doc();
 			if (r.message && r.message.status === "Closed") {

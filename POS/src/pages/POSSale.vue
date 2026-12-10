@@ -2289,7 +2289,8 @@ async function handleSaveDraft() {
 		cartStore.customer,
 		cartStore.posProfile,
 		cartStore.appliedOffers,
-		cartStore.currentDraftId
+		cartStore.currentDraftId,
+		itemStore.getPriceListParam()
 	);
 	if (savedDraft) {
 		cartStore.clearCart();
@@ -2310,7 +2311,8 @@ async function handleLoadDraft(draft) {
 				cartStore.customer,
 				cartStore.posProfile,
 				cartStore.appliedOffers,
-				cartStore.currentDraftId
+				cartStore.currentDraftId,
+				itemStore.getPriceListParam()
 			);
 
 			if (!saved) {
@@ -2328,6 +2330,13 @@ async function handleLoadDraft(draft) {
 		cartStore.invoiceItems = draftData.items;
 		cartStore.setCustomer(draftData.customer);
 		cartStore.currentDraftId = draft.draft_id; // Set current draft ID
+
+		// A restored order opens on its own saved price list (never the one selected
+		// meanwhile), so new lines are priced from the same list as the held ones.
+		if (draftData.selling_price_list) {
+			itemStore.selectedPriceList = draftData.selling_price_list;
+			localStorage.setItem("pos_selected_price_list", draftData.selling_price_list);
+		}
 
 		// Rebuild incremental cache to recalculate totals
 		cartStore.rebuildIncrementalCache();

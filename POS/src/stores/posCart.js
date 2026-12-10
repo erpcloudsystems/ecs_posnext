@@ -331,6 +331,15 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		orderType.value = invoice.custom_order_type || "Pickup"
 		selectedBranch.value = invoice.branch
 		selectedBranchPriceList.value = invoice.selling_price_list || null
+		// A restored order opens on its own saved price list: the item store's selection
+		// takes precedence over the order's, so align it (else new lines get another list's prices).
+		if (invoice.selling_price_list) {
+			const itemStoreForList = useItemSearchStore()
+			if (itemStoreForList.selectedPriceList !== invoice.selling_price_list) {
+				itemStoreForList.selectedPriceList = invoice.selling_price_list
+				localStorage.setItem("pos_selected_price_list", invoice.selling_price_list)
+			}
+		}
 		selectedTable.value = invoice.custom_table_number || null
 		numberOfGuests.value = invoice.custom_number_of_guests || null
 		additionalDiscount.value = invoice.discount_amount || 0

@@ -469,6 +469,25 @@
 						</p>
 					</div>
 
+					<!-- Delivery fee: refunded only when the user chooses to -->
+					<div v-if="canRefundDeliveryFee" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4">
+						<label class="flex items-start gap-3 cursor-pointer">
+							<input
+								type="checkbox"
+								v-model="refundDeliveryFee"
+								class="mt-0.5 w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
+							/>
+							<div class="flex-1 text-start">
+								<span class="text-sm font-bold text-amber-900">
+									{{ __('Refund delivery fee') }} ({{ formatCurrency(deliveryFee.amount) }})
+								</span>
+								<p class="text-xs text-amber-700 mt-1">
+									{{ __('Not ticked: the delivery fee is kept and only the items are returned and refunded.') }}
+								</p>
+							</div>
+						</label>
+					</div>
+
 					<!-- Add to Customer Credit Option (only for non-credit sales) -->
 					<div v-if="!isOriginalCreditSale" class="bg-emerald-50 rounded-xl p-4 border border-emerald-200 mb-4">
 						<label class="flex items-start gap-3 cursor-pointer">
@@ -742,7 +761,7 @@
 				<FeatherIcon name="alert-triangle" class="h-5 w-5 flex-shrink-0 text-red-600" />
 				<div>
 					<p class="text-sm font-semibold text-red-700">{{ errorDialog.title }}</p>
-					<p class="mt-1 text-sm text-red-600 whitespace-pre-line">{{ errorDialog.message }}</p>
+					<p class="mt-1 text-sm text-red-600 whitespace-pre-line" v-html="sanitizeHtml(errorDialog.message)"></p>
 				</div>
 			</div>
 		</template>
@@ -810,6 +829,7 @@ import {
 } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { pickServerMessage } from "@/utils/errorHandler"
+import { sanitizeHtml } from "@/utils/sanitizeHtml"
 import { Button, Dialog, FeatherIcon, call, createResource } from "frappe-ui"
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue"
 
@@ -900,6 +920,17 @@ const submitError = ref("")
 const isSubmitting = ref(false)
 // When true, return amount is added to customer credit balance instead of cash refund
 const addToCustomerCredit = ref(false)
+// Delivery fee of the original order ({description, amount, already_refunded}) - null when it
+// had none. It is a tax row, not an item, so the user chooses whether to refund it (default:
+// the fee is kept and the return is for the goods only).
+const deliveryFee = ref(null)
+const refundDeliveryFee = ref(false)
+const canRefundDeliveryFee = computed(
+	() => !!deliveryFee.value && !deliveryFee.value.already_refunded,
+)
+const refundDeliveryFeeActive = computed(
+	() => canRefundDeliveryFee.value && refundDeliveryFee.value,
+)
 
 // Autocomplete state
 const invoiceSearchInput = ref(null)
@@ -1009,6 +1040,9 @@ const fetchInvoiceResource = createResource({
 				total_collected: 0,
 				payments: [],
 			}
+
+			deliveryFee.value = data._delivery_fee || null
+			refundDeliveryFee.value = false
 
 			// Filter items that still have quantity available for return.
 			// The API calculates remaining_qty by subtracting previously returned quantities.
@@ -1193,7 +1227,15 @@ const createReturnResource = createResource({
 			// original by the whole tax amount. submit_invoice runs calculate_taxes_and_totals,
 			// so percentage charges (On Net Total, …) are recomputed against the actually
 			// selected items (correct for partial returns); Actual fixed fees keep their amount.
-			taxes: (baseDoc.taxes || []).map((t) => ({
+			refund_delivery_fee: refundDeliveryFeeActive.value ? 1 : 0,
+			taxes: (baseDoc.taxes || [])
+				.filter(
+					(t) =>
+						refundDeliveryFeeActive.value ||
+						!deliveryFee.value ||
+						t.description !== deliveryFee.value.description,
+				)
+				.map((t) => ({
 				charge_type: t.charge_type,
 				account_head: t.account_head,
 				description: t.description,
@@ -1401,7 +1443,7 @@ const returnTotal = computed(() =>
 				sum +
 				roundCurrency(item.return_qty * (item.rate_with_tax || item.rate)),
 			0,
-		),
+		) + (refundDeliveryFeeActive.value ? Number(deliveryFee.value.amount) || 0 : 0),
 	),
 )
 
@@ -1903,6 +1945,8 @@ function resetForm() {
 
 	// Reset customer credit option
 	addToCustomerCredit.value = false
+	deliveryFee.value = null
+	refundDeliveryFee.value = false
 }
 
 // Date formatter instance (reused for performance)

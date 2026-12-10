@@ -1183,6 +1183,87 @@ def _apply_delivery_charge_rule(invoice_doc):
     invoice_doc.calculate_taxes_and_totals()
 
 
+def get_delivery_fee_refund_info(original_name):
+    """The delivery fee booked on an order and whether a return already refunded it.
+
+    The fee is an "Actual" tax row named after the order's Delivery Charge
+    (posa_delivery_charges), not an item. Returns None for an order with no fee.
+    """
+    charge_name = frappe.db.get_value("Sales Invoice", original_name, "posa_delivery_charges")
+    if not charge_name:
+        return None
+    rows = frappe.get_all(
+        "Sales Taxes and Charges",
+        filters={
+            "parent": original_name,
+            "parenttype": "Sales Invoice",
+            "description": charge_name,
+            "charge_type": "Actual",
+        },
+        fields=["account_head", "cost_center", "tax_amount"],
+        order_by="idx",
+    )
+    fee = sum(flt(r.tax_amount) for r in rows)
+    if not fee:
+        return None
+    refunded = frappe.db.sql(
+        """
+        SELECT COUNT(*) FROM `tabSales Taxes and Charges` stc
+        JOIN `tabSales Invoice` si ON si.name = stc.parent
+        WHERE si.return_against = %s AND si.is_return = 1 AND si.docstatus = 1
+          AND stc.description = %s AND stc.tax_amount != 0
+        """,
+        (original_name, charge_name),
+    )[0][0]
+    return {
+        "description": charge_name,
+        "amount": fee,
+        "already_refunded": bool(refunded),
+        "account_head": rows[0].account_head,
+        "cost_center": rows[0].cost_center,
+    }
+
+
+def _apply_return_delivery_fee_choice(invoice_doc, refund_fee):
+    """Build the return's delivery fee row from the user's choice.
+
+    The fee stays with the customer unless the user chose to refund it (default: keep).
+    Kept fee: the row is removed, so the return is for the goods only and equals the money
+    refunded - nothing is left as a credit balance on the original. Refunded fee: the row is
+    a negative copy of the original's, so the return is goods + fee. A fee some earlier
+    return already refunded is never refunded twice.
+    """
+    original = invoice_doc.get("return_against")
+    if not (invoice_doc.get("is_return") and original):
+        return
+    info = get_delivery_fee_refund_info(original)
+    if not info:
+        return
+    rows = [
+        t for t in invoice_doc.get("taxes") or []
+        if t.description == info["description"] and t.charge_type == "Actual"
+    ]
+    if not (cint(refund_fee) and not info["already_refunded"]):
+        if rows:
+            invoice_doc.set("taxes", [t for t in invoice_doc.get("taxes") if t not in rows])
+        return
+    if rows:
+        rows[0].tax_amount = -abs(flt(info["amount"]))
+        extra = rows[1:]
+        if extra:
+            invoice_doc.set("taxes", [t for t in invoice_doc.get("taxes") if t not in extra])
+        return
+    invoice_doc.append("taxes", {
+        "charge_type": "Actual",
+        "description": info["description"],
+        "tax_amount": -abs(flt(info["amount"])),
+        "account_head": info["account_head"],
+        "cost_center": info["cost_center"],
+        "add_deduct_tax": "Add",
+        "included_in_print_rate": 0,
+    })
+
+
 def _prepare_invoice_doc(data):
     """
     Build and prepare an invoice document from POS data WITHOUT saving.
@@ -1227,7 +1308,7 @@ def _prepare_invoice_doc(data):
     # own coupon_code Link to ERPNext "Coupon Code", so copying the key onto the doc
     # fails with "Could not find Coupon Code". Build the doc without it; the coupon is
     # validated below from `data` and kept on the invoice in posa_coupons.
-    doc_data = {k: v for k, v in data.items() if k != "coupon_code"}
+    doc_data = {k: v for k, v in data.items() if k not in ("coupon_code", "refund_delivery_fee")}
 
     if name:
         invoice_doc = frappe.get_doc(doctype, name)
@@ -1389,7 +1470,9 @@ def _prepare_invoice_doc(data):
         )
         if not validation.get("valid"):
             frappe.throw(validation.get("message"))
-    
+        # The delivery fee is refunded only when the user chose to (default: kept).
+        _apply_return_delivery_fee_choice(invoice_doc, data.get("refund_delivery_fee"))
+
     # Handle Delivery Charges
     delivery_charge_name = data.get("posa_delivery_charges")
     delivery_charge_rate = flt(data.get("posa_delivery_charges_rate"))
@@ -2111,6 +2194,8 @@ def submit_invoice(invoice=None, data=None):
         )
 
         # Build and prepare invoice doc
+        if "refund_delivery_fee" not in invoice and "refund_delivery_fee" in data:
+            invoice["refund_delivery_fee"] = data.get("refund_delivery_fee")
         invoice_doc, pos_profile_doc = _prepare_invoice_doc(invoice)
 
         # Invoice follows the Business Day; stamp it + the owning cashier shift, and
@@ -4654,6 +4739,9 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
     # through Payment Entries. The dialog seeds the refund from this, so a paid COD order
     # is no longer mistaken for an unpaid credit sale and refunded at zero.
     return_dict["_original_collection"] = get_original_collection_breakdown(invoice_name)
+
+    # The delivery fee is not an item: the return dialog asks whether to refund it.
+    return_dict["_delivery_fee"] = get_delivery_fee_refund_info(invoice_name)
 
     item_tax_map = _build_item_tax_map(return_dict.get("taxes", []))
 

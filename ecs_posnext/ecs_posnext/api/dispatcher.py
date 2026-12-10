@@ -417,6 +417,8 @@ def get_live_orders(branch=None):
 	# Step 1 — fetch today's submitted invoices for all 4 order types
 	filters = {
 		"docstatus": 1,
+		"is_return": 0,
+		"status": ["not in", ["Return", "Credit Note Issued"]],
 		"posting_date": frappe.utils.today(),
 		"custom_order_type": ["in", ["Delivery", "Talabat", "Dine In", "Pickup"]],
 	}
@@ -434,6 +436,27 @@ def get_live_orders(branch=None):
 		order_by="posting_date desc, posting_time desc",
 		limit=500,
 	)
+	if not invoices:
+		return []
+
+	# Fully returned orders (return invoices cover the whole grand total) are not live:
+	# they would otherwise show as Ready/late forever. Partial returns stay live.
+	returned_rows = frappe.db.sql(
+		"""
+		SELECT return_against, SUM(ABS(grand_total)) AS returned_total
+		FROM `tabSales Invoice`
+		WHERE docstatus = 1 AND is_return = 1
+		  AND return_against IN %(names)s
+		GROUP BY return_against
+		""",
+		{"names": [inv["name"] for inv in invoices]}, as_dict=True,
+	)
+	fully_returned = {
+		r.return_against for r in returned_rows
+		for inv in invoices
+		if inv["name"] == r.return_against and flt(r.returned_total) >= flt(inv["grand_total"]) - 0.01
+	}
+	invoices = [inv for inv in invoices if inv["name"] not in fully_returned]
 	if not invoices:
 		return []
 

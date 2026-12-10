@@ -19,6 +19,8 @@
  * }
  */
 
+import { sanitizeHtml } from "@/utils/sanitizeHtml"
+
 /**
  * Clean HTML and extra whitespace from error messages
  */
@@ -69,7 +71,10 @@ export function pickServerMessage(error) {
 			.filter((m) => m && (m.message || m.title))
 		const real = entries.filter((m) => !m.alert)
 		const picked = (real.length ? real : entries).slice(-1)[0]
-		return picked ? { message: picked.message || picked.title, title: picked.title } : null
+		// Sanitized HTML (strong/b/em/i/a/br only): safe to bind with v-html
+		return picked
+			? { message: sanitizeHtml(picked.message || picked.title), title: picked.title }
+			: null
 	} catch {
 		return null
 	}
