@@ -165,6 +165,19 @@ fixtures = [
 		]
 	},
 	{
+		"dt": "Property Setter",
+		"filters": [
+			[
+				"name",
+				"in",
+				[
+					# Adds Insta Pay / Vodafone Cash to the invoice's Payment Type options.
+					"Sales Invoice-custom_payment_type-options"
+				]
+			]
+		]
+	},
+	{
 		"dt": "Print Format",
 		"filters": [
 			[
@@ -181,6 +194,7 @@ fixtures = [
 	# Site edits to standard workspaces (and new workspaces created under core modules).
 	# Kept here so the frappe / erpnext / hrms repos stay clean; fixtures are imported
 	# after the apps' own JSON on every migrate, so these versions win.
+	# (Each record carries the v16 `type` field, which Frappe v16 requires.)
 	{
 		"dt": "Workspace",
 		"filters": [
@@ -305,6 +319,7 @@ doc_events = {
 	"Sales Invoice": {
 		"validate": [
 			"ecs_posnext.api.sales_invoice_hooks.validate",
+			"ecs_posnext.api.sales_invoice_hooks.validate_talabat_payment_modes",
 			"ecs_posnext.api.wallet.validate_wallet_payment",
 			"ecs_posnext.api.business_day.guard_closed_business_day",
 			# Cash refunds must sit on the branch's open cashier shift (blocks if none).
@@ -317,7 +332,9 @@ doc_events = {
 		# Before ERPNext's validate computes outstanding: returns settle on the original
 		# invoice whatever path created them.
 		"before_validate": [
-			"ecs_posnext.api.sales_invoice_hooks.settle_return_against_original"
+			"ecs_posnext.api.sales_invoice_hooks.settle_return_against_original",
+			# A return keeps the original's order type and (current) payment type.
+			"ecs_posnext.api.sales_invoice_hooks.inherit_return_order_and_payment_type"
 		],
 		"before_cancel": [
 			"ecs_posnext.api.business_day.block_closed_period_invoice_cancel",
@@ -335,7 +352,9 @@ doc_events = {
 			# A whole-order return takes its additions (separate invoices) with it.
 			"ecs_posnext.api.order_chain.return_additions_with_order",
 			# Coupon use: redemption record, balance, compensation JE; a full return gives it back.
-			"ecs_posnext.api.coupon_redemption.on_submit"
+			"ecs_posnext.api.coupon_redemption.on_submit",
+			# Paid in full by its own rows with another method than expected: show the real one.
+			"ecs_posnext.api.sales_invoice_hooks.sync_payment_type_on_submit"
 		],
 		"on_cancel": [
 			"ecs_posnext.realtime_events.emit_stock_update_event",
@@ -370,11 +389,14 @@ doc_events = {
 	"Payment Entry": {
 		"validate": [
 			"ecs_posnext.api.business_day.guard_closed_business_day",
+			"ecs_posnext.api.sales_invoice_hooks.validate_talabat_payment_entry",
 			# A collection must never be booked onto a shift that was already counted —
 			# no reconciliation would ever see the money.
 			"ecs_posnext.api.cashier_shift.redirect_collection_from_closed_shift"
 		],
 		"after_insert": "ecs_posnext.api.cashier_shift.log_shift_redirect",
+		# A collection paid with another method updates the invoice's payment type (+ Version).
+		"on_submit": "ecs_posnext.api.sales_invoice_hooks.sync_payment_type_from_payment_entry",
 		"before_cancel": "ecs_posnext.api.business_day.guard_closed_business_day"
 	}
 }

@@ -11,6 +11,7 @@ import { useStockStore } from "./stock"
 import { usePOSShiftStore } from "./posShift"
 import { usePOSCartStore } from "./posCart"
 import { useRealtimePosProfile } from "@/composables/useRealtimePosProfile"
+import { useToast } from "@/composables/useToast"
 
 const log = logger.create('ItemSearch')
 
@@ -2060,6 +2061,25 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 	}
 
 	/**
+	 * User-initiated price list change. Prices of two lists must never be mixed in one
+	 * order, so while the cart has items the change is refused with a clear message
+	 * (a fresh cart can switch freely).
+	 */
+	function requestChangePriceList() {
+		const cartStore = usePOSCartStore()
+		if ((cartStore.invoiceItems || []).length > 0) {
+			useToast().showWarning(
+				__("The cart already has items priced on the {0} price list. Clear the cart or finish this order before changing the price list.", [
+					selectedPriceList.value || cartStore.selectedBranchPriceList || "",
+				]),
+			)
+			return false
+		}
+		changePriceList()
+		return true
+	}
+
+	/**
 	 * Change price list (manual override)
 	 */
 	function changePriceList() {
@@ -2377,6 +2397,7 @@ export const useItemSearchStore = defineStore("itemSearch", () => {
 		loadPriceLists,
 		selectPriceList,
 		changePriceList,
+		requestChangePriceList,
 		loadGroupChildren,
 		navigateToGroup,
 		navigateBack,

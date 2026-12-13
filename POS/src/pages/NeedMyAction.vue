@@ -1500,7 +1500,13 @@ const handlePaymentCompleted = async (paymentData) => {
 		if (result) {
 			const invoiceName = result.name || result.message?.name || __("Unknown")
 			const invoiceTotal = result.grand_total || result.total || 0
-			const paidAmount = paymentData.paid_amount || invoiceTotal
+			// Real figures from the saved invoice (not the grand total)
+			const savedInvoice = result.message || result
+			const outstandingAmount = Math.max(Number(savedInvoice.outstanding_amount || 0), 0)
+			const paidAmount = Math.max(
+				Number(savedInvoice.paid_amount || 0) - Number(savedInvoice.change_amount || 0),
+				0,
+			)
 
 			showPaymentDialog.value = false
 			cartStore.clearCart()
@@ -1524,7 +1530,15 @@ const handlePaymentCompleted = async (paymentData) => {
 					showWarning(__("Invoice {0} created but print failed", [invoiceName]))
 				}
 			} else {
-				showSuccess(__("Invoice {0} created successfully", [invoiceName]))
+				showSuccess(
+					outstandingAmount > 0
+						? __("Invoice {0} created successfully. Paid: {1} - Remaining: {2}", [
+								invoiceName,
+								paidAmount.toFixed(2),
+								outstandingAmount.toFixed(2),
+							])
+						: __("Invoice {0} created successfully", [invoiceName]),
+				)
 			}
 
 			// Refresh the pending actions list

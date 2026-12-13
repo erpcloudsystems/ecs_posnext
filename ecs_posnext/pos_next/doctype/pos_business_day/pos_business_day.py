@@ -285,6 +285,9 @@ class POSBusinessDay(Document):
 		issues = self.evaluate_closing_issues()
 		if issues and not force:
 			self.save(ignore_permissions=True)
+			# frappe.throw rolls the request back: commit first so the Closing Issues stay saved
+			# and show on the form right away.
+			frappe.db.commit()
 			frappe.throw(
 				_("Business Day cannot be closed: {0} unresolved issue(s). See Closing Issues.").format(len(issues))
 			)

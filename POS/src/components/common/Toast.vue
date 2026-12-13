@@ -21,9 +21,10 @@
 						<p :class="['text-sm font-semibold', toastStyles.titleColor]">
 							{{ toastNotification.title }}
 						</p>
-						<p :class="['text-sm mt-1', toastStyles.messageColor]">
-							{{ toastNotification.message }}
-						</p>
+						<p
+							:class="['text-sm mt-1', toastStyles.messageColor]"
+							v-html="safeMessage"
+						></p>
 					</div>
 					<button
 						@click="hideToast"
@@ -45,9 +46,11 @@ import { computed } from "vue"
 import { useToast } from "@/composables/useToast"
 import { useLocale } from "@/composables/useLocale"
 import { FeatherIcon } from "frappe-ui"
+import { sanitizeHtml } from "@/utils/sanitizeHtml"
 
 const { toastNotification, showToast, hideToast } = useToast()
 const { isRTL } = useLocale()
+const safeMessage = computed(() => sanitizeHtml(toastNotification.value?.message))
 
 // Toast type to style mapping
 const TOAST_TYPE_STYLES = {

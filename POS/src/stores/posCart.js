@@ -331,12 +331,31 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		orderType.value = invoice.custom_order_type || "Pickup"
 		selectedBranch.value = invoice.branch
 		selectedBranchPriceList.value = invoice.selling_price_list || null
+		// A restored order opens on its own saved price list: the item store's selection
+		// takes precedence over the order's, so align it (else new lines get another list's prices).
+		if (invoice.selling_price_list) {
+			const itemStoreForList = useItemSearchStore()
+			if (itemStoreForList.selectedPriceList !== invoice.selling_price_list) {
+				itemStoreForList.selectedPriceList = invoice.selling_price_list
+				localStorage.setItem("pos_selected_price_list", invoice.selling_price_list)
+			}
+		}
 		selectedTable.value = invoice.custom_table_number || null
 		numberOfGuests.value = invoice.custom_number_of_guests || null
 		additionalDiscount.value = invoice.discount_amount || 0
 		deliveryNote.value = invoice.custom_delivery_note || ""
 
-		if (invoice.customer_address) {
+		if (invoice.customer_address && invoice.custom_parent_invoice) {
+			// An addition never re-charges delivery (the fee is on the parent order):
+			// keep the address but do not fetch the zone's fee again.
+			customerAddress.value = invoice.customer_address
+			deliveryCharge.value = {
+				territory: invoice.territory,
+				rate: 0,
+				name: null,
+				is_dummy: true,
+			}
+		} else if (invoice.customer_address) {
 			await setCustomerAddress(invoice.customer_address, invoice.territory)
 		}
 

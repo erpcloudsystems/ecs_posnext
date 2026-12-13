@@ -998,7 +998,6 @@
 						<label :class="['block font-semibold text-gray-600 mb-1', isSmallMobile ? 'text-[10px]' : 'text-xs']">{{ __('Expected Payment Type') }} <span class="text-red-500">*</span></label>
 						<select
 							v-model="customPaymentType"
-							:disabled="!!cartStore.resumedInvoiceName"
 							:class="[
 								'w-full border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed',
 								isSmallMobile ? 'text-xs p-1.5 h-7' : 'text-sm p-2 h-9'
@@ -1206,7 +1205,7 @@ import {
 	getCurrencySymbol,
 	roundCurrency,
 } from "@/utils/currency"
-import { getPaymentIcon } from "@/utils/payment"
+import { getPaymentIcon, isTalabatPaymentModeAllowed } from "@/utils/payment"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
 import { Dialog, createResource, call } from "frappe-ui"
@@ -1896,19 +1895,18 @@ const availableWalletBalance = computed(() => {
 	return Math.max(0, walletInfo.value.wallet_balance - totalWalletPayments)
 })
 
-// Filter payment methods - hide wallet methods when loyalty is not enabled, and filter by invoice payments if resumed
+// Filter payment methods - hide wallet methods when loyalty is not enabled.
+// A resumed order (Take Action / Edit Order) offers ALL the profile's methods, so the
+// cashier can change the payment method, not only repeat the one first chosen.
 const filteredPaymentMethods = computed(() => {
-	let list = paymentMethods.value
-
-	if (cartStore.resumedInvoiceName && cartStore.payments && cartStore.payments.length > 0) {
-		const allowedMethods = cartStore.payments.map((p) => p.mode_of_payment)
-		list = list.filter((method) => allowedMethods.includes(method.mode_of_payment))
-	}
-
-	return list.filter((method) => {
+	return paymentMethods.value.filter((method) => {
 		// If it's a wallet payment method, only show when loyalty/wallet is enabled
 		if (isWalletPaymentMethod(method.mode_of_payment)) {
 			return walletInfo.value.wallet_enabled
+		}
+		// Talabat orders: Cash or Credit Card Talabat only (also enforced on the server)
+		if (isTalabat.value && !isTalabatPaymentModeAllowed(method.mode_of_payment)) {
+			return false
 		}
 		return true
 	})
@@ -2607,9 +2605,11 @@ function selectPaymentMethod(method) {
 
 // Helper to get default non-wallet payment method
 function getDefaultNonWalletMethod() {
+	// Talabat orders only offer Cash / Credit Card Talabat
+	const allowed = (m) => !isTalabat.value || isTalabatPaymentModeAllowed(m.mode_of_payment)
 	// First try to find the default method that's not a wallet payment
 	const defaultMethod = paymentMethods.value.find(
-		(m) => m.default && !isWalletPaymentMethod(m.mode_of_payment),
+		(m) => m.default && !isWalletPaymentMethod(m.mode_of_payment) && allowed(m),
 	)
 	if (defaultMethod) return defaultMethod
 
@@ -2617,6 +2617,7 @@ function getDefaultNonWalletMethod() {
 	const cashMethod = paymentMethods.value.find(
 		(m) =>
 			!isWalletPaymentMethod(m.mode_of_payment) &&
+			allowed(m) &&
 			(m.mode_of_payment.toLowerCase().includes("cash") ||
 				m.type?.toLowerCase() === "cash"),
 	)
@@ -2624,7 +2625,7 @@ function getDefaultNonWalletMethod() {
 
 	// Fall back to first non-wallet method
 	return paymentMethods.value.find(
-		(m) => !isWalletPaymentMethod(m.mode_of_payment),
+		(m) => !isWalletPaymentMethod(m.mode_of_payment) && allowed(m),
 	)
 }
 
@@ -2915,6 +2916,12 @@ function addCreditAccountPayment() {
 function removePaymentEntry(index) {
 	if (index >= 0 && index < paymentEntries.value.length) {
 		paymentEntries.value.splice(index, 1)
+		// A resumed order comes with its saved Expected Payment Type. Once the payment is
+		// removed the order would go through unpaid on that stale type, so the cashier has
+		// to choose the unpaid option again on purpose.
+		if (cartStore.resumedInvoiceName) {
+			customPaymentType.value = null
+		}
 	}
 }
 
@@ -2947,6 +2954,17 @@ function completePayment() {
 	const effectivePaid = totalPaid.value + writeOffAmount.value
 	const isPartial = effectivePaid < props.grandTotal
 	const isFullyUnpaid = effectivePaid === 0 && props.grandTotal > 0
+
+	// Never submit an unpaid / partly paid order silently: the cashier confirms it, naming
+	// the amount left and the Expected Payment Type (e.g. Cash on delivery) it is left on.
+	if (isPartial && !window.confirm(
+		__("{0} of this order is still unpaid (Expected Payment Type: {1}). Submit it unpaid?", [
+			formatCurrency(props.grandTotal - effectivePaid),
+			customPaymentType.value ? __(customPaymentType.value) : "-",
+		]),
+	)) {
+		return
+	}
 
 	if (needsReceipt.value && !receiptNumber.value) {
 		showWarning({

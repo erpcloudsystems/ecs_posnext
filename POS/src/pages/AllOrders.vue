@@ -913,6 +913,37 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- Confirm order type change (+ refund method when a paid delivery fee is dropped) -->
+			<div v-if="convertConfirm.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="closeConvertConfirm">
+				<div class="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
+					<div class="px-6 py-4 border-b border-gray-200">
+						<h3 class="text-lg font-semibold text-gray-900">{{ __("Confirm order type change") }}</h3>
+					</div>
+					<div class="p-6 space-y-4">
+						<div class="text-sm text-gray-700">
+							{{ __("Order") }} <span class="font-medium">{{ convertConfirm.order?.custom_number_order || convertConfirm.order?.name }}</span>:
+							{{ __("change type to") }} <span class="font-medium">{{ __(convertConfirm.newType) }}</span>?
+						</div>
+						<div v-if="convertConfirm.fee > 0" class="text-sm text-orange-700 bg-orange-50 rounded-lg p-3">
+							{{ __("The delivery fee will be removed") }}: {{ convertConfirm.fee }}
+						</div>
+						<div v-if="convertConfirm.refundDue > 0">
+							<div class="text-sm text-red-700 mb-2">{{ __("The fee was already paid. Refund to the customer") }}: <b>{{ convertConfirm.refundDue }}</b></div>
+							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Refund Method") }}</label>
+							<select v-model="convertConfirm.mode" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+								<option v-for="m in convertConfirm.modes" :key="m" :value="m">{{ m }}</option>
+							</select>
+						</div>
+					</div>
+					<div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50">
+						<button @click="closeConvertConfirm" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">{{ __("Cancel") }}</button>
+						<button @click="submitConvertOrderType" :disabled="convertConfirm.busy || (convertConfirm.refundDue > 0 && !convertConfirm.mode)" class="px-4 py-2 text-sm font-medium text-white bg-orange-600 rounded-lg hover:bg-orange-700 disabled:opacity-50">
+							{{ convertConfirm.busy ? __("Saving...") : __("Confirm") }}
+						</button>
+					</div>
+				</div>
+			</div>
 		</teleport>
 
 		<!-- Add/Edit Second Mobile Dialog -->
@@ -1065,6 +1096,7 @@ import ComboComponentsTree from "@/components/common/ComboComponentsTree.vue"
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
+import { isTalabatPaymentModeAllowed } from "@/utils/payment"
 import { __ } from "@/utils/translation"
 import { useBootstrapStore } from "@/stores/bootstrap"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
@@ -1608,6 +1640,17 @@ async function payOrder(order) {
 		})
 		return
 	}
+	// Talabat orders: Cash or Credit Card Talabat only (also enforced on the server)
+	if (selectedInvoiceToPayType.value === "Talabat") {
+		paymentMethods.value = paymentMethods.value.filter(m => isTalabatPaymentModeAllowed(m.mode_of_payment))
+		if (!paymentMethods.value.length) {
+			window.frappe?.show_alert?.({
+				message: __("Talabat orders can only be paid with Cash or Credit Card Talabat, and this profile has neither."),
+				indicator: "red",
+			})
+			return
+		}
+	}
 	showPaymentDialog.value = true
 }
 
@@ -1979,6 +2022,8 @@ function getStatusClasses(status) {
 			return "bg-red-100 text-red-800"
 		case "Return":
 			return "bg-purple-100 text-purple-800"
+		case "Partly Returned":
+			return "bg-amber-100 text-amber-800"
 		case "Draft":
 			return "bg-yellow-100 text-yellow-800"
 		case "Overdue":
@@ -2225,17 +2270,51 @@ async function confirmAssignDriver() {
 	}
 }
 
+const convertConfirm = ref({ show: false, order: null, newType: "", fee: 0, refundDue: 0, modes: [], mode: "", busy: false })
+
 async function convertOrderType(order, newType) {
+	let preview = { fee: 0, refund_due: 0, modes: [], default_mode: "" }
 	try {
-		await call("ecs_posnext.api.invoices.convert_order_type", {
+		preview = (await call("ecs_posnext.api.invoices.get_convert_order_type_preview", {
 			invoice_name: order.name,
 			order_type: newType,
+		})) || preview
+	} catch (error) {
+		console.error("Failed to load convert preview:", error)
+	}
+	convertConfirm.value = {
+		show: true,
+		order,
+		newType,
+		fee: preview.fee || 0,
+		refundDue: preview.refund_due || 0,
+		modes: preview.modes || [],
+		mode: preview.default_mode || "",
+		busy: false,
+	}
+}
+
+function closeConvertConfirm() {
+	convertConfirm.value.show = false
+}
+
+async function submitConvertOrderType() {
+	const c = convertConfirm.value
+	if (c.busy) return
+	c.busy = true
+	try {
+		await call("ecs_posnext.api.invoices.convert_order_type", {
+			invoice_name: c.order.name,
+			order_type: c.newType,
+			refund_mode_of_payment: c.refundDue > 0 ? c.mode : null,
 		})
-		window.frappe?.show_alert?.({ message: __("Order type updated to ") + newType, indicator: "green" })
+		window.frappe?.show_alert?.({ message: __("Order type updated to ") + c.newType, indicator: "green" })
+		closeConvertConfirm()
 		fetchOrders()
 	} catch (error) {
 		console.error("Failed to convert order type:", error)
-		window.frappe?.show_alert?.({ message: __("Failed to update order type"), indicator: "red" })
+		window.frappe?.show_alert?.({ message: error?.message || __("Failed to update order type"), indicator: "red" })
+		c.busy = false
 	}
 }
 

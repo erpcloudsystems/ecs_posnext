@@ -1919,3 +1919,9 @@ Add New Item,+ إضافة صنف جديد,
 "Coupon {0} on this order can no longer be applied: {1}","لم يعد من الممكن تطبيق الكوبون {0} على هذا الطلب: {1}",""
 "Please enter the coupon name / reason","يرجى إدخال اسم / سبب الكوبون",""
 "Territory {0} not found","المنطقة {0} غير موجودة",""
+"Talabat order {0} can only be paid with Cash or Credit Card Talabat, not {1}.","أوردر طلبات {0} يُدفع بالكاش أو بطاقة طلبات فقط، وليس {1}.",
+Payment Method Not Allowed for Talabat,طريقة الدفع غير مسموحة لأوردرات طلبات,
+"Partly Returned","مرتجع جزئياً",""
+"Remaining: {0}","المتبقي: {0}",
+"Invoice {0} created successfully. Paid: {1} - Remaining: {2}","تم إنشاء الفاتورة {0} بنجاح. المدفوع: {1} - المتبقي: {2}",
+"Talabat orders can only be paid with Cash or Credit Card Talabat, and this profile has neither.","أوردرات طلبات تُدفع بالكاش أو بطاقة طلبات فقط، وهذا البروفايل لا يحتوي أيًا منهما.",

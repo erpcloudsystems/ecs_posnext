@@ -561,9 +561,7 @@ def create_pos_payment_entry(payload):
     
     # Check if invoice is already fully paid
     if flt(invoice_doc.outstanding_amount) <= 0:
-        if invoice_name:
-            frappe.cache().redis.delete(lock_key)
-        frappe.throw(_("Invoice {0} is already fully paid").format(invoice_name))
+        frappe.throw(_("Invoice {0} is already fully paid").format(invoice_doc.name))
     if not data.pos_profile.get("posa_use_pos_awesome_payments"):
         frappe.throw(_("POS Awesome Payments is not enabled for this POS Profile"))
     if invoice_doc.custom_table_number and invoice_doc.custom_so_type == "Dinin":

@@ -19,6 +19,8 @@
  * }
  */
 
+import { sanitizeHtml } from "@/utils/sanitizeHtml"
+
 /**
  * Clean HTML and extra whitespace from error messages
  */
@@ -47,6 +49,35 @@ function cleanErrorMessage(rawMessage) {
 	}
 
 	return text.replace(/\s+/g, " ").trim()
+}
+
+/**
+ * The real error of a failed request from its _server_messages. The server may log
+ * informational toasts (alert) ahead of the error; they are skipped and the last
+ * remaining message wins, because the exception message is logged last.
+ * @returns {{message: string, title?: string}|null}
+ */
+export function pickServerMessage(error) {
+	if (!error?._server_messages) return null
+	try {
+		const entries = JSON.parse(error._server_messages)
+			.map((m) => {
+				try {
+					return JSON.parse(m)
+				} catch {
+					return null
+				}
+			})
+			.filter((m) => m && (m.message || m.title))
+		const real = entries.filter((m) => !m.alert)
+		const picked = (real.length ? real : entries).slice(-1)[0]
+		// Sanitized HTML (strong/b/em/i/a/br only): safe to bind with v-html
+		return picked
+			? { message: sanitizeHtml(picked.message || picked.title), title: picked.title }
+			: null
+	} catch {
+		return null
+	}
 }
 
 /**
@@ -88,7 +119,11 @@ export function parseError(error) {
 	}
 
 	// Extract primary message
-	if (
+	const serverMessage = pickServerMessage(error)
+	if (serverMessage) {
+		context.message = cleanErrorMessage(serverMessage.message)
+		if (serverMessage.title) context.title = serverMessage.title
+	} else if (
 		error.messages &&
 		Array.isArray(error.messages) &&
 		error.messages.length > 0

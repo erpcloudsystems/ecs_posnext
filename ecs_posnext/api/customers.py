@@ -797,7 +797,7 @@ def get_customer_profile(customer, pos_profile=None, branch=None):
                 """
                 SELECT
                     pc.name, pc.coupon_code, pc.discount_type, pc.discount_percentage,
-                    pc.discount_amount, pc.valid_upto, ccr.complaint_number,
+                    pc.discount_amount, pc.valid_from, pc.valid_upto, pc.disabled, ccr.complaint_number,
                     pc.used, pc.maximum_use{balance}{display}
                 FROM `tabPOS Coupon` pc
                 INNER JOIN `tabCompensation Coupon Request` ccr ON ccr.pos_coupon = pc.name

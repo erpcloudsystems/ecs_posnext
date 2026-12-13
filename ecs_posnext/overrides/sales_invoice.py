@@ -82,7 +82,18 @@ class CustomSalesInvoice(SalesInvoice):
 			for row in (self.get("payments") or [])
 		]
 
+		# ERPNext v16 raises a "Payment methods refreshed" toast whenever it refills the
+		# payments table. It lands in _server_messages ahead of any real error, and the POS
+		# showed it instead of the validation error that failed the submit. The POS has its
+		# own payment dialog, so drop that toast.
+		logged = len(frappe.local.message_log)
 		pos = super().set_pos_fields(for_validate)
+		refreshed_msg = frappe._("Payment methods refreshed. Please review before proceeding.")
+		frappe.local.message_log = frappe.local.message_log[:logged] + [
+			m
+			for m in frappe.local.message_log[logged:]
+			if not (m.get("alert") and m.get("message") == refreshed_msg)
+		]
 
 		# Nothing was paid on the way in — nothing to protect.
 		if not any(row["amount"] for row in incoming):

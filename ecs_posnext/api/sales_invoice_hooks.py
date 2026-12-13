@@ -104,8 +104,8 @@ def validate_delivery_address(doc):
 	other path (offline sync, imports) so a Delivery invoice can never be saved
 	without an address.
 	"""
-	if not doc.get("is_pos"):
-		return
+	if not doc.get("is_pos") or doc.get("is_return"):
+		return  # a return reverses an order already delivered; it needs no address
 	if (doc.get("custom_order_type") or "") != "Delivery":
 		return
 	if not (doc.get("customer_address") or doc.get("shipping_address_name")):
@@ -479,3 +479,194 @@ def clear_settled_return_outstanding(doc, method=None):
 	"""
 	if doc.get("is_return") and doc.get("return_against") and not doc.get("update_outstanding_for_self"):
 		doc.outstanding_amount = 0
+
+
+def inherit_return_order_and_payment_type(doc, method=None):
+	"""A new return keeps the order type and the payment type of the invoice it reverses.
+
+	The POS return dialog sends neither, so the field default (Pickup) was stored on every
+	return, even for a Delivery order. The payment type is the original's CURRENT value
+	(it follows the method the customer really paid with, see sync_payment_type).
+	"""
+	if not (doc.get("is_return") and doc.get("return_against") and (doc.is_new() or not doc.get("name"))):
+		return
+	original = frappe.db.get_value(
+		"Sales Invoice",
+		doc.return_against,
+		["custom_order_type", "custom_payment_type"],
+		as_dict=True,
+	)
+	if not original:
+		return
+	if original.custom_order_type and doc.meta.has_field("custom_order_type"):
+		doc.custom_order_type = original.custom_order_type
+	if doc.meta.has_field("custom_payment_type"):
+		doc.custom_payment_type = original.custom_payment_type
+
+
+# Mode of Payment name -> Sales Invoice custom_payment_type option. Mode names carry a
+# branch suffix ("Cash On Delivery Smouha", "Insta pay Sedi Beshr"), so match by keyword.
+# Cash-like and card-like options are interchangeable families: a driver collecting a
+# "Cash on delivery" order into the plain "Cash" mode is still cash on delivery.
+_CASH_TYPES = ("Cash on delivery", "Cash", "Cash Talabat")
+_CARD_TYPES = ("Credit Card", "Credit Card on delivary")
+
+
+def payment_type_for_mode(mode_of_payment):
+	"""The custom_payment_type option that describes a Mode of Payment, or None."""
+	mode = (mode_of_payment or "").lower()
+	if not mode:
+		return None
+	on_delivery = "on deliv" in mode
+	is_card = "credit" in mode or "card" in mode or "visa" in mode
+	if "insta" in mode:
+		return "Insta Pay"
+	if "vodafone" in mode:
+		return "Vodafone Cash"
+	if "talabat" in mode:
+		return None if is_card else "Cash Talabat"
+	if is_card:
+		return "Credit Card on delivary" if on_delivery else "Credit Card"
+	if "cash" in mode:
+		return "Cash on delivery" if on_delivery else "Cash"
+	return None
+
+
+def _same_payment_family(a, b):
+	return (a in _CASH_TYPES and b in _CASH_TYPES) or (a in _CARD_TYPES and b in _CARD_TYPES)
+
+
+def sync_payment_type(invoice_name, mode_of_payment, source=None):
+	"""Make the invoice (and its returns) show the payment method actually used.
+
+	Writes straight to the database - a submitted invoice cannot be saved by the POS user,
+	and a full save would re-run every guard (closed business day ...) just to change a
+	label - but records who changed it: a Version row (shown in the invoice timeline).
+	Returns the new value, or None when nothing changed.
+	"""
+	new_type = payment_type_for_mode(mode_of_payment)
+	if not new_type:
+		return None
+	inv = frappe.db.get_value(
+		"Sales Invoice", invoice_name, ["custom_payment_type", "docstatus", "is_return"], as_dict=True
+	)
+	if not inv or inv.docstatus != 1 or inv.is_return:
+		return None
+	old_type = inv.custom_payment_type or ""
+	if old_type == new_type or _same_payment_family(old_type, new_type):
+		return None
+
+	returns = frappe.get_all(
+		"Sales Invoice",
+		filters={"return_against": invoice_name, "is_return": 1, "docstatus": 1},
+		pluck="name",
+	)
+	names = [invoice_name, *returns]
+	for name in names:
+		previous = frappe.db.get_value("Sales Invoice", name, "custom_payment_type") or ""
+		if previous == new_type:
+			continue
+		frappe.db.set_value("Sales Invoice", name, "custom_payment_type", new_type, update_modified=False)
+		_record_payment_type_change(name, previous, new_type, source)
+	return new_type
+
+
+def _record_payment_type_change(invoice_name, old, new, source=None):
+	"""Version row (who / when / old -> new) so the original value is never lost."""
+	data = {
+		"changed": [["custom_payment_type", old or None, new]],
+		"added": [],
+		"removed": [],
+		"row_changed": [],
+		"data_import": None,
+		"updater_reference": {"reference_doctype": "Payment Entry", "reference_name": source}
+		if source
+		else None,
+	}
+	frappe.get_doc(
+		{
+			"doctype": "Version",
+			"ref_doctype": "Sales Invoice",
+			"docname": invoice_name,
+			"data": frappe.as_json(data, indent=None),
+		}
+	).insert(ignore_permissions=True)
+
+
+def sync_payment_type_from_payment_entry(doc, method=None):
+	"""Payment Entry on_submit: a collection against an invoice paid with another method
+	(insta pay, vodafone cash, card ...) updates the invoice's payment type."""
+	if doc.get("payment_type") != "Receive" or doc.get("party_type") != "Customer":
+		return
+	try:
+		for ref in doc.get("references") or []:
+			if ref.reference_doctype == "Sales Invoice" and ref.reference_name:
+				sync_payment_type(ref.reference_name, doc.get("mode_of_payment"), source=doc.name)
+	except Exception:
+		# never block a collection because a label could not be updated
+		frappe.log_error(title="Payment type sync failed", message=frappe.get_traceback())
+
+
+def sync_payment_type_on_submit(doc, method=None):
+	"""Sales Invoice on_submit: an order paid in full through its own payment rows (e.g.
+	edited in Take Action) shows the method of the largest row, not a stale expected type."""
+	if doc.get("is_return") or not doc.get("custom_payment_type"):
+		return
+	if frappe.utils.flt(doc.get("outstanding_amount")) > 0.01:
+		return  # still to collect: the expected type is still the right one
+	rows = [p for p in (doc.get("payments") or []) if frappe.utils.flt(p.amount) > 0]
+	if not rows:
+		return
+	top = max(rows, key=lambda p: frappe.utils.flt(p.amount))
+	try:
+		sync_payment_type(doc.name, top.mode_of_payment)
+	except Exception:
+		frappe.log_error(title="Payment type sync failed", message=frappe.get_traceback())
+
+
+# --- Talabat orders: only Cash or the Talabat card ---------------------------------------
+# A Talabat order is settled in cash (the Talabat driver hands it over) or by the
+# aggregator's own card mode ("Credit Card Talabat"). Insta pay, Vodafone cash, plain
+# cards, hospitality ... are never valid for it. Mode names carry branch suffixes, so match
+# by keyword, like payment_type_for_mode.
+def is_talabat_payment_mode_allowed(mode_of_payment):
+	mode = (mode_of_payment or "").lower()
+	if not mode:
+		return True
+	if "talabat" in mode:
+		return True
+	return payment_type_for_mode(mode_of_payment) in _CASH_TYPES
+
+
+def _throw_talabat_mode(mode_of_payment, invoice_name):
+	frappe.throw(
+		_("Talabat order {0} can only be paid with Cash or Credit Card Talabat, not {1}.").format(
+			invoice_name, mode_of_payment
+		),
+		title=_("Payment Method Not Allowed for Talabat"),
+	)
+
+
+def validate_talabat_payment_modes(doc, method=None):
+	"""Sales Invoice validate: a Talabat order's own payment rows must be Cash / Talabat card."""
+	if doc.get("is_return") or (doc.get("custom_order_type") or "").strip().lower() != "talabat":
+		return
+	for row in doc.get("payments") or []:
+		if frappe.utils.flt(row.amount) > 0 and not is_talabat_payment_mode_allowed(row.mode_of_payment):
+			_throw_talabat_mode(row.mode_of_payment, doc.get("name") or "")
+
+
+def validate_talabat_payment_entry(doc, method=None):
+	"""Payment Entry validate: a collection against a Talabat invoice must be Cash / Talabat card."""
+	if doc.get("payment_type") != "Receive" or doc.get("party_type") != "Customer":
+		return
+	if is_talabat_payment_mode_allowed(doc.get("mode_of_payment")):
+		return
+	for ref in doc.get("references") or []:
+		if ref.reference_doctype != "Sales Invoice" or not ref.reference_name:
+			continue
+		inv = frappe.db.get_value(
+			"Sales Invoice", ref.reference_name, ["custom_order_type", "is_return"], as_dict=True
+		)
+		if inv and not inv.is_return and (inv.custom_order_type or "").strip().lower() == "talabat":
+			_throw_talabat_mode(doc.get("mode_of_payment"), ref.reference_name)

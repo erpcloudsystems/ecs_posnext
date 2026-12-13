@@ -79,6 +79,14 @@ def coupon_usage_error(coupon):
     leaves the rest for the same customer. Other coupons are open while their uses are
     below the maximum (0 = unlimited).
     """
+    # Outside its validity window (expired or not started yet) it can't be used or listed
+    on = getdate(today())
+    if coupon.get("valid_from") and getdate(coupon.get("valid_from")) > on:
+        return _("Sorry, this coupon code's validity has not started")
+    if coupon.get("valid_upto") and getdate(coupon.get("valid_upto")) < on:
+        return _("Sorry, this coupon code has expired")
+    if coupon.get("disabled"):
+        return _("Sorry, this coupon has been disabled")
     balance = coupon_balance(coupon)
     if balance is not None:
         return None if balance > 0.005 else _("Sorry, this coupon code has been fully redeemed")

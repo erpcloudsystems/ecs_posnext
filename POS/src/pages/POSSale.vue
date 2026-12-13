@@ -806,6 +806,10 @@
 						</h3>
 						<p class="mt-2 text-sm text-gray-500">
 							{{ __("Paid: {0}", [formatCurrency(uiStore.lastPaidAmount)]) }}
+							<template v-if="uiStore.lastOutstandingAmount > 0">
+								<br />
+								{{ __("Remaining: {0}", [formatCurrency(uiStore.lastOutstandingAmount)]) }}
+							</template>
 						</p>
 					</div>
 				</template>
@@ -2025,7 +2029,14 @@ async function handlePaymentCompleted(paymentData) {
 			if (result) {
 				const invoiceName = result.name || result.message?.name || __("Unknown");
 				const invoiceTotal = result.grand_total || result.total || 0;
-				const paidAmount = paymentData.paid_amount || invoiceTotal;
+				// Real figures from the saved invoice - never the grand total (an unpaid
+				// order must not read "Paid: <total>").
+				const savedInvoice = result.message || result;
+				const outstandingAmount = Math.max(Number(savedInvoice.outstanding_amount || 0), 0);
+				const paidAmount = Math.max(
+					Number(savedInvoice.paid_amount || 0) - Number(savedInvoice.change_amount || 0),
+					0,
+				);
 
 				uiStore.showPaymentDialog = false;
 				cartStore.clearCart();
@@ -2058,7 +2069,7 @@ async function handlePaymentCompleted(paymentData) {
 						showWarning(__("Invoice {0} created but print failed", [invoiceName]));
 					}
 				} else {
-					uiStore.showSuccess(invoiceName, invoiceTotal, paidAmount);
+					uiStore.showSuccess(invoiceName, invoiceTotal, paidAmount, outstandingAmount);
 					showSuccess(__("Invoice {0} created successfully", [invoiceName]));
 					window.frappe?.show_alert?.({ message: __("Invoice {0} created", [invoiceName]), indicator: "green" }, 5);
 				}
@@ -2289,7 +2300,8 @@ async function handleSaveDraft() {
 		cartStore.customer,
 		cartStore.posProfile,
 		cartStore.appliedOffers,
-		cartStore.currentDraftId
+		cartStore.currentDraftId,
+		itemStore.getPriceListParam()
 	);
 	if (savedDraft) {
 		cartStore.clearCart();
@@ -2310,7 +2322,8 @@ async function handleLoadDraft(draft) {
 				cartStore.customer,
 				cartStore.posProfile,
 				cartStore.appliedOffers,
-				cartStore.currentDraftId
+				cartStore.currentDraftId,
+				itemStore.getPriceListParam()
 			);
 
 			if (!saved) {
@@ -2328,6 +2341,13 @@ async function handleLoadDraft(draft) {
 		cartStore.invoiceItems = draftData.items;
 		cartStore.setCustomer(draftData.customer);
 		cartStore.currentDraftId = draft.draft_id; // Set current draft ID
+
+		// A restored order opens on its own saved price list (never the one selected
+		// meanwhile), so new lines are priced from the same list as the held ones.
+		if (draftData.selling_price_list) {
+			itemStore.selectedPriceList = draftData.selling_price_list;
+			localStorage.setItem("pos_selected_price_list", draftData.selling_price_list);
+		}
 
 		// Rebuild incremental cache to recalculate totals
 		cartStore.rebuildIncrementalCache();
