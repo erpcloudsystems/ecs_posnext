@@ -213,6 +213,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// Branch — offers are branch-restricted, so switching the Call Center
 			// target branch must re-evaluate even when the items are unchanged
 			effectiveBranch.value || "none",
+			// Order type — offers can be limited to one (Pricing Rule Dynamic Condition)
+			orderType.value || "none",
 		]
 		return parts.join("::")
 	}
@@ -828,6 +830,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			selling_price_list: priceList,
 			currency: currentProfile?.currency,
 			branch: effectiveBranch.value,
+			// The Pricing Rule Dynamic Condition is evaluated on these fields
+			custom_order_type: orderType.value || null,
 			discount_amount: additionalDiscount.value || 0,
 			coupon_code: appliedCoupon.value?.name || "",
 			items: rawItems.map((item) => ({
@@ -1758,6 +1762,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			brandQuantities,
 			branch: effectiveBranch.value,
 			priceList: itemStore.getPriceListParam() || null,
+			orderType: orderType.value || null,
 		}
 	}
 
@@ -2249,6 +2254,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// Picking the Call Center target branch after items are already in the
 			// cart changes nothing else, so without this the offer never applies.
 			effectiveBranch,
+			// Watch order type changes (an offer can be limited to Dine In etc.)
+			orderType,
 		],
 		(_newVals, oldVals) => {
 			// Skip if this is initial render with empty cart

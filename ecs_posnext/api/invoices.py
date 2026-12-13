@@ -5441,6 +5441,11 @@ def apply_offers(invoice_data, selected_offers=None):
                 "customer": customer,
                 "customer_group": customer_group,
                 "territory": territory,
+                # Order context, so a Pricing Rule's Dynamic Condition can use it,
+                # e.g. custom_order_type == "Dine In" (TASK-2026-01831).
+                "custom_order_type": invoice.get("custom_order_type") or None,
+                "pos_profile": invoice.get("pos_profile"),
+                "branch": invoice.get("branch") or None,
                 "items": pricing_items,
             }
         )

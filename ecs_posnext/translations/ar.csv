@@ -1925,3 +1925,5 @@ Payment Method Not Allowed for Talabat,طريقة الدفع غير مسموحة
 "Remaining: {0}","المتبقي: {0}",
 "Invoice {0} created successfully. Paid: {1} - Remaining: {2}","تم إنشاء الفاتورة {0} بنجاح. المدفوع: {1} - المتبقي: {2}",
 "Talabat orders can only be paid with Cash or Credit Card Talabat, and this profile has neither.","أوردرات طلبات تُدفع بالكاش أو بطاقة طلبات فقط، وهذا البروفايل لا يحتوي أيًا منهما.",
+"This offer is not available for {0} orders","هذا العرض غير متاح لطلبات {0}",
+"This offer can only be checked while online","هذا العرض يحتاج اتصالًا بالإنترنت للتحقق من شرطه",

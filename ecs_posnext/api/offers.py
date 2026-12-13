@@ -94,6 +94,9 @@ class Offer:
 	apply_recursion_over: float = 0  # Qty for which recursion isn't applicable
 	# Branches this offer is limited to. Empty means every branch.
 	allowed_branches: List[str] = field(default_factory=list)
+	# Pricing Rule Dynamic Condition (Python expression on the invoice), e.g.
+	# custom_order_type == "Dine In". The POS checks the order type part of it.
+	condition: Optional[str] = None
 
 	def to_dict(self) -> Dict:
 		"""Convert to dictionary for API response"""
@@ -424,7 +427,8 @@ class OfferBuilder:
 			recurse_for=flt(slab.get("recurse_for", 0)) if not is_price_discount else 0,
 			apply_recursion_over=flt(slab.get("apply_recursion_over", 0)) if not is_price_discount else 0,
 			allowed_branches=allowed_branches or [],
-			for_price_list=rule.get("for_price_list")
+			for_price_list=rule.get("for_price_list"),
+			condition=(rule.get("condition") or "").strip() or None,
 		)
 
 	@staticmethod
@@ -479,7 +483,8 @@ class OfferBuilder:
 			eligible_item_groups=eligible_item_groups,
 			eligible_brands=eligible_brands,
 			allowed_branches=allowed_branches or [],
-			for_price_list=rule.get("for_price_list")
+			for_price_list=rule.get("for_price_list"),
+			condition=(rule.get("condition") or "").strip() or None,
 		)
 
 
@@ -529,7 +534,8 @@ def _get_promotional_scheme_offers(company: str, now) -> List[Offer]:
 			promotional_scheme_id, coupon_code_based,
 			price_or_product_discount, priority, valid_from, valid_upto,
 			custom_valid_from_datetime, custom_valid_upto_datetime,
-			custom_valid_time_from, custom_valid_time_upto, for_price_list
+			custom_valid_time_from, custom_valid_time_upto, for_price_list,
+			`condition`
 		FROM `tabPricing Rule`
 		WHERE
 			disable = 0
@@ -589,7 +595,8 @@ def _get_standalone_pricing_rule_offers(company: str, now) -> List[Offer]:
 			min_qty, max_qty, min_amt, max_amt,
 			priority, valid_from, valid_upto,
 			custom_valid_from_datetime, custom_valid_upto_datetime,
-			custom_valid_time_from, custom_valid_time_upto, for_price_list
+			custom_valid_time_from, custom_valid_time_upto, for_price_list,
+			`condition`
 		FROM `tabPricing Rule`
 		WHERE
 			disable = 0

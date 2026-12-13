@@ -16,7 +16,36 @@ const defaultSnapshot = () => ({
 	brandQuantities: {},     // { brand: qty }
 	branch: null,            // branch the sale belongs to (for branch-restricted offers)
 	priceList: null,         // price list items are currently priced against (for for_price_list-restricted offers)
+	orderType: null,         // Dine In / Pickup / Delivery / Talabat (for Dynamic Condition offers)
 })
+
+/**
+ * Checks the order-type part of a Pricing Rule's Dynamic Condition on the client
+ * (the server's ERPNext pricing engine evaluates the full condition).
+ * Understands: custom_order_type == "X", != "X", in ("X", "Y"), not in ("X", "Y").
+ * @returns {boolean|null} true / false, or null when the condition tests something else.
+ */
+export function evaluateOrderTypeCondition(condition, orderType) {
+	const expr = (condition || "").trim()
+	if (!expr) return true
+	const match = expr.match(
+		/^\(?\s*custom_order_type\s*(==|!=|not\s+in|in)\s*(.+?)\s*\)?$/,
+	)
+	if (!match) return null
+	const operator = match[1].replace(/\s+/g, " ")
+	const operand = match[2]
+	// Only quoted values, brackets, commas and spaces are allowed in the operand.
+	if (operand.replace(/(["'])(.*?)\1/g, "").replace(/[\s,()[\]]/g, "") !== "") {
+		return null
+	}
+	const values = [...operand.matchAll(/(["'])(.*?)\1/g)].map((m) => m[2])
+	if (!values.length) return null
+	const current = orderType || ""
+	if (operator === "==") return values.length === 1 && current === values[0]
+	if (operator === "!=") return values.length === 1 && current !== values[0]
+	if (operator === "in") return values.includes(current)
+	return !values.includes(current)
+}
 
 function getDiscountSortValue(offer) {
 	const percentage = Number.parseFloat(offer?.discount_percentage) || 0
@@ -67,6 +96,7 @@ export const usePOSOffersStore = defineStore("posOffers", () => {
 			brandQuantities,
 			branch: snapshot.branch || null,
 			priceList: snapshot.priceList || null,
+			orderType: snapshot.orderType || null,
 		}
 	}
 
@@ -164,6 +194,28 @@ export const usePOSOffersStore = defineStore("posOffers", () => {
 			return {
 				eligible: false,
 				reason: __("This offer is not available at {0}", [branch]),
+			}
+		}
+
+		// Dynamic Condition (e.g. custom_order_type == "Dine In"): an offer limited
+		// to an order type is not offered for the other order types. A condition on
+		// anything else is left to the server, and is not applied while offline.
+		if (offer?.condition) {
+			const orderType = cartSnapshot.value.orderType || null
+			const conditionMet = evaluateOrderTypeCondition(offer.condition, orderType)
+			if (conditionMet === false) {
+				return {
+					eligible: false,
+					reason: __("This offer is not available for {0} orders", [
+						__(orderType || "-"),
+					]),
+				}
+			}
+			if (conditionMet === null && isOffline()) {
+				return {
+					eligible: false,
+					reason: __("This offer can only be checked while online"),
+				}
 			}
 		}
 
