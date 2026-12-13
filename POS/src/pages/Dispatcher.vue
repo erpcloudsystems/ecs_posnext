@@ -583,16 +583,31 @@
 					{{ returnRequestModal.custom_number_order || returnRequestModal.name }} — {{ returnRequestModal.customer_name || returnRequestModal.customer }}
 				</p>
 				<div class="mb-4">
-					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('سبب المرتجع') }}</label>
+					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('سبب المرتجع') }} <span class="text-red-400">*</span></label>
+					<select v-model="returnRequestType"
+						class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
+						<option value="" disabled>{{ __('اختر سبب المرتجع') }}</option>
+						<option v-for="t in RETURN_REASON_TYPES" :key="t" :value="t">{{ t }}</option>
+					</select>
+				</div>
+				<div v-if="returnRequestType" class="mb-4">
+					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('توضيح السبب') }} <span class="text-red-400">*</span></label>
 					<textarea v-model="returnRequestReason" rows="3"
 						class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
-						:placeholder="__('اكتب سبب طلب المرتجع…')" />
+						:placeholder="__('اكتب توضيح سبب طلب المرتجع…')" />
+				</div>
+				<div class="mb-4">
+					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('مصير الأصناف المرتجعة') }} <span class="text-red-400">*</span></label>
+					<div class="flex gap-4 text-sm">
+						<label class="flex items-center gap-2 cursor-pointer"><input type="radio" v-model="returnRequestHandling" value="stock" /> {{ __('Back to Stock') }}</label>
+						<label class="flex items-center gap-2 cursor-pointer"><input type="radio" v-model="returnRequestHandling" value="wastage" /> {{ __('Wastage') }}</label>
+					</div>
 				</div>
 				<div v-if="returnRequestError" class="mb-4 p-3 bg-red-900/50 text-red-300 text-sm rounded-lg border border-red-700">{{ returnRequestError }}</div>
 				<p class="text-xs text-amber-400 mb-4">{{ __('سيظهر الطلب في Need My Action لموافقة مدير/نائب مدير الكول سنتر.') }}</p>
 				<div class="flex gap-3">
-					<button @click="returnRequestModal = null; returnRequestReason = ''; returnRequestError = null" class="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition-colors">{{ __('Cancel') }}</button>
-					<button @click="confirmReturnRequest" :disabled="!returnRequestReason.trim() || statusLoading"
+					<button @click="returnRequestModal = null; returnRequestReason = ''; returnRequestType = ''; returnRequestHandling = ''; returnRequestError = null" class="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition-colors">{{ __('Cancel') }}</button>
+					<button @click="confirmReturnRequest" :disabled="!returnRequestType || !returnRequestReason.trim() || !returnRequestHandling || statusLoading"
 						class="flex-1 py-2.5 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-bold disabled:opacity-50 transition-colors active:scale-95">
 						{{ statusLoading ? __('جارٍ الإرسال…') : __('إرسال الطلب') }}
 					</button>
@@ -667,6 +682,14 @@ const returnToUnassignedReason = ref("")
 const returnToUnassignedError = ref(null)
 const returnRequestModal = ref(null)
 const returnRequestReason = ref("")
+const returnRequestType = ref("")
+const returnRequestHandling = ref("")
+const RETURN_REASON_TYPES = [
+	"رغبة عميل في مرتجع مع توضيح السبب",
+	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
+	"المرتجع تلف المنتج مع توضيح السبب",
+	"المرتجع من الكول سنتر مع توضيح السبب",
+]
 const returnRequestError = ref(null)
 
 let timerInterval = null
@@ -802,9 +825,7 @@ function printOrder(name) {
 	if (!name) return
 	const fmt = encodeURIComponent("print format sales")
 	window.open(
-		`/printview?doctype=Sales Invoice&name=${encodeURIComponent(name)}&trigger_print=1&format=${fmt}&no_letterhead=0`,
-		"_blank",
-	)
+		`/printview?doctype=Sales Invoice&name=${encodeURIComponent(name)}&trigger_print=1&format=${fmt}&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }
 
 // ── Payment + Talabat display helpers ──────────────────────────────────────
@@ -1012,20 +1033,26 @@ async function confirmDeliveryFailed() {
 function openReturnRequest(order) {
 	returnRequestModal.value = order
 	returnRequestReason.value = ""
+	returnRequestType.value = ""
+	returnRequestHandling.value = ""
 	returnRequestError.value = null
 }
 async function confirmReturnRequest() {
-	if (!returnRequestReason.value.trim()) return
+	if (!returnRequestType.value || !returnRequestReason.value.trim() || !returnRequestHandling.value) return
 	statusLoading.value = true
 	returnRequestError.value = null
 	try {
 		await call("ecs_posnext.api.return_request.request_delivery_return", {
 			sales_invoice: returnRequestModal.value.name,
-			reason: returnRequestReason.value.trim(),
+			reason_type: returnRequestType.value,
+			reason_details: returnRequestReason.value.trim(),
+			return_handling: returnRequestHandling.value,
 		})
 		showSuccess(__("تم إرسال طلب المرتجع — بانتظار موافقة مدير الكول سنتر"))
 		returnRequestModal.value = null
 		returnRequestReason.value = ""
+		returnRequestType.value = ""
+		returnRequestHandling.value = ""
 	} catch (e) {
 		returnRequestError.value = errMsg(e)
 	} finally {

@@ -29,6 +29,12 @@ export function getPaymentIcon(type) {
  * Mode names carry branch suffixes ("Cash Smouha"), so match by keyword. Mirrors
  * ecs_posnext.api.sales_invoice_hooks.is_talabat_payment_mode_allowed (enforced on the server).
  */
+export function isPaymentModeAllowedForOrderType(modeOfPayment, orderType) {
+	// Talabat orders: Cash / Talabat card only. Every other order: never the Talabat card.
+	if ((orderType || "") === "Talabat") return isTalabatPaymentModeAllowed(modeOfPayment)
+	return !(modeOfPayment || "").toLowerCase().includes("talabat")
+}
+
 export function isTalabatPaymentModeAllowed(modeOfPayment) {
 	const mode = (modeOfPayment || "").toLowerCase()
 	if (!mode) return true

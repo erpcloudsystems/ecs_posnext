@@ -373,9 +373,7 @@ function hasSpecial(order) {
 
 function printSpecial(order) {
   window.open(
-    `${window.location.origin}/printview?doctype=KDS+Order&name=${encodeURIComponent(order.name)}&format=KDS+Special+Ticket`,
-    "_blank",
-  )
+    `${window.location.origin}/printview?doctype=KDS+Order&name=${encodeURIComponent(order.name)}&format=KDS+Special+Ticket`, "_blank", "noopener,noreferrer")
 }
 
 async function loadOrders() {

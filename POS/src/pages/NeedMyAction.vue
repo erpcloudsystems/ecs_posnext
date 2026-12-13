@@ -524,6 +524,7 @@
 				<div class="px-6 py-4 border-b border-gray-200">
 					<h3 class="text-lg font-semibold text-gray-900">{{ __("Confirm Password") }}</h3>
 					<p v-if="orderToDelete" class="text-xs text-gray-500 mt-0.5">{{ orderToDelete.custom_number_order || orderToDelete.order_reference }}</p>
+					<p v-else-if="passwordPurpose === 'returnRequest' && activeReturnRequest" class="text-xs text-gray-500 mt-0.5">{{ activeReturnRequest.custom_number_order || activeReturnRequest.sales_invoice }}</p>
 				</div>
 				<div class="p-6">
 					<div class="relative">
@@ -531,7 +532,7 @@
 							:ref="el => passwordInputRef = el"
 							v-model="passwordInput"
 							type="password"
-							autocomplete="off"
+							autocomplete="new-password"
 							:placeholder="__('Enter Password')"
 							class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
 							@keyup.enter="confirmDelete"
@@ -742,7 +743,7 @@
 				<h3 class="text-lg font-bold text-gray-900 mb-1">{{ __("Manager Password") }}</h3>
 				<p class="text-sm text-gray-600 mb-4">{{ __("Enter the manager password to approve this return.") }}</p>
 				<p v-if="pendingBranchApproval" class="text-xs text-gray-500 mb-3">⛔ {{ pendingBranchApproval.custom_number_order || pendingBranchApproval.sales_invoice }}<span v-if="pendingBranchApproval.branch"> — {{ pendingBranchApproval.branch }}</span></p>
-				<input v-model="branchPwd" type="password" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 outline-none" @keyup.enter="confirmBranchApprovalPwd" />
+				<input v-model="branchPwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 outline-none" @keyup.enter="confirmBranchApprovalPwd" />
 				<p v-if="branchPwdError" class="mt-2 text-sm text-red-600">{{ branchPwdError }}</p>
 				<div class="flex gap-3 mt-4">
 					<button @click="showBranchPwd = false; pendingBranchApproval = null" class="flex-1 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">{{ __("Cancel") }}</button>
@@ -794,6 +795,7 @@ const statusBusy = ref(null)
 const couponRequests = ref([])
 const couponBusy = ref(null)
 const returnRequests = ref([])
+const passwordPurpose = ref("") // "" = cancel flow, "returnRequest" = approving a return request
 const returnBusy = ref(null)
 const branchApprovals = ref([])
 const branchBusy = ref(null)
@@ -961,9 +963,18 @@ async function rejectCouponRequest(r) {
 // finalises the request (which links the created credit note + marks it Approved).
 function approveReturnRequest(r) {
 	if (returnBusy.value) return
+	// The approver confirms with their password first (same dialog as cancel / return).
 	returnFlowMode.value = "request"
 	activeReturnRequest.value = r
 	activeFailedDelivery.value = null
+	orderToDelete.value = null
+	passwordPurpose.value = "returnRequest"
+	passwordInput.value = ""
+	passwordError.value = ""
+	showPasswordDialog.value = true
+}
+
+function openReturnRequestDialog(r) {
 	returnPreselected.value = { name: r.sales_invoice }
 	returnDialogProfile.value = r.pos_profile || shiftStore.profileName
 	returnDialogShift.value = r.pos_opening_shift || shiftStore.currentShift?.name
@@ -993,7 +1004,14 @@ function handleReturnRequestReturnCreated(returnInvoice) {
 		failedChargeAmount.value = Math.abs(activeFailedDelivery.value?.grand_total || 0)
 		failedChargeNotes.value = activeFailedDelivery.value?.delivery_notes || ""
 		showFailedCostDialog.value = true
+	} else if (rrWastageTargetInvoice.value && activeReturnRequest.value?.return_handling === "wastage") {
+		// The branch already chose wastage when it raised the request - no question.
+		rrWastageYes()
+	} else if (rrWastageTargetInvoice.value && activeReturnRequest.value?.return_handling === "stock") {
+		// Back to stock chosen by the branch: nothing to record.
+		finaliseReturnRequestApproval()
 	} else if (rrWastageTargetInvoice.value) {
+		// Older request without a stored choice: ask as before.
 		rrShowWastageQuestion.value = true
 	} else {
 		finaliseReturnRequestApproval()
@@ -1228,7 +1246,11 @@ const confirmDelete = async () => {
 			pos_profile: posProfile.value?.name || posProfile.value || "",
 			password: passwordInput.value,
 		})
-		if (res && res.valid) {
+		if (res && res.valid && passwordPurpose.value === "returnRequest") {
+			showPasswordDialog.value = false
+			passwordPurpose.value = ""
+			openReturnRequestDialog(activeReturnRequest.value)
+		} else if (res && res.valid) {
 			approvedManager.value = res.manager || null
 			showPasswordDialog.value = false
 			showWastageQuestion.value = true
@@ -1242,6 +1264,8 @@ const confirmDelete = async () => {
 }
 
 const cancelDelete = () => {
+	if (passwordPurpose.value === "returnRequest") activeReturnRequest.value = null
+	passwordPurpose.value = ""
 	showPasswordDialog.value = false
 	passwordInput.value = ""
 	passwordError.value = ""

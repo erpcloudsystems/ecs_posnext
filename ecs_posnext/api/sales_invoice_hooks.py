@@ -638,6 +638,27 @@ def is_talabat_payment_mode_allowed(mode_of_payment):
 	return payment_type_for_mode(mode_of_payment) in _CASH_TYPES
 
 
+def is_payment_mode_allowed_for_order_type(mode_of_payment, order_type):
+	"""Talabat orders: Cash / Talabat card only. Every other order: never a Talabat mode
+	("Credit Card Talabat" is the aggregator's own card, only valid on Talabat orders)."""
+	if (order_type or "").strip().lower() == "talabat":
+		return is_talabat_payment_mode_allowed(mode_of_payment)
+	return "talabat" not in (mode_of_payment or "").lower()
+
+
+def throw_if_mode_not_allowed(mode_of_payment, order_type, invoice_name):
+	if is_payment_mode_allowed_for_order_type(mode_of_payment, order_type):
+		return
+	if (order_type or "").strip().lower() == "talabat":
+		_throw_talabat_mode(mode_of_payment, invoice_name)
+	frappe.throw(
+		_("{0} can only be used on Talabat orders. Order {1} is not a Talabat order.").format(
+			mode_of_payment, invoice_name
+		),
+		title=_("Payment Method Not Allowed"),
+	)
+
+
 def _throw_talabat_mode(mode_of_payment, invoice_name):
 	frappe.throw(
 		_("Talabat order {0} can only be paid with Cash or Credit Card Talabat, not {1}.").format(
@@ -649,18 +670,16 @@ def _throw_talabat_mode(mode_of_payment, invoice_name):
 
 def validate_talabat_payment_modes(doc, method=None):
 	"""Sales Invoice validate: a Talabat order's own payment rows must be Cash / Talabat card."""
-	if doc.get("is_return") or (doc.get("custom_order_type") or "").strip().lower() != "talabat":
+	if doc.get("is_return"):
 		return
 	for row in doc.get("payments") or []:
-		if frappe.utils.flt(row.amount) > 0 and not is_talabat_payment_mode_allowed(row.mode_of_payment):
-			_throw_talabat_mode(row.mode_of_payment, doc.get("name") or "")
+		if frappe.utils.flt(row.amount) > 0:
+			throw_if_mode_not_allowed(row.mode_of_payment, doc.get("custom_order_type"), doc.get("name") or "")
 
 
 def validate_talabat_payment_entry(doc, method=None):
 	"""Payment Entry validate: a collection against a Talabat invoice must be Cash / Talabat card."""
 	if doc.get("payment_type") != "Receive" or doc.get("party_type") != "Customer":
-		return
-	if is_talabat_payment_mode_allowed(doc.get("mode_of_payment")):
 		return
 	for ref in doc.get("references") or []:
 		if ref.reference_doctype != "Sales Invoice" or not ref.reference_name:
@@ -668,5 +687,5 @@ def validate_talabat_payment_entry(doc, method=None):
 		inv = frappe.db.get_value(
 			"Sales Invoice", ref.reference_name, ["custom_order_type", "is_return"], as_dict=True
 		)
-		if inv and not inv.is_return and (inv.custom_order_type or "").strip().lower() == "talabat":
-			_throw_talabat_mode(doc.get("mode_of_payment"), ref.reference_name)
+		if inv and not inv.is_return:
+			throw_if_mode_not_allowed(doc.get("mode_of_payment"), inv.custom_order_type, ref.reference_name)

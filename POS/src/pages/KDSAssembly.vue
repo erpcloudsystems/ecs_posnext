@@ -374,9 +374,7 @@ const itemSummary = computed(() => {
 function printOrder(order) {
   if (!order.sales_invoice) return
   window.open(
-    `/printview?doctype=Sales Invoice&name=${encodeURIComponent(order.sales_invoice)}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`,
-    "_blank",
-  )
+    `/printview?doctype=Sales Invoice&name=${encodeURIComponent(order.sales_invoice)}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }
 
 let tickInterval = null

@@ -715,10 +715,10 @@ def validate_coupon(coupon_code: str, customer: str, company: str) -> Dict:
 
 	# Check usage limits — an amount coupon is usable while it has balance left
 	from ecs_posnext.pos_next.doctype.pos_coupon.pos_coupon import coupon_balance, coupon_usage_error
-	if coupon_usage_error(coupon):
-		if coupon.coupon_type == "Gift Card":
-			return {"valid": False, "message": _("This gift card has already been used")}
-		return {"valid": False, "message": _("This coupon has reached its usage limit")}
+	usage_error = coupon_usage_error(coupon)
+	if usage_error:
+		# The real reason (expired, not started, disabled, fully redeemed)
+		return {"valid": False, "message": usage_error}
 	balance = coupon_balance(coupon)
 	if balance is not None:
 		# The POS discounts up to what is left, not the coupon's original value

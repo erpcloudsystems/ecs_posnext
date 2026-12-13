@@ -318,7 +318,7 @@
 						<div
 							class="px-2 py-1.5 text-center text-[11px] font-medium text-gray-700 border-b border-gray-100"
 						>
-							{{ __('No results for "{0}"', [customerSearch]) }}
+							{{ customerSearchStore.loading ? __('Searching...') : __('No results for "{0}"', [customerSearch]) }}
 						</div>
 					</div>
 
@@ -1602,12 +1602,15 @@ function handleTerritoryChange() {
 }
 
 async function handleAddressSelect(addr) {
-	await cartStore.setCustomerAddress(addr.name, addr.territory)
-	if (addr.territory) {
+	// Keep the branch / zone the user already chose; the address fills them only when empty.
+	const zoneChosen = !!(selectedTerritory.value || cartStore.deliveryCharge?.territory)
+	const branchChosen = !!cartStore.selectedBranch
+	await cartStore.setCustomerAddress(addr.name, zoneChosen ? null : addr.territory)
+	if (addr.territory && !zoneChosen) {
 		selectedTerritory.value = addr.territory
 		zoneSearchQuery.value = addr.territory
 	}
-	if (isCallCenterInvoice.value) {
+	if (isCallCenterInvoice.value && !branchChosen) {
 		let branchName = addr.branch
 		if (!branchName && addr.territory) {
 			const territory =
@@ -1617,7 +1620,7 @@ async function handleAddressSelect(addr) {
 		}
 		if (branchName && branchName !== cartStore.selectedBranch) {
 			await updateBranchAndData(branchName)
-			if (addr.territory) {
+			if (addr.territory && !zoneChosen) {
 				selectedTerritory.value = addr.territory
 				zoneSearchQuery.value = addr.territory
 			}
@@ -1824,12 +1827,13 @@ const customerResults = computed(() => {
 	if (serverRes.length > 0) return serverRes.slice(0, 20);
 
 	// Fallback: search locally in recent+frequent while server responds
+	const words = searchValue.split(/\s+/).filter(Boolean);
 	return allCustomers.value
 		.filter((cust) => {
 			const name = (cust.customer_name || "").toLowerCase();
 			const mobile = (cust.mobile_no || "").toLowerCase();
 			const id = (cust.name || "").toLowerCase();
-			return name.includes(searchValue) || mobile.includes(searchValue) || id.includes(searchValue);
+			return words.every((w) => name.includes(w)) || mobile.includes(searchValue) || id.includes(searchValue);
 		})
 		.slice(0, 20);
 });

@@ -16,6 +16,14 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+RETURN_REASON_TYPES = (
+	"رغبة عميل في مرتجع مع توضيح السبب",
+	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
+	"المرتجع تلف المنتج مع توضيح السبب",
+	"المرتجع من الكول سنتر مع توضيح السبب",
+)
+RETURN_HANDLING = ("stock", "wastage")
+
 APPROVER_ROLES = ("System Manager", "Call center manager", "Deputy Call Center Manager")
 
 
@@ -31,10 +39,23 @@ def _require_approver():
 
 
 @frappe.whitelist()
-def request_delivery_return(sales_invoice, reason=None):
-	"""Create (or refresh) a Pending return request for an undispatched order."""
-	if not reason or not str(reason).strip():
-		frappe.throw(_("A reason is required to request a return."))
+def request_delivery_return(
+	sales_invoice, reason=None, reason_type=None, reason_details=None, return_handling=None
+):
+	"""Create (or refresh) a Pending return request for an undispatched order.
+
+	Needs a reason type (one of RETURN_REASON_TYPES), a written explanation, and the
+	branch's handling choice (stock / wastage), applied automatically at approval.
+	"""
+	reason_type = (reason_type or "").strip()
+	reason_details = (reason_details or "").strip()
+	if reason_type not in RETURN_REASON_TYPES:
+		frappe.throw(_("Please choose the return reason."))
+	if not reason_details:
+		frappe.throw(_("Please write the explanation of the return reason."))
+	if return_handling not in RETURN_HANDLING:
+		frappe.throw(_("Please choose Wastage or Back to Stock."))
+	reason = f"{reason_type}: {reason_details}"
 	if not frappe.db.exists("Sales Invoice", sales_invoice):
 		frappe.throw(_("Sales Invoice {0} not found.").format(sales_invoice))
 
@@ -65,6 +86,9 @@ def request_delivery_return(sales_invoice, reason=None):
 	if existing:
 		doc = frappe.get_doc("Delivery Return Request", existing)
 		doc.reason = reason
+		doc.reason_type = reason_type
+		doc.reason_details = reason_details
+		doc.return_handling = return_handling
 		doc.requested_by = frappe.session.user
 		doc.save(ignore_permissions=True)
 	else:
@@ -79,6 +103,9 @@ def request_delivery_return(sales_invoice, reason=None):
 			"branch": inv.branch,
 			"grand_total": flt(inv.grand_total),
 			"reason": reason,
+			"reason_type": reason_type,
+			"reason_details": reason_details,
+			"return_handling": return_handling,
 			"status": "Pending",
 			"requested_by": frappe.session.user,
 		}).insert(ignore_permissions=True)
@@ -109,7 +136,7 @@ def get_pending_delivery_return_requests():
 		fields=[
 			"name", "sales_invoice", "custom_number_order", "order_type", "customer",
 			"customer_name", "mobile", "branch", "grand_total", "reason",
-			"requested_by", "creation",
+			"requested_by", "creation", "reason_type", "reason_details", "return_handling",
 		],
 		order_by="creation desc",
 	)

@@ -193,7 +193,7 @@
 						<!-- Unique Number -->
 						<div>
 							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Unique No.") }}</label>
-							<input v-model="filters.unique_number" type="text" :placeholder="__('Talabat unique no.')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+							<input v-model="filters.unique_number" type="search" name="pos-filter-unique-no" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" :placeholder="__('Talabat unique no.')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 					</div>
 					<div class="flex justify-end gap-2 mt-3">
@@ -453,6 +453,12 @@
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
 												</svg>
 											</button>
+											<!-- Change Payment Method — paid, submitted orders (manager password first) -->
+											<button v-if="order.docstatus === 1 && !order.is_return && (order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount) <= 0 && order.display_status === 'Paid'" @click.stop="startChangePayment(order)" class="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors" :title="__('Change Payment Method')">
+												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4-4m-4 4l4 4" />
+												</svg>
+											</button>
 											<!-- Return to Need My Action (Call Center only, rejected drafts) -->
 											<button v-if="isCallCenter && order.docstatus === 0 && order.custom_is_rejected" @click="openReturnDialog(order)" class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors" :title="__('Return to Need My Action')">
 												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -695,7 +701,7 @@
 								ref="passwordInputRef"
 								v-model="passwordInput"
 								type="password"
-								autocomplete="off"
+								autocomplete="new-password"
 								:placeholder="__('Enter Password or Scan Barcode')"
 								class="w-full ps-10 pe-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
 								@keyup.enter="confirmDelete"
@@ -944,6 +950,42 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- Change Payment Method of a paid order -->
+			<div v-if="changePay.show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="closeChangePayment">
+				<div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+					<div class="px-6 py-4 border-b border-gray-200">
+						<h3 class="text-lg font-semibold text-gray-900">{{ __("Change Payment Method") }}</h3>
+					</div>
+					<div class="p-6 space-y-4">
+						<div class="text-sm text-gray-700">
+							{{ __("Order") }} <span class="font-medium">{{ changePay.order?.custom_number_order || changePay.order?.name }}</span>
+							- {{ __("Paid") }}: <b>{{ changePay.total }}</b>
+						</div>
+						<div class="text-xs text-gray-500">
+							{{ __("Current") }}: {{ changePay.paid.map(p => p.mode_of_payment + " " + p.amount).join(" + ") }}
+						</div>
+						<div v-for="(row, idx) in changePay.rows" :key="idx" class="flex items-center gap-2">
+							<select v-model="row.mode_of_payment" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+								<option value="">{{ __("Select Payment Method") }}</option>
+								<option v-for="m in changePay.modes" :key="m" :value="m">{{ m }}</option>
+							</select>
+							<input v-model.number="row.amount" type="number" min="0" step="0.01" class="w-24 px-2 py-2 border border-gray-300 rounded-lg text-sm" :placeholder="__('Amount')" />
+							<button v-if="changePay.rows.length > 1" @click="changePay.rows.splice(idx, 1)" class="text-red-500 text-lg leading-none px-1">&times;</button>
+						</div>
+						<button @click="changePay.rows.push({ mode_of_payment: '', amount: Math.max(changePayRemaining, 0) })" class="text-sm text-blue-600 hover:underline">+ {{ __("Add") }}</button>
+						<div class="text-sm" :class="Math.abs(changePayRemaining) < 0.01 ? 'text-green-700' : 'text-red-700'">
+							{{ __("Remaining") }}: {{ changePayRemaining.toFixed(2) }}
+						</div>
+					</div>
+					<div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50">
+						<button @click="closeChangePayment" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">{{ __("Cancel") }}</button>
+						<button @click="submitChangePayment" :disabled="changePay.busy || Math.abs(changePayRemaining) >= 0.01 || changePay.rows.some(r => !r.mode_of_payment)" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+							{{ changePay.busy ? __("Saving...") : __("Confirm") }}
+						</button>
+					</div>
+				</div>
+			</div>
 		</teleport>
 
 		<!-- Add/Edit Second Mobile Dialog -->
@@ -1096,7 +1138,7 @@ import ComboComponentsTree from "@/components/common/ComboComponentsTree.vue"
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
-import { isTalabatPaymentModeAllowed } from "@/utils/payment"
+import { isPaymentModeAllowedForOrderType } from "@/utils/payment"
 import { __ } from "@/utils/translation"
 import { useBootstrapStore } from "@/stores/bootstrap"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
@@ -1601,16 +1643,12 @@ function viewInvoice(name) {
 
 function printInvoice(name) {
 	window.open(
-		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=print format sales&no_letterhead=0`,
-		"_blank"
-	)
+		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=print format sales&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }
 
 function printKitchen(name) {
 	window.open(
-		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`,
-		"_blank"
-	)
+		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }
 
 // ===== PAY OUTSTANDING =====
@@ -1640,16 +1678,17 @@ async function payOrder(order) {
 		})
 		return
 	}
-	// Talabat orders: Cash or Credit Card Talabat only (also enforced on the server)
-	if (selectedInvoiceToPayType.value === "Talabat") {
-		paymentMethods.value = paymentMethods.value.filter(m => isTalabatPaymentModeAllowed(m.mode_of_payment))
-		if (!paymentMethods.value.length) {
-			window.frappe?.show_alert?.({
-				message: __("Talabat orders can only be paid with Cash or Credit Card Talabat, and this profile has neither."),
-				indicator: "red",
-			})
-			return
-		}
+	// Talabat orders: Cash or Credit Card Talabat only; other orders never get the
+	// Talabat card (also enforced on the server)
+	paymentMethods.value = paymentMethods.value.filter(m => isPaymentModeAllowedForOrderType(m.mode_of_payment, selectedInvoiceToPayType.value))
+	if (!paymentMethods.value.length) {
+		window.frappe?.show_alert?.({
+			message: selectedInvoiceToPayType.value === "Talabat"
+				? __("Talabat orders can only be paid with Cash or Credit Card Talabat, and this profile has neither.")
+				: __("No payment method is available for this order."),
+			indicator: "red",
+		})
+		return
 	}
 	showPaymentDialog.value = true
 }
@@ -1759,6 +1798,7 @@ async function submitPayment() {
 function deleteOrder(order) {
 	// Ask for the manager password BEFORE opening the return dialog. On success
 	// confirmDelete() opens the ReturnInvoiceDialog preselected to this order.
+	passwordPurpose.value = "cancel"
 	orderToDelete.value = order
 	approvedManager.value = null
 	passwordInput.value = ""
@@ -1776,6 +1816,10 @@ async function confirmDelete() {
 		if (res && res.valid) {
 			approvedManager.value = res.manager || null
 			showPasswordDialog.value = false
+			if (passwordPurpose.value === "change") {
+				openChangePayment(orderToDelete.value, approvedManager.value)
+				return
+			}
 			// Manager approved → open the rich ReturnInvoiceDialog, preselected to this
 			// order. It creates a forward credit-note return on the current open shift.
 			returnTarget.value = orderToDelete.value
@@ -2267,6 +2311,61 @@ async function confirmAssignDriver() {
 		window.frappe?.show_alert?.({ message: __("Failed to assign driver"), indicator: "red" })
 	} finally {
 		driverAssigning.value = false
+	}
+}
+
+// ===== CHANGE PAYMENT METHOD of a paid order =====
+const passwordPurpose = ref("cancel") // "cancel" (return dialog) | "change" (payment method)
+const changePay = ref({ show: false, order: null, paid: [], total: 0, modes: [], rows: [], busy: false, manager: null })
+const changePayRemaining = computed(
+	() => (changePay.value.total || 0) - changePay.value.rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0),
+)
+
+function startChangePayment(order) {
+	// Same manager password dialog as Cancel; on success openChangePayment() runs.
+	deleteOrder(order)
+	passwordPurpose.value = "change"
+}
+
+async function openChangePayment(order, manager) {
+	try {
+		const p = await call("ecs_posnext.api.payment_change.get_change_payment_method_preview", { invoice_name: order.name })
+		changePay.value = {
+			show: true,
+			order,
+			paid: p.paid || [],
+			total: p.total_paid || 0,
+			modes: p.modes || [],
+			rows: [{ mode_of_payment: "", amount: p.total_paid || 0 }],
+			busy: false,
+			manager: manager || null,
+		}
+	} catch (error) {
+		window.frappe?.show_alert?.({ message: error?.message || __("Failed to change payment method"), indicator: "red" })
+	}
+}
+
+function closeChangePayment() {
+	changePay.value.show = false
+}
+
+async function submitChangePayment() {
+	const c = changePay.value
+	if (c.busy) return
+	c.busy = true
+	try {
+		await call("ecs_posnext.api.payment_change.change_payment_method", {
+			invoice_name: c.order.name,
+			payments: JSON.stringify(c.rows.map(r => ({ mode_of_payment: r.mode_of_payment, amount: parseFloat(r.amount) || 0 }))),
+			approved_by: c.manager || "",
+		})
+		window.frappe?.show_alert?.({ message: __("Payment method changed"), indicator: "green" })
+		closeChangePayment()
+		fetchOrders()
+	} catch (error) {
+		console.error("Failed to change payment method:", error)
+		window.frappe?.show_alert?.({ message: error?.message || __("Failed to change payment method"), indicator: "red" })
+		c.busy = false
 	}
 }
 

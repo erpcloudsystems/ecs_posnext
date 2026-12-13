@@ -2059,7 +2059,16 @@ async function handlePaymentCompleted(paymentData) {
 					log.debug("Background invoice cache refresh failed:", err)
 				);
 
-				if (shiftStore.autoPrintEnabled || posSettingsStore.silentPrint) {
+				// A Call Center order saved as a draft waits for the branch cashier in
+				// Need My Action: it is not created / paid yet, so say it was sent to the branch.
+				const sentToBranch = Number(savedInvoice.status) === 0 && (shiftStore.profileName || '').toLowerCase().includes('call center');
+				if (sentToBranch) {
+					const branchMsg = savedInvoice.branch
+						? __("Order {0} was sent to branch {1}. It will appear in All Orders after the branch cashier completes it.", [invoiceName, savedInvoice.branch])
+						: __("Order {0} was sent to the branch. It will appear in All Orders after the branch cashier completes it.", [invoiceName]);
+					showSuccess(branchMsg);
+					window.frappe?.show_alert?.({ message: branchMsg, indicator: "blue" }, 7);
+				} else if (shiftStore.autoPrintEnabled || posSettingsStore.silentPrint) {
 					try {
 						await handlePrintInvoice({ name: invoiceName });
 						showSuccess(__("Invoice {0} created and sent to printer", [invoiceName]));

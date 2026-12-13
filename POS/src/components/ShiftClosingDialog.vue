@@ -655,7 +655,7 @@ function printClosingShift(name) {
     trigger_print: 1,
     _t: Date.now(),
   })
-  window.open(`/printview?${params.toString()}`, '_blank', 'width=800,height=600')
+  window.open(`/printview?${params.toString()}`, "_blank", "noopener,noreferrer")
 }
 
 function closeDialog() {

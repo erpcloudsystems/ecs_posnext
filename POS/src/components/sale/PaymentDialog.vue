@@ -1205,7 +1205,7 @@ import {
 	getCurrencySymbol,
 	roundCurrency,
 } from "@/utils/currency"
-import { getPaymentIcon, isTalabatPaymentModeAllowed } from "@/utils/payment"
+import { getPaymentIcon, isPaymentModeAllowedForOrderType } from "@/utils/payment"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
 import { Dialog, createResource, call } from "frappe-ui"
@@ -1428,15 +1428,19 @@ function onReopenInvoice(invoice) {
 }
 
 async function handleAddressSelect(addr) {
-	await cartStore.setCustomerAddress(addr.name, addr.territory)
+	// The branch / zone the user already chose stay as they are: the address only
+	// fills them while they are still empty (the delivery fee follows the user's zone).
+	const zoneChosen = !!(selectedTerritory.value || cartStore.deliveryCharge?.territory)
+	const branchChosen = !!cartStore.selectedBranch
+	await cartStore.setCustomerAddress(addr.name, zoneChosen ? null : addr.territory)
 
 	// Update local territory dropdown
-	if (addr.territory) {
+	if (addr.territory && !zoneChosen) {
 		selectedTerritory.value = addr.territory
 	}
 
-	// For Call Center, automatically set the branch if the address or its territory is linked to one
-	if (isCallCenterInvoice.value) {
+	// For Call Center, set the branch from the address only when no branch is chosen yet
+	if (isCallCenterInvoice.value && !branchChosen) {
 		let branchName = addr.branch
 
 		if (!branchName && addr.territory) {
@@ -1450,7 +1454,7 @@ async function handleAddressSelect(addr) {
 			await updateBranchAndData(branchName)
 
 			// Re-set selectedTerritory after territories list is updated for the new branch
-			if (addr.territory) {
+			if (addr.territory && !zoneChosen) {
 				selectedTerritory.value = addr.territory
 			}
 		}
@@ -1904,8 +1908,9 @@ const filteredPaymentMethods = computed(() => {
 		if (isWalletPaymentMethod(method.mode_of_payment)) {
 			return walletInfo.value.wallet_enabled
 		}
-		// Talabat orders: Cash or Credit Card Talabat only (also enforced on the server)
-		if (isTalabat.value && !isTalabatPaymentModeAllowed(method.mode_of_payment)) {
+		// Talabat orders: Cash or Credit Card Talabat only; other orders never get the
+		// Talabat card (also enforced on the server)
+		if (!isPaymentModeAllowedForOrderType(method.mode_of_payment, cartStore.orderType)) {
 			return false
 		}
 		return true
@@ -2606,7 +2611,7 @@ function selectPaymentMethod(method) {
 // Helper to get default non-wallet payment method
 function getDefaultNonWalletMethod() {
 	// Talabat orders only offer Cash / Credit Card Talabat
-	const allowed = (m) => !isTalabat.value || isTalabatPaymentModeAllowed(m.mode_of_payment)
+	const allowed = (m) => isPaymentModeAllowedForOrderType(m.mode_of_payment, cartStore.orderType)
 	// First try to find the default method that's not a wallet payment
 	const defaultMethod = paymentMethods.value.find(
 		(m) => m.default && !isWalletPaymentMethod(m.mode_of_payment) && allowed(m),

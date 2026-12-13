@@ -47,17 +47,24 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 	})
 
 	// Server search — called with debounce from UI
+	// Only the newest search may fill the results: an older, slower answer
+	// (e.g. for "ERP") must not replace the answer for "ERP TEST".
+	let searchSeq = 0
+
 	async function searchServer(posProfile, term) {
+		const seq = ++searchSeq
 		if (!term) {
 			serverResults.value = []
+			loading.value = false
 			return
 		}
 
 		// Offline: search within recent+frequent locally
 		if (isOffline()) {
 			const t = term.toLowerCase()
+			const words = t.split(/\s+/).filter(Boolean)
 			serverResults.value = allCustomers.value.filter(c =>
-				(c.customer_name || "").toLowerCase().includes(t) ||
+				words.every(w => (c.customer_name || "").toLowerCase().includes(w)) ||
 				(c.mobile_no || "").includes(t) ||
 				(c.email_id || "").toLowerCase().includes(t)
 			).slice(0, 20)
@@ -71,12 +78,14 @@ export const useCustomerSearchStore = defineStore("customerSearch", () => {
 				search_term: term,
 				limit: 30
 			})
+			if (seq !== searchSeq) return
 			serverResults.value = (response?.message || response || []).filter(c => !c.disabled)
 		} catch (error) {
+			if (seq !== searchSeq) return
 			log.error("Server search failed", error)
 			serverResults.value = []
 		} finally {
-			loading.value = false
+			if (seq === searchSeq) loading.value = false
 		}
 	}
 

@@ -68,10 +68,10 @@ export async function printInvoice(invoiceData, printFormat = null, letterhead =
 		})
 		if (letterhead) params.append("letterhead", letterhead)
 
-		const printWindow = window.open(`/printview?${params}`, "_blank", "width=800,height=600")
-		if (!printWindow) {
-			throw new Error("Popup blocked — check your browser settings.")
-		}
+		// noopener: the print tab runs detached from the POS tab, so an open print preview
+		// (its print dialog blocks its own event loop) can no longer freeze the POS.
+		// window.open returns null with noopener, so a blocked popup cannot be detected.
+		window.open(`/printview?${params}`, "_blank", "noopener,noreferrer")
 		return true
 	} catch (error) {
 		log.error("Browser print failed:", error)

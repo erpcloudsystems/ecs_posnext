@@ -2572,6 +2572,7 @@ def submit_invoice(invoice=None, data=None):
             "outstanding_amount": getattr(invoice_doc, "outstanding_amount", 0),
             "paid_amount": getattr(invoice_doc, "paid_amount", 0),
             "change_amount": getattr(invoice_doc, "change_amount", 0),
+            "branch": invoice_doc.get("branch"),
         }
 
         if offline_id:
@@ -3768,6 +3769,11 @@ def get_convert_order_type_preview(invoice_name, order_type):
 		for m in profile_modes:
 			if m not in modes:
 				modes.append(m)
+		# The Talabat card is only for Talabat orders - never offer it as a refund method
+		# for a Pickup / Dine In order.
+		from ecs_posnext.api.sales_invoice_hooks import is_payment_mode_allowed_for_order_type
+
+		modes = [m for m in modes if is_payment_mode_allowed_for_order_type(m, order_type)] or modes
 	return {
 		"fee": fee,
 		"refund_due": flt(refund_due),

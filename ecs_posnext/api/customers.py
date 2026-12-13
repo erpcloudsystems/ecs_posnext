@@ -57,14 +57,38 @@ def get_customers(search_term="", pos_profile=None, limit=20, modified_since=Non
             }
 
         customer_limit = limit if limit not in (None, 0) else frappe.db.count("Customer", filters)
+        fields = ["name", "customer_name", "mobile_no", "custom_other_mobile_no", "email_id", "disabled", "posa_discount"]
         result = frappe.get_all(
             "Customer",
             filters=filters,
             or_filters=or_filters,
-            fields=["name", "customer_name", "mobile_no", "custom_other_mobile_no", "email_id", "disabled", "posa_discount"],
+            fields=fields,
             limit=customer_limit,
             order_by="customer_name asc",
         )
+
+        # A name with several words ("ERP TEST", "Test POS"): also match every word on its
+        # own, so extra / double spaces or another word order still find the customer.
+        words = [w for w in (search_term or "").split() if w]
+        if len(words) > 1:
+            word_filters = [
+                ["Customer", k, v[0], v[1]] if isinstance(v, list) else ["Customer", k, "=", v]
+                for k, v in filters.items()
+            ]
+            word_filters += [["Customer", "customer_name", "like", f"%{w}%"] for w in words]
+            seen = {r.name for r in result}
+            for row in frappe.get_all(
+                "Customer",
+                filters=word_filters,
+                fields=fields,
+                limit=customer_limit,
+                order_by="customer_name asc",
+            ):
+                if row.name not in seen:
+                    result.append(row)
+                    seen.add(row.name)
+            if customer_limit:
+                result = result[: int(customer_limit)]
         frappe.logger().debug(f"get_customers returned {len(result)} customers")
         return result
     except Exception as e:

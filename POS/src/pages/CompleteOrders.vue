@@ -68,7 +68,12 @@
 					<label class="text-xs font-medium text-gray-600">{{ __("Unique No.:") }}</label>
 					<input
 						v-model="filterUniqueNumber"
-						type="text"
+						type="search"
+						name="pos-filter-unique-no"
+						autocomplete="off"
+						data-lpignore="true"
+						data-1p-ignore
+						data-form-type="other"
 						:placeholder="__('Talabat unique no.')"
 						class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none w-36"
 					/>
@@ -340,7 +345,7 @@
 											<svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
 											</svg>
-											{{ item.item_code }}
+											{{ item.item_name || item.item_code }}
 										</div>
 									</td>
 									<td class="py-3 text-end text-gray-900 font-bold">{{ item.qty }}</td>
@@ -390,7 +395,7 @@
 						<input
 							v-model="passwordInput"
 							type="password"
-							autocomplete="off"
+							autocomplete="new-password"
 							:placeholder="__('Enter password')"
 							class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
 							@keyup.enter="confirmDelete"
@@ -656,7 +661,8 @@ const viewOrderItems = async (name) => {
 		const r = await call("ecs_posnext.api.kitchen_order.get_items_sales_order", { name })
 		if (r && r[1]) {
 			selectedItems.value = r[1].map(i => ({
-				item_code: i.item_code || i.item_name || "",
+				item_code: i.item_code || "",
+				item_name: i.item_name || i.item_code || "",
 				qty: i.qty || 0
 			}))
 		}
@@ -673,7 +679,7 @@ const printOrder = async (name) => {
 		const invoice = r?.[0]?.parent
 		if (invoice) {
 			const fmt = encodeURIComponent("print format sales")
-			window.open(`/printview?doctype=Sales Invoice&name=${encodeURIComponent(invoice)}&trigger_print=1&format=${fmt}&no_letterhead=0`, "_blank")
+			window.open(`/printview?doctype=Sales Invoice&name=${encodeURIComponent(invoice)}&trigger_print=1&format=${fmt}&no_letterhead=0`, "_blank", "noopener,noreferrer")
 		} else {
 			window.frappe?.show_alert?.({ message: __("No linked Sales Invoice found"), indicator: "orange" })
 		}
@@ -687,7 +693,7 @@ const printOrderKitchen = async (name) => {
 		const r = await call("ecs_posnext.api.kitchen_order.get_sales_invoice_from_order", { sales_order: name })
 		const invoice = r?.[0]?.parent
 		if (invoice) {
-			window.open(`/printview?doctype=Sales Invoice&name=${invoice}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`, "_blank")
+			window.open(`/printview?doctype=Sales Invoice&name=${invoice}&trigger_print=1&format=Kitchen%20Receipt&no_letterhead=0`, "_blank", "noopener,noreferrer")
 		} else {
 			window.frappe?.show_alert?.({ message: __("No linked Sales Invoice found"), indicator: "orange" })
 		}
