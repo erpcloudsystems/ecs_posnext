@@ -740,14 +740,29 @@
 				<!-- Return Reason -->
 				<div v-if="selectedItems.length > 0">
 					<label class="block text-sm font-medium text-gray-700 mb-2 text-start">
-						{{ __('Return Reason') }} <span class="text-gray-400">({{ __('optional') }})</span>
+						{{ __('Return Reason') }} <span class="text-red-500">*</span>
 					</label>
+					<!-- Step 1: the reason type (mandatory) -->
+					<select
+						v-model="returnReasonType"
+						class="w-full px-4 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+						:class="returnReasonType ? 'border-gray-300' : 'border-red-300'"
+					>
+						<option value="" disabled>{{ __('Choose the return reason') }}</option>
+						<option v-for="opt in RETURN_REASON_TYPES" :key="opt" :value="opt">{{ opt }}</option>
+					</select>
+					<!-- Step 2: the explanation (mandatory once a type is chosen) -->
 					<textarea
-						v-model="returnReason"
+						v-if="returnReasonType"
+						v-model="returnReasonDetails"
 						rows="3"
-						:placeholder="__('Enter reason for return (e.g., defective product, wrong item, customer request)...')"
-						class="w-full px-4 py-3 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+						:placeholder="__('Explain the reason (required)...')"
+						class="mt-2 w-full px-4 py-3 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+						:class="returnReasonDetails.trim() ? 'border-gray-300' : 'border-red-300'"
 					></textarea>
+					<p v-if="returnReasonType && !returnReasonDetails.trim()" class="mt-1 text-xs text-red-600 text-start">
+						{{ __('The explanation is required.') }}
+					</p>
 				</div>
 			</div>
 		</template>
@@ -888,6 +903,9 @@ const props = defineProps({
 	approvedManager: { type: String, default: null },
 	// Handling to start with (e.g. the branch's choice on a return request): stock | wastage
 	defaultHandling: { type: String, default: null },
+	// Reason from a return request (approval keeps the branch's reason)
+	defaultReasonType: { type: String, default: null },
+	defaultReasonDetails: { type: String, default: null },
 })
 
 const emit = defineEmits(["update:modelValue", "return-created"])
@@ -908,6 +926,19 @@ let lastReturnParams = null
 const preparedReturnDoc = ref(null)
 const returnItems = ref([])
 const returnReason = ref("")
+// Return reason in two mandatory steps: a type from this list, then the explanation.
+// Same list as ecs_posnext.api.return_request.RETURN_REASON_TYPES (checked on the server).
+const RETURN_REASON_TYPES = [
+	"رغبة عميل في مرتجع مع توضيح السبب",
+	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
+	"المرتجع تلف المنتج مع توضيح السبب",
+	"المرتجع من الكول سنتر مع توضيح السبب",
+]
+const returnReasonType = ref("")
+const returnReasonDetails = ref("")
+watch([returnReasonType, returnReasonDetails], ([type, details]) => {
+	returnReason.value = type && (details || "").trim() ? `${type}: ${details.trim()}` : ""
+})
 // What happens to the returned items' stock: back to stock, written off as wastage
 // (هالك), or charged to an employee (Loaded). Sent with the return; the server posts
 // the matching Stock Entry in the same request.
@@ -1118,6 +1149,10 @@ const fetchInvoiceResource = createResource({
 			returnItems.value.forEach(normalizeItemQuantity)
 			if (["stock", "wastage"].includes(props.defaultHandling)) {
 				returnHandling.value = props.defaultHandling
+			}
+			if (props.defaultReasonType && RETURN_REASON_TYPES.includes(props.defaultReasonType)) {
+				returnReasonType.value = props.defaultReasonType
+				returnReasonDetails.value = props.defaultReasonDetails || ""
 			}
 
 			// Calculate payment totals from original invoice for refund handling
@@ -1345,6 +1380,10 @@ const createReturnResource = createResource({
 		const errorMsg = extractErrorMessage(error)
 		// Grace window expired → the order is already in the kitchen. Do NOT create the
 		// return now; send it to the BRANCH MANAGER for approval on Need My Action.
+		if (String(errorMsg).includes("RETURN_NEEDS_CALL_CENTER_APPROVAL")) {
+			sendCallCenterReturnRequest()
+			return
+		}
 		if (String(errorMsg).includes("RETURN_NEEDS_BRANCH_APPROVAL")) {
 			sendBranchApprovalRequest()
 			return
@@ -1365,6 +1404,36 @@ const requestBranchApprovalResource = createResource({
 	url: "ecs_posnext.api.branch_return_approval.request_branch_return_approval",
 	auto: false,
 })
+
+// A Call Center order returned by a branch: the prepared return (items, refund, Wastage /
+// Back to Stock) goes to the Call Center as a request; it is created when they approve it.
+async function sendCallCenterReturnRequest() {
+	if (!lastReturnParams) {
+		openErrorDialog(__("Could not prepare the return request. Please retry."))
+		return
+	}
+	try {
+		await call("ecs_posnext.api.return_request.request_delivery_return", {
+			sales_invoice: originalInvoice.value?.name,
+			reason_type: returnReasonType.value,
+			reason_details: returnReasonDetails.value.trim(),
+			return_handling: returnHandling.value,
+			invoice_payload: lastReturnParams.invoice,
+			data_payload: lastReturnParams.data,
+		})
+		closeReturnModal()
+		window.frappe?.msgprint?.({
+			title: __("Sent to the Call Center"),
+			indicator: "orange",
+			message: __(
+				"This order was placed by the Call Center, so the return was sent to the Call Center for approval (Need My Action). It is created when they approve it."
+			),
+		})
+		showSuccess(__("Return request sent to the Call Center."))
+	} catch (e) {
+		openErrorDialog(extractErrorMessage(e))
+	}
+}
 
 async function sendBranchApprovalRequest() {
 	if (!lastReturnParams) {
@@ -1537,6 +1606,8 @@ const paymentSelectStyle = {
 const canCreateReturn = computed(() => {
 	const hasSelectedItems = selectedItems.value.length > 0
 	if (!hasSelectedItems || !hasOpenShift.value) return false
+	// Both steps of the return reason are mandatory
+	if (!returnReasonType.value || !returnReasonDetails.value.trim()) return false
 	// Credit sale returns and "add to customer credit" returns don't need payment validation
 	if (isOriginalCreditSale.value || addToCustomerCredit.value) return true
 
@@ -1978,6 +2049,8 @@ function resetForm() {
 	preparedReturnDoc.value = null
 	returnItems.value = []
 	returnReason.value = ""
+	returnReasonType.value = ""
+	returnReasonDetails.value = ""
 	returnHandling.value = "stock"
 	handlingEmployee.value = null
 	handlingEmployeeSearch.value = ""

@@ -261,6 +261,14 @@
 								<div class="text-xs font-bold text-red-600 mb-0.5">{{ __("Reason:") }}</div>
 								<div class="text-sm text-red-800">{{ r.reason }}</div>
 							</div>
+							<div v-if="r.requested_items && r.requested_items.length" class="mt-2 p-2.5 bg-gray-50 rounded-lg border border-gray-200">
+								<div class="text-xs font-bold text-gray-600 mb-0.5">{{ __("Items to return:") }}</div>
+								<div v-for="(it, i) in r.requested_items" :key="i" class="text-xs text-gray-800">{{ it.item_name }} × {{ it.qty }}</div>
+								<div v-if="r.refund_amount" class="text-xs text-gray-600 mt-1">{{ __("Refund") }}: {{ formatNumber(r.refund_amount) }}</div>
+							</div>
+							<div v-if="r.return_handling" class="text-xs font-semibold" :class="r.return_handling === 'wastage' ? 'text-amber-700' : 'text-blue-700'">
+								{{ r.return_handling === 'wastage' ? __('Wastage') : __('Back to Stock') }} — {{ __("branch's choice") }}
+							</div>
 							<div class="text-xs text-gray-400 mt-1">{{ __('By') }}: {{ r.requested_by }}</div>
 						</div>
 						<div class="px-4 py-3 border-t border-red-100 flex items-center gap-2 bg-gray-50">
@@ -694,6 +702,8 @@
 			:preselected-invoice="returnPreselected"
 			:return-source="returnFlowMode === 'request' ? 'Call Center' : 'User'"
 			:default-handling="returnFlowMode === 'request' ? activeReturnRequest?.return_handling : null"
+			:default-reason-type="returnFlowMode === 'request' ? activeReturnRequest?.reason_type : null"
+			:default-reason-details="returnFlowMode === 'request' ? activeReturnRequest?.reason_details : null"
 			@return-created="handleReturnRequestReturnCreated"
 		/>
 
@@ -973,6 +983,20 @@ function approveReturnRequest(r) {
 	passwordInput.value = ""
 	passwordError.value = ""
 	showPasswordDialog.value = true
+}
+
+async function approvePreparedReturnRequest(r) {
+	returnBusy.value = r.name
+	try {
+		const res = await call("ecs_posnext.api.return_request.approve_delivery_return_request", { name: r.name })
+		returnRequests.value = returnRequests.value.filter((x) => x.name !== r.name)
+		showSuccess(__("Return {0} created for order {1}", [res?.return_invoice || "", r.custom_number_order || r.sales_invoice]))
+	} catch (e) {
+		showError(e?.messages?.[0] || e?.message || __("Could not approve the return request"))
+	} finally {
+		returnBusy.value = null
+		activeReturnRequest.value = null
+	}
 }
 
 function openReturnRequestDialog(r) {
@@ -1255,7 +1279,13 @@ const confirmDelete = async () => {
 		if (res && res.valid && passwordPurpose.value === "returnRequest") {
 			showPasswordDialog.value = false
 			passwordPurpose.value = ""
-			openReturnRequestDialog(activeReturnRequest.value)
+			if (activeReturnRequest.value?.has_payload) {
+				// The branch prepared the return itself (items, refund, Wastage / Back to
+				// Stock): approving creates exactly that return.
+				await approvePreparedReturnRequest(activeReturnRequest.value)
+			} else {
+				openReturnRequestDialog(activeReturnRequest.value)
+			}
 		} else if (res && res.valid) {
 			approvedManager.value = res.manager || null
 			showPasswordDialog.value = false

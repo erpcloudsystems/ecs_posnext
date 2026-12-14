@@ -45,3 +45,4 @@ ecs_posnext.patches.rename_stock_entry_employee_field #2026-12-06 remove old fie
 ecs_posnext.patches.link_employee_charge_journal_entries
 ecs_posnext.patches.coupon_free_delivery_fields
 ecs_posnext.patches.add_return_reason_fields_to_delivery_return_request
+ecs_posnext.patches.add_return_payload_fields_to_delivery_return_request

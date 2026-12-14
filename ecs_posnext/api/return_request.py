@@ -40,7 +40,8 @@ def _require_approver():
 
 @frappe.whitelist()
 def request_delivery_return(
-	sales_invoice, reason=None, reason_type=None, reason_details=None, return_handling=None
+	sales_invoice, reason=None, reason_type=None, reason_details=None, return_handling=None,
+	invoice_payload=None, data_payload=None,
 ):
 	"""Create (or refresh) a Pending return request for an undispatched order.
 
@@ -53,8 +54,12 @@ def request_delivery_return(
 		frappe.throw(_("Please choose the return reason."))
 	if not reason_details:
 		frappe.throw(_("Please write the explanation of the return reason."))
-	if return_handling not in RETURN_HANDLING:
+	# A return prepared in the return dialog may also be "charged to an employee" (loaded):
+	# that choice travels in its payload.
+	if return_handling not in RETURN_HANDLING and not (invoice_payload and return_handling == "loaded"):
 		frappe.throw(_("Please choose Wastage or Back to Stock."))
+	if return_handling not in RETURN_HANDLING:
+		return_handling = None
 	reason = f"{reason_type}: {reason_details}"
 	if not frappe.db.exists("Sales Invoice", sales_invoice):
 		frappe.throw(_("Sales Invoice {0} not found.").format(sales_invoice))
@@ -73,11 +78,20 @@ def request_delivery_return(
 	if inv.is_return:
 		frappe.throw(_("{0} is itself a return.").format(sales_invoice))
 
-	# Already returned? Nothing to request.
-	if frappe.db.exists(
+	# Already returned? Nothing to request. A prepared (partial) return from the branch's
+	# return dialog may follow an earlier partial return: ERPNext checks the quantities left.
+	if not invoice_payload and frappe.db.exists(
 		"Sales Invoice", {"return_against": sales_invoice, "is_return": 1, "docstatus": 1}
 	):
 		frappe.throw(_("Order {0} has already been returned.").format(sales_invoice))
+	if invoice_payload and not isinstance(invoice_payload, str):
+		invoice_payload = json.dumps(invoice_payload)
+	if data_payload and not isinstance(data_payload, str):
+		data_payload = json.dumps(data_payload)
+	if invoice_payload:
+		parsed = json.loads(invoice_payload)
+		if not parsed.get("is_return") or parsed.get("return_against") != sales_invoice:
+			frappe.throw(_("The prepared return does not belong to order {0}.").format(sales_invoice))
 
 	# Reuse an existing pending request instead of duplicating.
 	existing = frappe.db.exists(
@@ -89,6 +103,8 @@ def request_delivery_return(
 		doc.reason_type = reason_type
 		doc.reason_details = reason_details
 		doc.return_handling = return_handling
+		doc.invoice_payload = invoice_payload or None
+		doc.data_payload = data_payload or None
 		doc.requested_by = frappe.session.user
 		doc.save(ignore_permissions=True)
 	else:
@@ -106,6 +122,8 @@ def request_delivery_return(
 			"reason_type": reason_type,
 			"reason_details": reason_details,
 			"return_handling": return_handling,
+			"invoice_payload": invoice_payload or None,
+			"data_payload": data_payload or None,
 			"status": "Pending",
 			"requested_by": frappe.session.user,
 		}).insert(ignore_permissions=True)
@@ -137,6 +155,7 @@ def get_pending_delivery_return_requests():
 			"name", "sales_invoice", "custom_number_order", "order_type", "customer",
 			"customer_name", "mobile", "branch", "grand_total", "reason",
 			"requested_by", "creation", "reason_type", "reason_details", "return_handling",
+			"invoice_payload",
 		],
 		order_by="creation desc",
 	)
@@ -150,6 +169,21 @@ def get_pending_delivery_return_requests():
 		r["pos_profile"] = ctx.get("pos_profile")
 		r["pos_opening_shift"] = ctx.get("posa_pos_opening_shift")
 		r["currency"] = ctx.get("currency")
+		# A return the branch prepared in its return dialog: approve it as is (show what it
+		# returns, keep the payload itself on the server).
+		payload = r.pop("invoice_payload", None)
+		r["has_payload"] = 1 if payload else 0
+		r["requested_items"] = []
+		if payload:
+			try:
+				inv = json.loads(payload)
+				r["requested_items"] = [
+					{"item_name": i.get("item_name") or i.get("item_code"), "qty": abs(flt(i.get("qty")))}
+					for i in inv.get("items") or []
+				]
+				r["refund_amount"] = sum(abs(flt(p.get("amount"))) for p in inv.get("payments") or [])
+			except Exception:
+				pass
 	return rows
 
 
@@ -230,11 +264,18 @@ def approve_delivery_return_request(name, refund_delivery_fee=0):
 	if frappe.db.get_value("Sales Invoice", req.sales_invoice, "docstatus") != 1:
 		frappe.throw(_("Order {0} is no longer a valid submitted invoice.").format(req.sales_invoice))
 
-	# If it was already returned in the meantime, just link + close the request.
-	existing_return = frappe.db.get_value(
-		"Sales Invoice", {"return_against": req.sales_invoice, "is_return": 1, "docstatus": 1}, "name"
-	)
-	return_invoice = existing_return or _create_return_credit_note(req.sales_invoice, refund_delivery_fee)
+	handling_applied = False
+	if req.get("invoice_payload"):
+		# The branch prepared the return in its return dialog (items, refund, Wastage or
+		# Back to Stock per item): create exactly that, as approved by the Call Center.
+		return_invoice = _replay_branch_return(req)
+		handling_applied = bool(json.loads(req.get("data_payload") or "{}").get("return_handling"))
+	else:
+		# If it was already returned in the meantime, just link + close the request.
+		existing_return = frappe.db.get_value(
+			"Sales Invoice", {"return_against": req.sales_invoice, "is_return": 1, "docstatus": 1}, "name"
+		)
+		return_invoice = existing_return or _create_return_credit_note(req.sales_invoice, refund_delivery_fee)
 
 	# Release any assignment holding this order.
 	for da in frappe.get_all(
@@ -253,7 +294,42 @@ def approve_delivery_return_request(name, refund_delivery_fee=0):
 	req.approved_by = frappe.session.user
 	req.save(ignore_permissions=True)
 	frappe.db.commit()
-	return {"status": "Approved", "return_invoice": return_invoice}
+	return {"status": "Approved", "return_invoice": return_invoice, "return_handling_applied": handling_applied}
+
+
+def _replay_branch_return(req):
+	"""Submit the branch's stored return with the Call Center's approval (server-side flag,
+	never taken from the browser)."""
+	from ecs_posnext.api.invoices import submit_invoice
+
+	data = json.loads(req.get("data_payload") or "{}")
+	data["branch_approved"] = 1  # the Call Center's approval covers the kitchen grace check too
+	data["return_source"] = data.get("return_source") or "User"
+	reason = req.get("reason") or ""
+	if reason and isinstance(data.get("return_handling"), dict):
+		data["return_handling"]["reason"] = reason
+	frappe.flags.call_center_return_approved = req.sales_invoice
+	try:
+		res = submit_invoice(invoice=req.invoice_payload, data=json.dumps(data))
+	finally:
+		frappe.flags.call_center_return_approved = None
+	return res["name"]
+
+
+def call_center_order_return_blocked(original_invoice, return_pos_profile=None):
+	"""A branch may not return a Call Center order by itself: it sends a return request and
+	the Call Center approves it. True when this return (made on return_pos_profile) must be
+	sent as a request. Decided by the POS Profile the return is made on, not by the user's
+	roles: the same manager may work a branch POS and the Call Center POS."""
+	if frappe.flags.get("call_center_return_approved") == original_invoice:
+		return False
+	profile = frappe.db.get_value("Sales Invoice", original_invoice, "pos_profile") or ""
+	if "call center" not in profile.lower():
+		return False
+	if not return_pos_profile:
+		# No POS Profile (system-made return, e.g. a full credit note on approval)
+		return False
+	return "call center" not in return_pos_profile.lower()
 
 
 @frappe.whitelist()

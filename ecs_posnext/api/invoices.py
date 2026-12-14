@@ -2414,6 +2414,16 @@ def submit_invoice(invoice=None, data=None):
                 )
             if invoice_doc.meta.has_field("custom_cancel_time"):
                 invoice_doc.custom_cancel_time = frappe.utils.now_datetime()
+            # A branch returning a Call Center order sends a request instead: the Call
+            # Center approves it (with password) on Need My Action. The marker lets the
+            # return dialog turn this into a request.
+            from ecs_posnext.api.return_request import call_center_order_return_blocked
+            if call_center_order_return_blocked(invoice_doc.get("return_against"), invoice_doc.get("pos_profile")):
+                frappe.throw(
+                    _("RETURN_NEEDS_CALL_CENTER_APPROVAL: Order {0} was placed by the Call Center, "
+                      "so its return must be approved by the Call Center.").format(invoice_doc.get("return_against")),
+                    title=_("Call Center Approval Needed"),
+                )
             branch_approved = bool(data.get("branch_approved") or invoice.get("branch_approved"))
             from ecs_posnext.ecs_posnext.api.kds import assert_return_within_grace
             assert_return_within_grace(invoice_doc.get("return_against"), branch_approved)
@@ -5709,6 +5719,14 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
     original = frappe.get_doc("Sales Invoice", invoice_name)
     if original.docstatus != 1:
         frappe.throw(_("Invoice must be submitted to process a return"))
+
+    # A branch may not return a Call Center order by itself (Call Center approval needed)
+    from ecs_posnext.api.return_request import call_center_order_return_blocked
+    if call_center_order_return_blocked(invoice_name, pos_profile or original.pos_profile):
+        frappe.throw(
+            _("Order {0} was placed by the Call Center, so its return must be approved by the Call Center.").format(invoice_name),
+            title=_("Call Center Approval Needed"),
+        )
 
     # Build map of returned items by row name or item_code
     returned_map = {}
