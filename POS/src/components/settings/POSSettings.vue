@@ -595,7 +595,7 @@ const warehousesResource = createResource({
 const originalAllowNegativeStock = ref(null)
 
 const settingsResource = createResource({
-	url: "ecs_posnext.pos_next.doctype.pos_settings.pos_settings.get_pos_settings",
+	url: "ecs_posnext.pos_next.doctype.pos_next_settings.pos_next_settings.get_pos_settings",
 	makeParams() {
 		return {
 			pos_profile: props.posProfile,
@@ -718,7 +718,7 @@ async function saveSettings() {
 	try {
 		// Save POS Settings (without warehouse)
 		const result = await call(
-			"ecs_posnext.pos_next.doctype.pos_settings.pos_settings.update_pos_settings",
+			"ecs_posnext.pos_next.doctype.pos_next_settings.pos_next_settings.update_pos_settings",
 			{
 				pos_profile: props.posProfile,
 				settings: settings.value,

@@ -244,7 +244,7 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 
 	// Resource
 	const settingsResource = createResource({
-		url: "ecs_posnext.pos_next.doctype.pos_settings.pos_settings.get_pos_settings",
+		url: "ecs_posnext.pos_next.doctype.pos_next_settings.pos_next_settings.get_pos_settings",
 		onSuccess(data) {
 			if (data) {
 				Object.assign(settings.value, data)
