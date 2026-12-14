@@ -79,10 +79,13 @@ def _send_link_sms(si, payment_url, amount):
     try:
         from ecs_vim.sms.send_sms import send_sms
 
-        send_sms(
-            _("Payment link for invoice {0} ({1} SAR): {2}").format(si.name, flt(amount, 2), payment_url),
-            mobile,
+        from ecs_posnext.sms_templates import sms_text
+
+        message = _("Payment link for invoice {0} ({1} SAR): {2}").format(si.name, flt(amount, 2), payment_url)
+        message = sms_text(
+            "Payment Link", {"invoice": si.name, "amount": flt(amount, 2), "payment_url": payment_url}, message
         )
+        send_sms(message, mobile)
         return True, mobile
     except Exception:
         frappe.log_error(frappe.get_traceback(), "Payment Link SMS Send Error")

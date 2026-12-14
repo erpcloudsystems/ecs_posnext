@@ -55,7 +55,11 @@ def _generate_and_send(context, pos_profile, message_lines, sender=None):
     frappe.cache().set_value(_otp_key(context, pos_profile), str(otp), expires_in_sec=OTP_TTL_SEC)
     frappe.cache().set_value(cooldown_key, "1", expires_in_sec=RESEND_COOLDOWN_SEC)
 
-    (sender or _send_telegram)("\n".join([*message_lines, f"OTP: {otp}"]))
+    message = "\n".join([*message_lines, f"OTP: {otp}"])
+    if sender:
+        sender(message, otp=otp)
+    else:
+        _send_telegram(message)
 
     return {"sent": True}
 
@@ -145,7 +149,11 @@ def send_loyalty_otp(pos_profile, customer):
     if not PhoneNumber.validate(re.sub(r"\D", "", mobile_no)):
         frappe.throw(frappe._("Customer mobile number {0} is not a valid Saudi mobile number").format(mobile_no))
 
-    def _send_sms(message):
+    def _send_sms(message, otp=None):
+        from ecs_posnext.sms_templates import sms_text
+
+        if otp is not None:
+            message = sms_text("OTP Loyalty", {"otp": otp}, message)
         try:
             send_sms(message, mobile_no)
         except Exception:

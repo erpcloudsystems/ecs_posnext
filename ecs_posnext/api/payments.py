@@ -123,10 +123,11 @@ def create_tabby_link(invoice_name):
         try:
             from ecs_vim.sms.send_sms import send_sms
 
-            send_sms(
-                _("Payment link for invoice {0}: {1}").format(si.name, payment_url),
-                mobile,
-            )
+            from ecs_posnext.sms_templates import sms_text
+
+            message = _("Payment link for invoice {0}: {1}").format(si.name, payment_url)
+            message = sms_text("Payment Link", {"invoice": si.name, "payment_url": payment_url}, message)
+            send_sms(message, mobile)
             sms_sent = True
         except Exception:
             frappe.log_error(frappe.get_traceback(), "Tabby SMS Send Error")

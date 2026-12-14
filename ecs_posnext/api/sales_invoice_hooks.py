@@ -417,12 +417,14 @@ def send_gift_card_coupon_sms(coupon, customer):
 	try:
 		from ecs_vim.sms.send_sms import send_sms
 
-		send_sms(
-			_("Your Gift Card code is {0}, worth {1}. Present it on your next visit to redeem it.").format(
-				coupon.coupon_code, frappe.format_value(coupon.balance_amount, {"fieldtype": "Currency"})
-			),
-			mobile,
+		from ecs_posnext.sms_templates import sms_text
+
+		amount = frappe.format_value(coupon.balance_amount, {"fieldtype": "Currency"})
+		message = _("Your Gift Card code is {0}, worth {1}. Present it on your next visit to redeem it.").format(
+			coupon.coupon_code, amount
 		)
+		message = sms_text("Gift Card Issued", {"coupon_code": coupon.coupon_code, "amount": amount}, message)
+		send_sms(message, mobile)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Gift Card Coupon SMS Send Error")
 

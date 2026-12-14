@@ -499,8 +499,20 @@ def send_ticket_sms(ticket_name):
         else:
             lines.append(f"انتهى الاشتراك بتاريخ {usage['end']}")
 
+    from ecs_posnext.sms_templates import sms_text
+
+    message = sms_text(
+        "Subscription Status",
+        {
+            "child_name": ticket.child_name,
+            "redeem_code": ticket.redeem_code,
+            "end": usage["end"],
+            "days_left": usage["days_left"],
+        },
+        "\n".join(lines),
+    )
     try:
-        send_sms("\n".join(lines), mobile)
+        send_sms(message, mobile)
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Ticket SMS Send Error ({ticket_name})")
         frappe.throw(_("Could not send the SMS, please try again"))
