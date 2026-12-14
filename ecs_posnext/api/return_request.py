@@ -14,7 +14,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 RETURN_REASON_TYPES = (
 	"رغبة عميل في مرتجع مع توضيح السبب",
@@ -153,7 +153,7 @@ def get_pending_delivery_return_requests():
 	return rows
 
 
-def _create_return_credit_note(sales_invoice):
+def _create_return_credit_note(sales_invoice, refund_delivery_fee=0):
 	"""Build + submit a full Sales Return (credit note) for the order. Runs privileged
 	because approval is a manager action and the credit-note mapping enforces POS
 	create permissions the approver may not personally hold."""
@@ -178,6 +178,8 @@ def _create_return_credit_note(sales_invoice):
 			"return_against": sales_invoice,
 			"is_pos": 1,
 			"update_stock": 1,
+			# Kept fee (default): the return is for the items only; refunded: items + fee.
+			"refund_delivery_fee": 1 if cint(refund_delivery_fee) else 0,
 			"payments": [],  # undispatched order — no cash handed back (matches return fix)
 			"items": [
 				{
@@ -214,8 +216,12 @@ def _create_return_credit_note(sales_invoice):
 
 
 @frappe.whitelist()
-def approve_delivery_return_request(name):
-	"""Approve a request — create the Sales Return credit note and release the order."""
+def approve_delivery_return_request(name, refund_delivery_fee=0):
+	"""Approve a request — create the Sales Return credit note and release the order.
+
+	Normally the approver already made the return in the return dialog (items, Wastage or
+	Back to Stock per item, refund the delivery fee or not); this only links it. With no
+	return yet, a full return is made here, keeping the fee unless refund_delivery_fee."""
 	_require_approver()
 	req = frappe.get_doc("Delivery Return Request", name)
 	if req.status != "Pending":
@@ -228,7 +234,7 @@ def approve_delivery_return_request(name):
 	existing_return = frappe.db.get_value(
 		"Sales Invoice", {"return_against": req.sales_invoice, "is_return": 1, "docstatus": 1}, "name"
 	)
-	return_invoice = existing_return or _create_return_credit_note(req.sales_invoice)
+	return_invoice = existing_return or _create_return_credit_note(req.sales_invoice, refund_delivery_fee)
 
 	# Release any assignment holding this order.
 	for da in frappe.get_all(

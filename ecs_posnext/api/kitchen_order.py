@@ -112,13 +112,43 @@ def apply_return_handling(return_doc, handling):
     if method == "loaded" and not employee:
         frappe.throw(_("Please select the employee the returned items are charged to."))
 
+    # Wastage can be chosen per returned item ({item_code: "stock" | "wastage"}): e.g. the
+    # soft drink and the ketchup go back to stock while the cooked food is written off.
+    # Items not listed follow the return's method. Charging to an employee stays for the
+    # whole return (its Journal Entry is for the whole order).
+    item_methods = {}
+    if method == "wastage":
+        raw = handling.get("item_methods") or {}
+        if isinstance(raw, list):
+            raw = {r.get("item_code"): r.get("method") for r in raw if isinstance(r, dict)}
+        for code, m in (raw or {}).items():
+            m = (m or "").strip().lower()
+            if code and m in ("stock", "wastage"):
+                item_methods[code] = m
+
+    def _wasted(parent_code):
+        return item_methods.get(parent_code, method) != "stock"
+
     # What the return put back: its stock rows (in stock units), per item and warehouse.
     rows = {}
+    packed_parents = set()
     for p in return_doc.get("packed_items") or []:
+        packed_parents.add(p.parent_detail_docname)
+        if not _wasted(p.parent_item):
+            continue
         if not frappe.get_cached_value("Item", p.item_code, "is_stock_item"):
             continue
         key = (p.item_code, p.warehouse)
         rows[key] = rows.get(key, 0) + abs(flt(p.qty))
+    # A plain stock item (no bundle / recipe) has no packed rows: the item row itself is
+    # what went back to stock.
+    for it in return_doc.get("items") or []:
+        if it.name in packed_parents or not _wasted(it.item_code):
+            continue
+        if not frappe.get_cached_value("Item", it.item_code, "is_stock_item"):
+            continue
+        key = (it.item_code, it.warehouse)
+        rows[key] = rows.get(key, 0) + abs(flt(it.stock_qty or it.qty))
     wastage_items = [
         {"item_code": code, "warehouse": wh, "qty": qty,
          "uom": frappe.get_cached_value("Item", code, "stock_uom")}

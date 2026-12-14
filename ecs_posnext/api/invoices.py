@@ -3748,12 +3748,13 @@ def get_convert_order_type_preview(invoice_name, order_type):
 	refund_due = 0
 	if order_type != "Delivery" and invoice_doc.docstatus == 1:
 		old_total = flt(invoice_doc.grand_total)
+		collected = old_total - flt(invoice_doc.outstanding_amount)  # Payment Entries included
 		removed = _remove_delivery_charge_row(invoice_doc)
 		fee = flt(removed.tax_amount) if removed else 0
 		invoice_doc.calculate_taxes_and_totals()
 		delta = flt(invoice_doc.grand_total) - old_total
 		if delta < 0:
-			refund_due = min(abs(delta), max(-flt(invoice_doc.outstanding_amount), 0))
+			refund_due = min(abs(delta), max(collected - flt(invoice_doc.grand_total), 0))
 	modes = []
 	if refund_due > 0:
 		paid = frappe.get_all(
@@ -3871,6 +3872,11 @@ def convert_order_type(invoice_name, order_type, territory=None, refund_mode_of_
 		frappe.throw(_("Cannot change the order type of a cancelled invoice."))
 
 	old_grand_total = flt(invoice_doc.grand_total)
+	# What the customer actually paid so far, from the ledger-based outstanding saved on the
+	# invoice. calculate_taxes_and_totals() below recomputes outstanding from the invoice's
+	# own payment rows only, so it misses a Payment Entry (Call Center / cash on delivery
+	# collection) and the paid fee was never refunded - the order stayed with a credit.
+	collected = old_grand_total - flt(invoice_doc.outstanding_amount)
 	removed_row = _remove_delivery_charge_row(invoice_doc)
 
 	# An addition rides along on the order's trip — it is a separate invoice, but the
@@ -3920,6 +3926,10 @@ def convert_order_type(invoice_name, order_type, territory=None, refund_mode_of_
 
 	# Fee already collected: the new total is lower than what the customer paid.
 	refund_due = 0
+	if invoice_doc.docstatus == 1:
+		invoice_doc.outstanding_amount = flt(
+			flt(invoice_doc.grand_total) - collected, invoice_doc.precision("outstanding_amount")
+		)
 	if invoice_doc.docstatus == 1 and delta < 0:
 		refund_due = min(abs(delta), max(-flt(invoice_doc.outstanding_amount), 0))
 		refund_due = flt(refund_due, invoice_doc.precision("grand_total"))

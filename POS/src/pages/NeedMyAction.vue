@@ -693,6 +693,7 @@
 			:currency="returnDialogCurrency"
 			:preselected-invoice="returnPreselected"
 			:return-source="returnFlowMode === 'request' ? 'Call Center' : 'User'"
+			:default-handling="returnFlowMode === 'request' ? activeReturnRequest?.return_handling : null"
 			@return-created="handleReturnRequestReturnCreated"
 		/>
 
@@ -1004,6 +1005,11 @@ function handleReturnRequestReturnCreated(returnInvoice) {
 		failedChargeAmount.value = Math.abs(activeFailedDelivery.value?.grand_total || 0)
 		failedChargeNotes.value = activeFailedDelivery.value?.delivery_notes || ""
 		showFailedCostDialog.value = true
+	} else if (returnInvoice?.return_handling_applied) {
+		// The approver already chose Wastage / Back to Stock per item in the return dialog
+		// and its Stock Entry was posted with the return - writing everything off here
+		// again would override that choice.
+		finaliseReturnRequestApproval()
 	} else if (rrWastageTargetInvoice.value && activeReturnRequest.value?.return_handling === "wastage") {
 		// The branch already chose wastage when it raised the request - no question.
 		rrWastageYes()

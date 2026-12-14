@@ -686,6 +686,33 @@
 							<span class="block text-[11px] font-normal opacity-80">{{ opt.hint }}</span>
 						</button>
 					</div>
+					<!-- Wastage: choose per item — e.g. drinks / sauces back to stock, cooked food wasted -->
+					<div v-if="returnHandling === 'wastage'" class="mt-2 border border-amber-200 rounded-xl divide-y divide-amber-100 bg-white">
+						<p class="px-3 py-2 text-xs text-amber-800 bg-amber-50 rounded-t-xl text-start">
+							{{ __('Choose for each item: Wastage or Back to Stock.') }}
+						</p>
+						<div
+							v-for="item in selectedItems"
+							:key="'h-' + item.name"
+							class="flex items-center justify-between gap-2 px-3 py-2"
+						>
+							<span class="text-sm font-medium text-gray-900 truncate text-start">{{ item.item_name }} × {{ item.return_qty }}</span>
+							<div class="flex gap-1 flex-shrink-0">
+								<button
+									type="button"
+									@click="item.item_handling = 'wastage'"
+									class="px-2.5 py-1 rounded-lg border text-xs font-bold"
+									:class="item.item_handling !== 'stock' ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-600'"
+								>{{ __('Wastage') }}</button>
+								<button
+									type="button"
+									@click="item.item_handling = 'stock'"
+									class="px-2.5 py-1 rounded-lg border text-xs font-bold"
+									:class="item.item_handling === 'stock' ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-gray-200 text-gray-600'"
+								>{{ __('Back to Stock') }}</button>
+							</div>
+						</div>
+					</div>
 					<div v-if="returnHandling === 'loaded'" class="relative mt-2">
 						<input
 							v-model="handlingEmployeeSearch"
@@ -859,6 +886,8 @@ const props = defineProps({
 	// Manager whose password approved this return (All Orders cancel flow) — saved on
 	// the return as custom_cancelled_by_manager for the audit trail.
 	approvedManager: { type: String, default: null },
+	// Handling to start with (e.g. the branch's choice on a return request): stock | wastage
+	defaultHandling: { type: String, default: null },
 })
 
 const emit = defineEmits(["update:modelValue", "return-created"])
@@ -1083,8 +1112,13 @@ const fetchInvoiceResource = createResource({
 				selected: false,
 				return_qty: item.remaining_qty,
 				original_qty: item.original_qty,
+				// Per-item handling when the return is Wastage: wastage | stock
+				item_handling: "wastage",
 			}))
 			returnItems.value.forEach(normalizeItemQuantity)
+			if (["stock", "wastage"].includes(props.defaultHandling)) {
+				returnHandling.value = props.defaultHandling
+			}
 
 			// Calculate payment totals from original invoice for refund handling
 			const totalPaidFromPayments =
@@ -1271,6 +1305,12 @@ const createReturnResource = createResource({
 					method: returnHandling.value,
 					employee: returnHandling.value === "loaded" ? handlingEmployee.value : null,
 					reason: returnReason.value || "",
+					// Wastage: each item's own choice (item_code -> wastage | stock)
+					item_methods: returnHandling.value === "wastage"
+						? Object.fromEntries(
+								selectedItems.value.map((i) => [i.item_code, i.item_handling === "stock" ? "stock" : "wastage"]),
+							)
+						: null,
 				},
 				return_source: props.returnSource || "User",
 				branch_approved: branchApproved.value ? 1 : 0,
