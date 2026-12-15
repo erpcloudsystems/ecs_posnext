@@ -1640,3 +1640,7 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Already marked Work Without Attendance","تم تسجيله بالفعل كعمل بدون حضور",""
 "Marked Work Without Attendance from POS.","تم التسجيل كعمل بدون حضور من نقطة البيع.",""
 "Invoices in this shift: {0}","الفواتير في هذه الوردية: {0}",""
+"Maximum allowed discount is {0}% ({1})","الحد الأقصى للخصم المسموح به هو {0}% ({1})",""
+"Additional discount {0} exceeds the maximum allowed discount of {1}% ({2})","الخصم الإضافي {0} أكبر من الحد الأقصى المسموح به {1}% ({2})",""
+"Discount Not Allowed","الخصم غير مسموح",""
+"Additional discount cannot be negative","الخصم الإضافي لا يمكن أن يكون بالسالب",""

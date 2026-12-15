@@ -168,6 +168,54 @@ def validate_manual_rate_edit(item, pos_profile=None, pos_settings_cache=None):
     return {"valid": True}
 
 
+def validate_additional_discount(invoice_doc, pos_settings=None):
+    """
+    Enforce POS Settings.max_discount_allowed on the invoice-level discount.
+
+    The POS sends the additional discount as a currency amount (discount_amount),
+    whether the cashier picked a percentage or typed a fixed amount (EGP). The
+    amount may not exceed max_discount_allowed % of the discount base: the items'
+    total, without items flagged custom_not_included on the Item (the same base
+    the POS screen uses). A coupon discount is authorised by the coupon itself
+    and is not limited here.
+    """
+    discount_amount = flt(invoice_doc.get("discount_amount") or 0)
+    if invoice_doc.get("is_return"):
+        return
+    if discount_amount < 0:
+        frappe.throw(_("Additional discount cannot be negative"))
+    if discount_amount == 0 or invoice_doc.get("coupon_code"):
+        return
+
+    max_discount = flt((pos_settings or {}).get(FIELD_MAX_DISCOUNT_ALLOWED) or 0)
+    if max_discount <= 0:
+        return
+
+    items = invoice_doc.get("items") or []
+    excluded = set()
+    if frappe.get_meta("Item").has_field("custom_not_included"):
+        codes = list({d.item_code for d in items if d.item_code})
+        if codes:
+            excluded = set(
+                frappe.get_all(
+                    "Item",
+                    filters={"name": ["in", codes], "custom_not_included": 1},
+                    pluck="name",
+                )
+            )
+    base = sum(flt(d.amount) for d in items if d.item_code not in excluded)
+    allowed = flt(base * max_discount / 100, 2)
+    if discount_amount > allowed + 0.01:
+        frappe.throw(
+            _("Additional discount {0} exceeds the maximum allowed discount of {1}% ({2})").format(
+                frappe.format_value(discount_amount, {"fieldtype": "Currency"}),
+                max_discount,
+                frappe.format_value(allowed, {"fieldtype": "Currency"}),
+            ),
+            title=_("Discount Not Allowed"),
+        )
+
+
 def log_manual_rate_edit(item, invoice_name, user=None):
     """
     Create an audit log entry for manual rate edits.
@@ -1070,6 +1118,7 @@ def update_invoice(data):
 
         # Calculate totals and apply discounts (with rounding disabled)
         invoice_doc.calculate_taxes_and_totals()
+        validate_additional_discount(invoice_doc, pos_settings_cache)
         if invoice_doc.grand_total is None:
             invoice_doc.grand_total = 0.0
         if invoice_doc.base_grand_total is None:
@@ -1611,6 +1660,7 @@ def _build_invoice_doc_for_submit(invoice_data, pos_profile, doctype, pos_ctx):
     # ---- Let ERPNext populate accounts, fiscal year, etc. --------------------
     invoice_doc.set_missing_values()
     invoice_doc.calculate_taxes_and_totals()
+    validate_additional_discount(invoice_doc, pos_settings)
 
     if invoice_doc.grand_total is None:
         invoice_doc.grand_total = 0.0
