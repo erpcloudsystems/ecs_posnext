@@ -13,15 +13,16 @@ app_license = "agpl-3.0"
 # required_apps = []
 
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "ecs_posnext",
-# 		"logo": "/assets/ecs_posnext/logo.png",
-# 		"title": "POS Next",
-# 		"route": "/ecs_posnext",
-# 		"has_permission": "ecs_posnext.api.permission.has_app_permission"
-# 	}
-# ]
+add_to_apps_screen = [
+	{
+		"name": "ecs_posnext",
+		"logo": "/assets/ecs_posnext/pos/icon.svg",
+		"title": "POS Next",
+		"route": "/desk/posnext",
+		"has_permission": "ecs_posnext.api.permission.check_app_permission",
+		"sequence_id": 3,
+	}
+]
 
 # Includes in <head>
 # ------------------
