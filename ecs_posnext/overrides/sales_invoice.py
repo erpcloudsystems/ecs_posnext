@@ -126,11 +126,14 @@ class CustomSalesInvoice(SalesInvoice):
 		if cint(self.is_pos):
 			skip_change_gl_entries = not _get_post_change_gl_entries_setting()
 
-			for payment_mode in self.payments:
-				if skip_change_gl_entries and payment_mode.account == self.account_for_change_amount:
-					payment_mode.base_amount -= flt(self.change_amount)
+			change_by_row = self.get_change_by_payment_row() if skip_change_gl_entries else {}
 
-				if payment_mode.base_amount:
+			for payment_mode in self.payments:
+				base_amount = flt(
+					flt(payment_mode.base_amount) - change_by_row.get(payment_mode.idx, 0),
+					payment_mode.precision("base_amount"),
+				)
+				if base_amount:
 					against_voucher = self.name
 					if self.is_return and self.return_against and not self.update_outstanding_for_self:
 						against_voucher = self.return_against
@@ -144,8 +147,8 @@ class CustomSalesInvoice(SalesInvoice):
 								"party_type": "Customer",
 								"party": self.customer,
 								"against": payment_mode.account,
-								"credit": payment_mode.base_amount,
-								"credit_in_account_currency": payment_mode.base_amount
+								"credit": base_amount,
+								"credit_in_account_currency": base_amount
 								if self.party_account_currency == self.company_currency
 								else payment_mode.amount,
 								"against_voucher": against_voucher,
@@ -172,8 +175,8 @@ class CustomSalesInvoice(SalesInvoice):
 								"party_type": party_type,
 								"party": party,
 								"against": self.customer,
-								"debit": payment_mode.base_amount,
-								"debit_in_account_currency": payment_mode.base_amount
+								"debit": base_amount,
+								"debit_in_account_currency": base_amount
 								if payment_mode_account_currency == self.company_currency
 								else payment_mode.amount,
 								"cost_center": self.cost_center,
@@ -192,6 +195,26 @@ class CustomSalesInvoice(SalesInvoice):
 					# ERPNext v15: Method takes gl_entries as parameter
 					# and appends change amount entries directly to it
 					self.make_gle_for_change_amount(gl_entries)
+
+	def get_change_by_payment_row(self):
+		"""
+		Split the change over the payment rows, cash first: {row idx: change to take out}.
+
+		ERPNext takes the full change out of every row on the change account, and writes
+		it back on the row. When Loyalty shares that account with Cash (SINV-26-44733:
+		cash 12 + loyalty 12 on a 12 invoice), or the entries are built twice, the change
+		was deducted twice and the invoice stayed unpaid. The rows are left untouched here.
+		"""
+		change = flt(self.base_change_amount)
+		rows = [p for p in self.payments if p.account == self.account_for_change_amount]
+		change_by_row = {}
+		for row in sorted(rows, key=lambda p: p.type != "Cash"):
+			if change <= 0:
+				break
+			cut = min(change, max(flt(row.base_amount), 0))
+			change_by_row[row.idx] = cut
+			change = flt(change - cut, self.precision("base_change_amount"))
+		return change_by_row
 
 	def get_party_and_party_type_for_pos_gl_entry(self, mode_of_payment, account):
 		"""

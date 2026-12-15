@@ -1007,6 +1007,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSShiftStore } from "@/stores/posShift"
 import { usePOSCartStore } from "@/stores/posCart"
 import { useLoyaltyStore } from "@/stores/loyalty"
+import { cashAfterRedemption } from "@/utils/payment"
 import DiscountOtpDialog from "./DiscountOtpDialog.vue"
 import CardApprovalDialog from "./CardApprovalDialog.vue"
 import {
@@ -1943,31 +1944,61 @@ const cashTenderOptions = computed(() => {
 	return [...new Set(options)].sort((a, b) => a - b).slice(0, 5)
 })
 
-// Non-cash payments give no change. When the payable total drops after they were
-// entered (checkout discount, coupon, loyalty redemption), trim them back to the
-// new total, last entry first — otherwise the card is charged the pre-discount
-// amount (e.g. SINV-26-328920: paid 129 on a 116.10 invoice).
-watch(payableTotal, (payable) => {
-	const isNonCash = (entry) =>
-		!isCashPaymentMethod(
-			paymentMethods.value.find((m) => m.mode_of_payment === entry.mode_of_payment),
-		)
-	const nonCashTotal = paymentEntries.value
-		.filter(isNonCash)
-		.reduce((sum, entry) => sum + (entry.amount || 0), 0)
-	let excess = roundCurrency(nonCashTotal - payable)
-	if (excess <= 0) return
-
+// Cut the given kind of payment by `excess`, last entry first.
+function trimPayments(matches, excess) {
 	for (let i = paymentEntries.value.length - 1; i >= 0 && excess > 0; i--) {
 		const entry = paymentEntries.value[i]
-		if (!isNonCash(entry)) continue
+		if (!matches(entry)) continue
 		const cut = Math.min(entry.amount || 0, excess)
 		entry.amount = roundCurrency((entry.amount || 0) - cut)
 		excess = roundCurrency(excess - cut)
 		if (entry.amount <= 0) paymentEntries.value.splice(i, 1)
 	}
-	showInfo(__("Total changed: non-cash payments adjusted to {0}", [formatCurrency(payable)]))
-})
+}
+
+// Non-cash payments give no change. When the payable total drops after they were
+// entered (checkout discount, coupon, loyalty redemption), trim them back to the
+// new total, last entry first — otherwise the card is charged the pre-discount
+// amount (e.g. SINV-26-328920: paid 129 on a 116.10 invoice).
+// Cash is trimmed only for a loyalty redemption: the redeemed value must not come
+// back to the customer as change (e.g. SINV-26-44733: cash 12 + loyalty 12 on 12).
+watch(
+	[payableTotal, loyaltyRedemptionValue],
+	([payable, redeemed], [oldPayable, oldRedeemed]) => {
+		const isCash = (entry) =>
+			isCashPaymentMethod(
+				paymentMethods.value.find((m) => m.mode_of_payment === entry.mode_of_payment),
+			)
+		const isNonCash = (entry) => !isCash(entry)
+		const total = (matches) =>
+			roundCurrency(
+				paymentEntries.value
+					.filter(matches)
+					.reduce((sum, entry) => sum + (entry.amount || 0), 0),
+			)
+
+		const oldNonCash = total(isNonCash)
+		const excess = roundCurrency(oldNonCash - payable)
+		if (excess > 0) {
+			trimPayments(isNonCash, excess)
+			showInfo(__("Total changed: non-cash payments adjusted to {0}", [formatCurrency(payable)]))
+		}
+
+		if (redeemed <= oldRedeemed) return
+		const cash = total(isCash)
+		const keep = roundCurrency(
+			cashAfterRedemption(
+				cash,
+				roundCurrency(oldPayable - oldNonCash),
+				roundCurrency(payable - total(isNonCash)),
+			),
+		)
+		if (keep < cash) {
+			trimPayments(isCash, roundCurrency(cash - keep))
+			showInfo(__("Loyalty applied: cash adjusted to {0}", [formatCurrency(keep)]))
+		}
+	},
+)
 
 // ===========================================
 // Write-Off Logic
