@@ -143,21 +143,66 @@
 										</svg>
 										<span class="text-xs font-medium text-orange-700 truncate">{{ __('Additional Discount') }}</span>
 									</div>
-									<span v-if="localAdditionalDiscount > 0" class="text-xs font-bold text-red-600">
+									<span v-if="calculatedAdditionalDiscount > 0" class="text-xs font-bold text-red-600">
 										-{{ formatCurrency(calculatedAdditionalDiscount) }}
 									</span>
 								</div>
-								<!-- Percentage Select: 5% to 100% in steps of 5 -->
-								<select
-									v-model.number="localAdditionalDiscount"
-									@change="handleAdditionalDiscountChange"
-									:class="[
-										'font-semibold text-orange-700 bg-white border border-orange-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer',
-										inline ? 'w-[76px] h-7 px-2 text-xs flex-shrink-0' : 'w-full h-9 px-3 text-sm'
-									]"
-								>
-									<option v-for="pct in [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]" :key="pct" :value="pct">{{ pct }}%</option>
-								</select>
+								<div :class="['flex items-center gap-1.5', inline ? 'flex-shrink-0' : 'w-full']">
+									<!-- Discount type: Percentage (%) or Amount (currency) -->
+									<div
+										:class="[
+											'flex flex-shrink-0 rounded-lg border border-orange-300 overflow-hidden bg-white',
+											inline ? 'h-7' : 'h-9'
+										]"
+										role="group"
+										:aria-label="__('Discount Type')"
+									>
+										<button
+											v-for="opt in additionalDiscountTypeOptions"
+											:key="opt.value"
+											type="button"
+											:title="opt.title"
+											@click="setAdditionalDiscountType(opt.value)"
+											:class="[
+												'font-semibold transition-colors',
+												inline ? 'px-1.5 text-xs' : 'px-3 text-sm',
+												additionalDiscountType === opt.value
+													? 'bg-orange-500 text-white'
+													: 'text-orange-700 hover:bg-orange-50'
+											]"
+										>
+											{{ opt.label }}
+										</button>
+									</div>
+									<!-- Percentage Select: 5% to 100% in steps of 5 -->
+									<select
+										v-if="additionalDiscountType === 'percentage'"
+										v-model.number="localAdditionalDiscount"
+										@change="handleAdditionalDiscountChange"
+										:class="[
+											'font-semibold text-orange-700 bg-white border border-orange-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-400 cursor-pointer',
+											inline ? 'w-[76px] h-7 px-2 text-xs flex-shrink-0' : 'flex-1 min-w-0 h-9 px-3 text-sm'
+										]"
+									>
+										<option v-for="pct in [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]" :key="pct" :value="pct">{{ pct }}%</option>
+									</select>
+									<!-- Amount input: a fixed discount in the invoice currency -->
+									<input
+										v-else
+										type="number"
+										inputmode="decimal"
+										min="0"
+										step="any"
+										v-model.number="localAdditionalDiscountAmount"
+										@change="handleAdditionalDiscountChange"
+										@keydown.enter.prevent="handleAdditionalDiscountChange"
+										:placeholder="__('Amount')"
+										:class="[
+											'font-semibold text-orange-700 bg-white border border-orange-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-400 text-end',
+											inline ? 'w-[76px] h-7 px-2 text-xs flex-shrink-0' : 'flex-1 min-w-0 h-9 px-3 text-sm'
+										]"
+									/>
+								</div>
 							</div>
 							<!-- Subtotal -->
 							<div v-if="!inline" class="flex items-center justify-between text-sm">
@@ -1225,8 +1270,12 @@ function numpadAddPayment() {
 }
 
 // Additional discount state
+// Percentage mode keeps the 0-100% selector; amount mode takes a flat
+// discount in the invoice currency. The cart always stores the result as a
+// currency amount (sent to the server as discount_amount).
 const localAdditionalDiscount = ref(0)
-const additionalDiscountType = "percentage"
+const localAdditionalDiscountAmount = ref(0)
+const additionalDiscountType = ref("percentage")
 
 const paymentMethodsResource = createResource({
 	url: "ecs_posnext.api.pos_profile.get_payment_methods",
@@ -1785,8 +1834,16 @@ const remainingAvailableCredit = computed(() => {
 const discountBase = computed(() => props.discountEligibleSubtotal ?? props.subtotal)
 
 const calculatedAdditionalDiscount = computed(() => {
+	if (additionalDiscountType.value === "amount") {
+		return roundCurrency(Math.max(0, Number(localAdditionalDiscountAmount.value) || 0))
+	}
 	return roundCurrency((discountBase.value * localAdditionalDiscount.value) / 100)
 })
+
+const additionalDiscountTypeOptions = computed(() => [
+	{ value: "percentage", label: "%", title: __("Percentage") },
+	{ value: "amount", label: currencySymbol.value || props.currency, title: __("Amount") },
+])
 
 const remainingAmount = computed(() => {
 	const remaining = roundCurrency(props.grandTotal) - totalPaid.value
@@ -2094,6 +2151,14 @@ function initPaymentState() {
 	localAdditionalDiscount.value = discountBase.value > 0
 		? Math.min(100, Math.round(((props.additionalDiscount || 0) / discountBase.value) * 10000) / 100)
 		: 0
+	localAdditionalDiscountAmount.value = roundCurrency(props.additionalDiscount || 0)
+	// A cart discount that is not one of the selector's 5% steps was typed as
+	// an amount: reopen the dialog in amount mode so it shows as typed.
+	if ((props.additionalDiscount || 0) > 0 && localAdditionalDiscount.value % 5 !== 0) {
+		additionalDiscountType.value = "amount"
+	} else if (!(props.additionalDiscount > 0)) {
+		additionalDiscountType.value = "percentage"
+	}
 
 	// Debug logging
 	log.debug("[PaymentDialog] Payment state initialised with props:", {
@@ -2787,15 +2852,48 @@ function removePaymentMethod(methodName) {
 }
 
 // Additional discount handlers
+function setAdditionalDiscountType(type) {
+	if (additionalDiscountType.value === type) return
+	additionalDiscountType.value = type
+	// Start the new type from zero so the cashier never keeps a discount they
+	// did not enter in this mode.
+	localAdditionalDiscount.value = 0
+	localAdditionalDiscountAmount.value = 0
+	emit("update-additional-discount", 0)
+}
+
 function handleAdditionalDiscountChange() {
+	const maxPct = settingsStore.maxDiscountAllowed
+
+	if (additionalDiscountType.value === "amount") {
+		let amount = roundCurrency(Number(localAdditionalDiscountAmount.value) || 0)
+		if (amount < 0) amount = 0
+		// The amount may not exceed max_discount_allowed % of the discount base
+		if (maxPct > 0) {
+			const maxAmount = roundCurrency((discountBase.value * maxPct) / 100)
+			if (amount > maxAmount) {
+				amount = maxAmount
+				showWarning(
+					__("Maximum allowed discount is {0}% ({1})", [maxPct, formatCurrency(maxAmount)]),
+				)
+			}
+		}
+		if (amount > discountBase.value) {
+			amount = roundCurrency(discountBase.value)
+		}
+		localAdditionalDiscountAmount.value = amount
+		emit("update-additional-discount", amount)
+		return
+	}
+
 	let discountValue = localAdditionalDiscount.value
 
 	// Clamp to max allowed
-	if (settingsStore.maxDiscountAllowed > 0 && discountValue > settingsStore.maxDiscountAllowed) {
-		localAdditionalDiscount.value = settingsStore.maxDiscountAllowed
-		discountValue = settingsStore.maxDiscountAllowed
+	if (maxPct > 0 && discountValue > maxPct) {
+		localAdditionalDiscount.value = maxPct
+		discountValue = maxPct
 		showWarning(
-			__("Maximum allowed discount is {0}%", [settingsStore.maxDiscountAllowed]),
+			__("Maximum allowed discount is {0}%", [maxPct]),
 		)
 	}
 
