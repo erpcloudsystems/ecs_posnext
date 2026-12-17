@@ -72,6 +72,18 @@ class CustomSalesInvoice(SalesInvoice):
 					item.pricing_rules = ""
 		super().set_missing_item_details(for_validate=for_validate)
 
+	def counts_coupon_use(self):
+		"""
+		Keep POS Coupons out of ERPNext's native "Coupon Code" handling.
+
+		The POS stores a "POS Coupon" code in coupon_code and validates/counts it
+		itself. ERPNext v16 also looks the code up in "Coupon Code" on validate,
+		submit and cancel, which fails with "Coupon Code ... not found".
+		"""
+		if self.coupon_code and frappe.db.exists("POS Coupon", {"coupon_code": self.coupon_code}):
+			return False
+		return super().counts_coupon_use()
+
 	def before_submit(self):
 		super().before_submit()
 		self.validate_not_partly_paid()
