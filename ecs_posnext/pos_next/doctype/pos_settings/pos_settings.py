@@ -118,6 +118,10 @@ def get_pos_settings(pos_profile):
 
 	# Inject the current global Stock Settings value for transparency
 	# This helps UI reflect the actual state even if multiple POS Settings exist
+	from ecs_posnext.api.utilities import returns_disabled
+
+	settings["disable_returns"] = 1 if returns_disabled() else 0
+
 	settings["_global_allow_negative_stock"] = cint(
 		frappe.db.get_single_value("Stock Settings", "allow_negative_stock") or 0
 	)

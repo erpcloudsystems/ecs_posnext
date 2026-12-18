@@ -185,6 +185,7 @@
 <script setup>
 import { useToast } from "@/composables/useToast"
 import { isAdministrator } from "@/data/session"
+import { usePOSSettingsStore } from "@/stores/posSettings"
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { canUpdatePaymentMode, getInvoiceStatusColor } from "@/utils/invoice"
 import { Button, Dialog, Input, createResource } from "frappe-ui"
@@ -231,6 +232,7 @@ const hasMore = ref(false)
 
 // Return dialog state
 const showReturnDialog = ref(false)
+const settingsStore = usePOSSettingsStore()
 const selectedInvoiceForReturn = ref(null)
 
 // Mode of payment correction state
@@ -411,6 +413,8 @@ function canCreateReturn(invoice) {
 	// 1. Invoice is submitted (docstatus === 1)
 	// 2. Not already a return invoice
 	// 3. Status is not "Credit Note Issued" (already has a return)
+	// 4. The site has not turned POS returns off (posnext_disable_returns hook)
+	if (settingsStore.returnsDisabled) return false
 	return invoice.docstatus === 1 && !invoice.is_return && invoice.status !== 'Credit Note Issued'
 }
 

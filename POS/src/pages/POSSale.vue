@@ -126,6 +126,7 @@
 						</span>
 					</button>
 					<button
+						v-if="!settingsStore.returnsDisabled"
 						@click="uiStore.showReturnDialog = true"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-red-50 flex items-center gap-3 transition-colors"
 					>

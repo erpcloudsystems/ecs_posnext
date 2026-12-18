@@ -611,9 +611,9 @@
 						}}</span>
 					</button>
 
-					<!-- Return Invoice (Administrator only) -->
+					<!-- Return Invoice (Administrator only; hidden when a site turns returns off) -->
 					<button
-						v-if="isAdministrator"
+						v-if="isAdministrator && !settingsStore.returnsDisabled"
 						type="button"
 						@click="$emit('show-return')"
 						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-red-300 hover:bg-red-50 active:bg-red-100 transition-colors shadow-sm hover:shadow touch-manipulation group"

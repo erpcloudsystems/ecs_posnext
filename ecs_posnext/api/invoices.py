@@ -9,7 +9,17 @@ from frappe import _
 from frappe.utils import flt, cint, nowdate, nowtime, get_datetime, cstr
 from erpnext.stock.doctype.batch.batch import get_batch_qty, get_batch_no
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
-from ecs_posnext.api.utilities import get_wallet_payment_modes
+from ecs_posnext.api.utilities import get_wallet_payment_modes, returns_disabled
+
+
+def _block_pos_returns():
+    """Stop a POS return when a site turns POS returns off (posnext_disable_returns hook)."""
+    if not returns_disabled():
+        return
+    frappe.throw(
+        _("Returns are not allowed from POS. Create the return from the Sales Invoice in the Desk."),
+        title=_("Return Not Allowed"),
+    )
 
 
 # ==========================================
@@ -166,6 +176,54 @@ def validate_manual_rate_edit(item, pos_profile=None, pos_settings_cache=None):
             }
 
     return {"valid": True}
+
+
+def validate_additional_discount(invoice_doc, pos_settings=None):
+    """
+    Enforce POS Settings.max_discount_allowed on the invoice-level discount.
+
+    The POS sends the additional discount as a currency amount (discount_amount),
+    whether the cashier picked a percentage or typed a fixed amount (EGP). The
+    amount may not exceed max_discount_allowed % of the discount base: the items'
+    total, without items flagged custom_not_included on the Item (the same base
+    the POS screen uses). A coupon discount is authorised by the coupon itself
+    and is not limited here.
+    """
+    discount_amount = flt(invoice_doc.get("discount_amount") or 0)
+    if invoice_doc.get("is_return"):
+        return
+    if discount_amount < 0:
+        frappe.throw(_("Additional discount cannot be negative"))
+    if discount_amount == 0 or invoice_doc.get("coupon_code"):
+        return
+
+    max_discount = flt((pos_settings or {}).get(FIELD_MAX_DISCOUNT_ALLOWED) or 0)
+    if max_discount <= 0:
+        return
+
+    items = invoice_doc.get("items") or []
+    excluded = set()
+    if frappe.get_meta("Item").has_field("custom_not_included"):
+        codes = list({d.item_code for d in items if d.item_code})
+        if codes:
+            excluded = set(
+                frappe.get_all(
+                    "Item",
+                    filters={"name": ["in", codes], "custom_not_included": 1},
+                    pluck="name",
+                )
+            )
+    base = sum(flt(d.amount) for d in items if d.item_code not in excluded)
+    allowed = flt(base * max_discount / 100, 2)
+    if discount_amount > allowed + 0.01:
+        frappe.throw(
+            _("Additional discount {0} exceeds the maximum allowed discount of {1}% ({2})").format(
+                frappe.format_value(discount_amount, {"fieldtype": "Currency"}),
+                max_discount,
+                frappe.format_value(allowed, {"fieldtype": "Currency"}),
+            ),
+            title=_("Discount Not Allowed"),
+        )
 
 
 def log_manual_rate_edit(item, invoice_name, user=None):
@@ -356,19 +414,15 @@ def _reapply_payment_amounts(invoice_doc, original_payments, doctype="Sales Invo
     """
     if not original_payments or doctype != DOCTYPE_SALES_INVOICE:
         return
-
-    # Returns carry refund rows with negative amounts. They are wiped by the same
-    # set_pos_fields rebuild, and clear_unallocated_mode_of_payments then deletes
-    # the zeroed rows on submit, leaving the return with no refund at all - so they
-    # must be re-applied here too (negated).
-    sign = -1 if cint(invoice_doc.get("is_return")) else 1
+    if invoice_doc.get("is_return"):
+        return  # Return invoice payments are handled separately (negated amounts)
 
     payment_amount_map = {}
     for p in original_payments:
         mode = p.get("mode_of_payment")
         if not mode:
             continue
-        amount = abs(flt(p.get("amount") or 0)) if sign < 0 else flt(p.get("amount") or 0)
+        amount = flt(p.get("amount") or 0)
         if amount > 0:
             # The cashier can add several entries for the same mode (e.g. 630 + 70
             # cash); they collapse into one invoice row, so sum them.
@@ -377,26 +431,17 @@ def _reapply_payment_amounts(invoice_doc, original_payments, doctype="Sales Invo
     if not payment_amount_map:
         return
 
-    conversion_rate = flt(invoice_doc.get("conversion_rate") or 1)
     total_paid = 0
     for payment in invoice_doc.payments:
         if payment.mode_of_payment in payment_amount_map:
-            amt = sign * payment_amount_map[payment.mode_of_payment]
+            amt = payment_amount_map[payment.mode_of_payment]
             payment.db_set("amount", amt, update_modified=False)
             payment.amount = amt
-            if sign < 0:
-                base_amt = flt(amt * conversion_rate)
-                payment.db_set("base_amount", base_amt, update_modified=False)
-                payment.base_amount = base_amt
         total_paid += flt(payment.amount)
 
-    if total_paid != 0:
+    if total_paid > 0:
         invoice_doc.db_set("paid_amount", total_paid, update_modified=False)
         invoice_doc.paid_amount = total_paid
-        if sign < 0:
-            base_paid = flt(total_paid * conversion_rate)
-            invoice_doc.db_set("base_paid_amount", base_paid, update_modified=False)
-            invoice_doc.base_paid_amount = base_paid
 
 
 def _ensure_fully_paid(invoice_doc, original_payments, doctype="Sales Invoice"):
@@ -1083,6 +1128,7 @@ def update_invoice(data):
 
         # Calculate totals and apply discounts (with rounding disabled)
         invoice_doc.calculate_taxes_and_totals()
+        validate_additional_discount(invoice_doc, pos_settings_cache)
         if invoice_doc.grand_total is None:
             invoice_doc.grand_total = 0.0
         if invoice_doc.base_grand_total is None:
@@ -1624,6 +1670,7 @@ def _build_invoice_doc_for_submit(invoice_data, pos_profile, doctype, pos_ctx):
     # ---- Let ERPNext populate accounts, fiscal year, etc. --------------------
     invoice_doc.set_missing_values()
     invoice_doc.calculate_taxes_and_totals()
+    validate_additional_discount(invoice_doc, pos_settings)
 
     if invoice_doc.grand_total is None:
         invoice_doc.grand_total = 0.0
@@ -1744,6 +1791,9 @@ def submit_invoice(invoice=None, data=None):
         return  # Never reached, but helps type checker
     if not isinstance(data, dict):
         data = {}
+
+    if cint(invoice.get("is_return")):
+        _block_pos_returns()
 
     pos_profile = invoice.get("pos_profile")
     doctype = invoice.get("doctype", "Sales Invoice")
@@ -3109,6 +3159,7 @@ def get_invoice_for_return(invoice_name):
     Returns the full invoice document with each item's qty adjusted to show
     only the remaining returnable quantity (original qty minus already returned).
     """
+    _block_pos_returns()
     from frappe.utils import date_diff, getdate
     from frappe.query_builder.functions import Sum, Abs, Coalesce
 
@@ -3250,6 +3301,7 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
             - _original_invoice: Reference data from original invoice (payments, amounts)
             - Each item includes original_qty, already_returned, and remaining_qty
     """
+    _block_pos_returns()
     from frappe.utils import date_diff, getdate
     from frappe.query_builder.functions import Sum, Abs, Coalesce
     from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
@@ -4077,6 +4129,7 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
     Returns:
         dict: cancelled_invoice, new_invoice (if any), has_remaining_items
     """
+    _block_pos_returns()
     import json
 
     returned_items = json.loads(returned_items) if isinstance(returned_items, str) else returned_items
@@ -4110,7 +4163,7 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
                 "warehouse": item.warehouse,
                 "uom": item.uom,
                 "conversion_factor": flt(item.conversion_factor or 1),
-                "branch": item.get("branch"),
+                "branch": item.branch,
             })
 
     # Cancel the original invoice
@@ -4157,8 +4210,8 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
             "remarks": return_reason or _("Amended from {0}").format(invoice_name),
         }
 
-        if original.get("branch"):
-            new_invoice_data["branch"] = original.get("branch")
+        if original.branch:
+            new_invoice_data["branch"] = original.branch
 
         # Copy sales team
         if original.sales_team:
