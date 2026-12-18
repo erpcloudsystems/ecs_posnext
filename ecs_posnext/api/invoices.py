@@ -12,6 +12,14 @@ from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_a
 from ecs_posnext.api.utilities import get_wallet_payment_modes
 
 
+def _block_pos_returns():
+    """HRG: returns are made from the Sales Invoice in the Desk, never from POS."""
+    frappe.throw(
+        _("Returns are not allowed from POS. Create the return from the Sales Invoice in the Desk."),
+        title=_("Return Not Allowed"),
+    )
+
+
 # ==========================================
 # Constants for field names (avoid typos and enable refactoring)
 # ==========================================
@@ -1782,6 +1790,9 @@ def submit_invoice(invoice=None, data=None):
     if not isinstance(data, dict):
         data = {}
 
+    if cint(invoice.get("is_return")):
+        _block_pos_returns()
+
     pos_profile = invoice.get("pos_profile")
     doctype = invoice.get("doctype", "Sales Invoice")
 
@@ -3146,6 +3157,7 @@ def get_invoice_for_return(invoice_name):
     Returns the full invoice document with each item's qty adjusted to show
     only the remaining returnable quantity (original qty minus already returned).
     """
+    _block_pos_returns()
     from frappe.utils import date_diff, getdate
     from frappe.query_builder.functions import Sum, Abs, Coalesce
 
@@ -3287,6 +3299,7 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
             - _original_invoice: Reference data from original invoice (payments, amounts)
             - Each item includes original_qty, already_returned, and remaining_qty
     """
+    _block_pos_returns()
     from frappe.utils import date_diff, getdate
     from frappe.query_builder.functions import Sum, Abs, Coalesce
     from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
@@ -4114,6 +4127,7 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
     Returns:
         dict: cancelled_invoice, new_invoice (if any), has_remaining_items
     """
+    _block_pos_returns()
     import json
 
     returned_items = json.loads(returned_items) if isinstance(returned_items, str) else returned_items
