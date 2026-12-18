@@ -110,3 +110,9 @@ def is_wallet_payment_mode(mode_of_payment):
 		return False
 
 	return cint(frappe.get_cached_value("Mode of Payment", mode_of_payment, "is_wallet_payment"))
+
+
+def returns_disabled():
+	"""True when an installed app turns POS returns off with the
+	``posnext_disable_returns = True`` hook (returns then go through the Desk only)."""
+	return any(frappe.get_hooks("posnext_disable_returns"))

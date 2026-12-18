@@ -1644,3 +1644,5 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Additional discount {0} exceeds the maximum allowed discount of {1}% ({2})","الخصم الإضافي {0} أكبر من الحد الأقصى المسموح به {1}% ({2})",""
 "Discount Not Allowed","الخصم غير مسموح",""
 "Additional discount cannot be negative","الخصم الإضافي لا يمكن أن يكون بالسالب",""
+"Returns are not allowed from POS. Create the return from the Sales Invoice in the Desk.","المرتجع مش مسموح من نقطة البيع. اعمل المرتجع من فاتورة المبيعات في النظام.",""
+"Return Not Allowed","المرتجع غير مسموح",""

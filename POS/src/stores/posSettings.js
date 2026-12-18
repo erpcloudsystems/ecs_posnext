@@ -114,6 +114,9 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 		Boolean(settings.value.allow_customer_credit_payment),
 	)
 	const allowReturn = computed(() => Boolean(settings.value.allow_return))
+	// A site's own app can turn POS returns off (posnext_disable_returns hook);
+	// returns are then made from the Sales Invoice in the Desk only.
+	const returnsDisabled = computed(() => Boolean(settings.value.disable_returns))
 	// "Return Invoice" keeps the original invoice and creates a credit note against it;
 	// "Cancel & Amend" cancels the original and re-creates it without the returned items
 	const returnMode = computed(() => settings.value.return_mode || "Cancel & Amend")
@@ -409,6 +412,7 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 		allowCreditSale,
 		allowCustomerCreditPayment,
 		allowReturn,
+		returnsDisabled,
 		returnMode,
 		allowWriteOffChange,
 		allowPartialPayment,
