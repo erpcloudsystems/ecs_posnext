@@ -407,8 +407,11 @@ function printInvoice(invoice) {
 }
 
 function canCreateReturn(invoice) {
-	// HRG: returns are made from the Sales Invoice in the Desk, never from POS.
-	return false
+	// Can create return if:
+	// 1. Invoice is submitted (docstatus === 1)
+	// 2. Not already a return invoice
+	// 3. Status is not "Credit Note Issued" (already has a return)
+	return invoice.docstatus === 1 && !invoice.is_return && invoice.status !== 'Credit Note Issued'
 }
 
 function openReturnModal(invoice) {

@@ -126,6 +126,25 @@
 						</span>
 					</button>
 					<button
+						@click="uiStore.showReturnDialog = true"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-red-50 flex items-center gap-3 transition-colors"
+					>
+						<svg
+							class="w-5 h-5 text-red-600"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"
+							/>
+						</svg>
+						<span>{{ __("Return Invoice") }}</span>
+					</button>
+					<button
 						@click="openDrawer()"
 						:disabled="drawerOpening"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-teal-50 flex items-center gap-3 transition-colors disabled:opacity-50"
@@ -386,6 +405,7 @@
 							@view-shift="uiStore.showOpenShiftDialog = true"
 							@show-drafts="uiStore.showDraftDialog = true"
 							@show-history="uiStore.showHistoryDialog = true"
+							@show-return="uiStore.showReturnDialog = true"
 							@close-shift="handleCloseShift()"
 						>
 							<!-- One Page mode: the Complete Payment options (discounts,
