@@ -2053,6 +2053,30 @@ def _reconcile_return_against_original(return_doc):
     return je.name
 
 
+def _reserve_order_count(scope_condition, scope_value, channel_condition, shift_start_str, key_scope):
+    """Atomically reserve the next order slot of a shift (per branch/profile and channel).
+
+    Returns how many orders were issued BEFORE this one, same meaning as the old COUNT(*).
+    The counter lives in tabSeries; the UPDATE takes a row lock, so concurrent submits
+    are serialised and can never read the same number.
+    """
+    key = f"POSORD|{key_scope}|{shift_start_str}"[:140]
+    if not frappe.db.sql("SELECT 1 FROM `tabSeries` WHERE `name`=%s", key):
+        seed = frappe.db.sql(
+            f"""
+            SELECT COUNT(name) FROM `tabSales Invoice`
+            WHERE {scope_condition} {channel_condition}
+              AND TIMESTAMP(posting_date, posting_time) >= %s
+              AND (custom_number_order IS NULL OR custom_number_order NOT LIKE '%%-%%-%%')
+              AND is_return = 0
+            """,
+            (scope_value, shift_start_str),
+        )[0][0]
+        frappe.db.sql("INSERT IGNORE INTO `tabSeries` (`name`, `current`) VALUES (%s, %s)", (key, seed))
+    frappe.db.sql("UPDATE `tabSeries` SET `current` = `current` + 1 WHERE `name`=%s", key)
+    return frappe.db.sql("SELECT `current` FROM `tabSeries` WHERE `name`=%s", key)[0][0] - 1
+
+
 @frappe.whitelist()
 def submit_invoice(invoice=None, data=None):
     """Submit the invoice (Step 2)."""
@@ -2373,18 +2397,10 @@ def submit_invoice(invoice=None, data=None):
                 scope_condition = "pos_profile = %s"
                 scope_value = pos_profile
 
-            count = frappe.db.sql(
-                f"""
-                SELECT COUNT(name)
-                FROM `tabSales Invoice`
-                WHERE {scope_condition}
-                  {channel_condition}
-                  AND TIMESTAMP(posting_date, posting_time) >= %s
-                  AND (custom_number_order IS NULL OR custom_number_order NOT LIKE '%%-%%-%%')
-                  AND is_return = 0
-                """,
-                (scope_value, shift_start_str)
-            )[0][0]
+            count = _reserve_order_count(
+                scope_condition, scope_value, channel_condition, shift_start_str,
+                key_scope=f"{'B' if branch else 'P'}|{scope_value}|{prefix}",
+            )
 
             # Read the cycling limit from POS Profile (0 = no cycling)
             limit = frappe.utils.cint(
