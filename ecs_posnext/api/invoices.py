@@ -652,7 +652,12 @@ def _validate_stock_on_invoice(invoice_doc):
 
     # Include packed items if present
     if hasattr(invoice_doc, "packed_items"):
-        items_to_check.extend([d.as_dict() for d in invoice_doc.packed_items])
+        items_to_check.extend(
+            d.as_dict()
+            for d in invoice_doc.packed_items
+            if d.get("item_code") != d.get("parent_item")
+            and frappe.get_cached_value("Item", d.get("item_code"), "is_stock_item")
+        )
 
     # Check for stock errors
     errors = _collect_stock_errors(items_to_check)
