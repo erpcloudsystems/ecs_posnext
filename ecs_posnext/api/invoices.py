@@ -2061,6 +2061,7 @@ def _reserve_order_count(scope_condition, scope_value, channel_condition, shift_
     are serialised and can never read the same number.
     """
     key = f"POSORD|{key_scope}|{shift_start_str}"[:140]
+    seed = 0
     if not frappe.db.sql("SELECT 1 FROM `tabSeries` WHERE `name`=%s", key):
         seed = frappe.db.sql(
             f"""
@@ -2072,8 +2073,11 @@ def _reserve_order_count(scope_condition, scope_value, channel_condition, shift_
             """,
             (scope_value, shift_start_str),
         )[0][0]
-        frappe.db.sql("INSERT IGNORE INTO `tabSeries` (`name`, `current`) VALUES (%s, %s)", (key, seed))
-    frappe.db.sql("UPDATE `tabSeries` SET `current` = `current` + 1 WHERE `name`=%s", key)
+    frappe.db.sql(
+        "INSERT INTO `tabSeries` (`name`, `current`) VALUES (%s, %s) "
+        "ON DUPLICATE KEY UPDATE `current` = `current` + 1",
+        (key, seed + 1),
+    )
     return frappe.db.sql("SELECT `current` FROM `tabSeries` WHERE `name`=%s", key)[0][0] - 1
 
 
