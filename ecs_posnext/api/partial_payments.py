@@ -988,7 +988,13 @@ def add_payment_to_partial_invoice(invoice_name: str, payments, receipt_number=N
     # sitting as its own row nobody connects to the order.
     from ecs_posnext.api.order_chain import allocate_across_chain, chain_outstanding
 
-    payable = flt(chain_outstanding(invoice_name)) or flt(invoice.outstanding_amount)
+    # An addition row settles ITSELF only. The order row settles the whole chain.
+    is_addition = bool(invoice.get("custom_parent_order"))
+    payable = (
+        flt(invoice.outstanding_amount)
+        if is_addition
+        else (flt(chain_outstanding(invoice_name)) or flt(invoice.outstanding_amount))
+    )
 
     total_payment_amount = sum(flt(p.get("amount", 0)) for p in payments)
     if total_payment_amount > payable + AMOUNT_TOLERANCE:
@@ -1021,7 +1027,11 @@ def add_payment_to_partial_invoice(invoice_name: str, payments, receipt_number=N
             # Spread this payment over the order and its additions, oldest first. One
             # Payment Entry per invoice settled, so each keeps create_payment_entry's own
             # validation and its POS shift / business-day stamping.
-            allocations = allocate_across_chain(invoice_name, amount) or [(invoice_name, amount)]
+            allocations = (
+                [(invoice_name, amount)]
+                if is_addition
+                else (allocate_across_chain(invoice_name, amount) or [(invoice_name, amount)])
+            )
             for target_invoice, allocated in allocations:
                 if allocated <= 0:
                     continue
