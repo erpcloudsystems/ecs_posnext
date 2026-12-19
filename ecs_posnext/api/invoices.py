@@ -2377,6 +2377,20 @@ def submit_invoice(invoice=None, data=None):
                 if root_invoice:
                     invoice_doc.custom_parent_order = root_invoice
 
+        elif (
+            invoice_doc.get("is_return")
+            and invoice_doc.get("return_against")
+            and not invoice_doc.get("custom_number_order")
+            and frappe.db.get_value("Sales Invoice", invoice_doc.get("return_against"), "custom_number_order")
+        ):
+            # A return carries its original order's number prefixed with R (RM-9, RT-3)
+            # and does not consume the sale sequence. A 2nd partial return gets -2, etc.
+            orig_no = frappe.db.get_value("Sales Invoice", invoice_doc.get("return_against"), "custom_number_order")
+            prev_returns = frappe.db.count("Sales Invoice", {
+                "return_against": invoice_doc.get("return_against"), "is_return": 1, "docstatus": ["<", 2],
+            })
+            invoice_doc.custom_number_order = f"R{orig_no}" + (f"-{prev_returns + 1}" if prev_returns else "")
+
         elif not invoice_doc.get("custom_number_order") and invoice_doc.get("custom_order_type"):
             order_type = invoice_doc.get("custom_order_type")
             pos_profile = invoice_doc.get("pos_profile")
