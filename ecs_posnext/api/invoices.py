@@ -2091,7 +2091,7 @@ def submit_invoice(invoice=None, data=None):
     """Submit the invoice (Step 2)."""
 
     # Log incoming data for debugging
-    frappe.log_error(
+    if frappe.conf.get("pos_debug_logs"): frappe.log_error(
         title="POS Submit Invoice Entry",
         message=f"Raw Invoice: {frappe.as_json(invoice)}\nRaw Data: {frappe.as_json(data)}"
     )
@@ -2153,7 +2153,7 @@ def submit_invoice(invoice=None, data=None):
             frappe.throw(_("Invalid invoice JSON: {0}").format(invoice))
 
     # Log incoming request for debugging
-    frappe.log_error(
+    if frappe.conf.get("pos_debug_logs"): frappe.log_error(
         title="POS Submit Invoice Debug",
         message=f"Invoice: {frappe.as_json(invoice)}\nData: {frappe.as_json(data)}"
     )
@@ -2217,7 +2217,7 @@ def submit_invoice(invoice=None, data=None):
 
     try:
         # Debug before prepare
-        frappe.log_error(
+        if frappe.conf.get("pos_debug_logs"): frappe.log_error(
             title="Before Prepare Invoice Doc",
             message=(
                 f"invoice.name={repr(invoice.get('name'))}\n"
@@ -2382,7 +2382,7 @@ def submit_invoice(invoice=None, data=None):
             pos_profile = invoice_doc.get("pos_profile")
             branch = invoice_doc.get("branch")
 
-            shift_start_str, _ = _get_pos_profile_shift_date_range(pos_profile)
+            shift_start_str, _unused = _get_pos_profile_shift_date_range(pos_profile)
 
             # Talabat (aggregator) orders are numbered T-*, with their own sequence.
             # Everything else (Dine In / Pickup / Delivery ...) shares a single M-* sequence.
