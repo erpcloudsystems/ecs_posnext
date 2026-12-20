@@ -32,6 +32,13 @@ def get_pos_profiles():
 	filtered = []
 
 	for profile in pos_profiles:
+		from ecs_posnext.api.business_day import business_day_range
+		bd = business_day_range(profile['name'])
+		if bd:
+			if bd[0] <= now_datetime() <= bd[1]:
+				filtered.append(profile)
+			continue
+
 		start = profile.get("custom_shift_start_time")
 		end = profile.get("custom_shift_end_time")
 

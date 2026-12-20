@@ -506,3 +506,37 @@ def log_pos_event(
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "log_pos_event failed")
 		return None
+
+
+def business_day_range_strings(pos_profile, at_datetime=None):
+    """(start, end) of the profile's business-day window as 'YYYY-MM-DD HH:MM:SS', or None.
+
+    One source for everything that needs "the current day": the same window the sales
+    cut-off uses. The end is the later of the sales cut-off and the mandatory closing
+    deadline, so orders sold up to the cut-off stay visible while the branch is still
+    allowed to collect, return and close. None when the profile has no day control.
+    """
+    if not pos_profile or not is_business_day_enabled(pos_profile):
+        return None
+    w = get_business_day_window(pos_profile, at_datetime)
+    ends = [x for x in (w.get("sales_cutoff_datetime"), w.get("mandatory_closing_deadline")) if x]
+    if not w.get("start_datetime") or not ends:
+        return None
+    fmt = "%Y-%m-%d %H:%M:%S"
+    return w.start_datetime.strftime(fmt), max(ends).strftime(fmt)
+
+
+def business_day_range(pos_profile, business_date=None, at_datetime=None):
+    """(start, end) datetimes of the business day: the single source for every screen.
+    End = the later of sales cut-off and mandatory closing deadline.
+    None when the profile does not use business-day control."""
+    if not pos_profile or not is_business_day_enabled(pos_profile):
+        return None
+    if business_date:
+        w = get_window_for_business_date(pos_profile, business_date)
+    else:
+        w = get_business_day_window(pos_profile, at_datetime)
+    ends = [x for x in (w.get("sales_cutoff_datetime"), w.get("mandatory_closing_deadline")) if x]
+    if not w.get("start_datetime") or not ends:
+        return None
+    return w["start_datetime"], max(ends)

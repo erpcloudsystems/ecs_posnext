@@ -815,8 +815,12 @@ def get_sales_order2(status=None, target_date=None):
 
         # A zero-width window (start == end) is invalid configuration and would
         # filter out every order; treat it as "no window" (whole day) instead.
-        if start_t and end_t and start_t != end_t:
-            if target_date:
+        from ecs_posnext.api.business_day import business_day_range
+        bd_range = business_day_range(pos_profile_name, getdate(target_date) if target_date else None)
+        if bd_range or (start_t and end_t and start_t != end_t):
+            if bd_range:
+                range_start, range_end = bd_range
+            elif target_date:
                 # Explicit shift date selected — return that shift's full window
                 # deterministically. For an overnight shift (e.g. 12:00 PM → 06:00 AM)
                 # this spans midnight, so invoices after 12 midnight are shown under

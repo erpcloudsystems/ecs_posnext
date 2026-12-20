@@ -2844,6 +2844,11 @@ def _get_user_shift_date_range():
 		return f"{today} 00:00:00", f"{today} 23:59:59"
 
 	pos_profile_name = shift[0].pos_profile
+	from ecs_posnext.api.business_day import business_day_range_strings
+	_bd = business_day_range_strings(pos_profile_name)
+	if _bd:
+		return _bd
+
 	profile_data = frappe.db.get_value(
 		"POS Profile",
 		pos_profile_name,
@@ -2915,6 +2920,11 @@ def _get_pos_profile_shift_date_range(pos_profile):
 
 	if not pos_profile:
 		return f"{today} 00:00:00", f"{today} 23:59:59"
+
+	from ecs_posnext.api.business_day import business_day_range_strings
+	_bd = business_day_range_strings(pos_profile)
+	if _bd:
+		return _bd
 
 	profile_data = frappe.db.get_value(
 		"POS Profile",
@@ -3188,6 +3198,7 @@ def get_all_orders(
 
 	from frappe.utils import add_days
 
+	win_range = None
 	if can_select:
 		date_from = date_from or nowdate()
 		date_to = date_to or nowdate()
@@ -3207,6 +3218,8 @@ def get_all_orders(
 		shift_start, shift_end = _get_user_shift_date_range()
 		date_from = str(shift_start)[:10]
 		date_to = str(shift_end)[:10]
+		if len(str(shift_start)) > 10 and len(str(shift_end)) > 10:
+			win_range = (str(shift_start), str(shift_end))
 
 	params = {"date_from": date_from, "date_to": date_to}
 
@@ -3214,6 +3227,9 @@ def get_all_orders(
 	# Branch Access Control: Call Center sees everything, others see their branch.
 	branch, is_call_center = _get_user_branch_filter_info()
 	visibility = ["si.posting_date BETWEEN %(date_from)s AND %(date_to)s", "si.docstatus != 2"]
+	if win_range:
+		visibility.append("TIMESTAMP(si.posting_date, si.posting_time) BETWEEN %(win_from)s AND %(win_to)s")
+		params["win_from"], params["win_to"] = win_range
 	if not is_call_center:
 		visibility.append("si.branch = %(user_branch)s")
 		params["user_branch"] = branch or "___NONE___"
