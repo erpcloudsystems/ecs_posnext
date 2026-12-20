@@ -27,6 +27,7 @@ TABBY_PAYMENT_METHODS = [21373, 24013]
 PAYMOB_BASE_URL = "https://ksa.paymob.com"
 INQUIRY_URL = f"{PAYMOB_BASE_URL}/api/ecommerce/orders/transaction_inquiry"
 AUTH_TOKEN_URL = f"{PAYMOB_BASE_URL}/api/auth/tokens"
+PAYMENT_LINK_URL = f"{PAYMOB_BASE_URL}/api/ecommerce/payment-links/{{0}}"
 AUTH_TOKEN_CACHE_KEY = "ecs_posnext:paymob_auth_token"
 AUTH_TOKEN_TTL = 50 * 60  # Paymob auth tokens live 60 minutes
 BACKGROUND_CHECK_DAYS = 3
@@ -237,11 +238,33 @@ def _inquire(invoice_name):
     auth_token, error = _paymob_auth_token()
     if error:
         return None, None, error
+    headers = {"Authorization": f"Bearer {auth_token}", "Content-Type": "application/json"}
+    # Quick Links (payment-links) do not carry our merchant_order_id onto the Paymob
+    # order, so look the order up from the link id saved on the invoice first.
+    query = {"merchant_order_id": merchant_order_id(invoice_name)}
+    link_id = frappe.db.get_value("Sales Invoice", invoice_name, "payment_invoice_id")
+    if link_id and str(link_id).isdigit():
+        try:
+            lr = requests.get(PAYMENT_LINK_URL.format(link_id), headers=headers, timeout=15)
+        except Exception:
+            frappe.log_error(frappe.get_traceback(), f"Payment link inquiry failed for {invoice_name}")
+            return None, None, _("Could not reach Paymob")
+        if lr.status_code == 401:
+            frappe.cache().delete_value(AUTH_TOKEN_CACHE_KEY)
+        if lr.status_code >= 400:
+            frappe.log_error(
+                f"HTTP {lr.status_code}: {lr.text[:1000]}", f"Payment link lookup failed for {invoice_name}"
+            )
+            return None, None, _("Paymob returned HTTP {0}").format(lr.status_code)
+        order_id = (lr.json() or {}).get("order")
+        if not order_id:
+            return None, None, None  # link not opened / paid yet: no Paymob order
+        query = {"order_id": order_id}
     try:
         r = requests.post(
             INQUIRY_URL,
-            json={"merchant_order_id": merchant_order_id(invoice_name)},
-            headers={"Authorization": f"Bearer {auth_token}", "Content-Type": "application/json"},
+            json=query,
+            headers=headers,
             timeout=15,
         )
     except Exception:
