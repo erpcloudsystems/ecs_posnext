@@ -1145,7 +1145,7 @@ def _build_item_base_conditions(pos_profile_doc, item_group=None, exclude_varian
 	return conditions, join_params + where_params, extra_joins
 
 
-def _calculate_bundle_availability_bulk(bundle_codes, warehouse):
+def _calculate_product_bundle_availability_bulk(bundle_codes, warehouse):
 	"""
 	Calculate Product Bundle availability in bulk with component-based calculation.
 
@@ -1340,6 +1340,92 @@ def _calculate_bundle_availability_bulk(bundle_codes, warehouse):
 				bundle_availability[bundle_code] = min(bundle_availability[bundle_code], possible)
 
 	return bundle_availability
+
+
+def _calculate_combo_availability_bulk(item_codes, warehouse):
+    """How many of each POS combo (Item.combo_components) the stock allows.
+
+    Fixed parts limit by stock / qty; every required section needs enough stock across
+    its options. Components with a Product Bundle (CMB-...) are measured through it.
+    What ran out is left in frappe.local.combo_missing_parts {item_code: [names]}.
+    """
+    frappe.local.combo_missing_parts = {}
+    if not item_codes or not warehouse:
+        return {}
+    rows = frappe.get_all(
+        "Combo Component",
+        parent_doctype="Item",
+        filters={"parent": ["in", list(item_codes)], "parentfield": "combo_components"},
+        fields=["parent", "item_code", "item_name", "qty", "section_name",
+                "is_required", "is_fixed", "min_qty"],
+        order_by="parent, idx",
+        limit_page_length=0,
+    )
+    if not rows:
+        return {}
+    codes = list({r["item_code"] for r in rows if r.get("item_code")})
+    avail = dict(_calculate_product_bundle_availability_bulk(codes, warehouse))
+    plain = [c for c in codes if c not in avail]
+    tracked = frappe.get_all(
+        "Item", filters={"name": ["in", plain], "is_stock_item": 1}, pluck="name"
+    ) if plain else []
+    if tracked:
+        whs = [warehouse]
+        if frappe.db.get_value("Warehouse", warehouse, "is_group"):
+            whs = frappe.db.get_descendants("Warehouse", warehouse) or [warehouse]
+        for c in tracked:
+            avail[c] = 0
+        for b in frappe.get_all(
+            "Bin",
+            filters={"item_code": ["in", tracked], "warehouse": ["in", whs]},
+            fields=["item_code", "actual_qty", "reserved_qty"],
+        ):
+            avail[b.item_code] += flt(b.actual_qty) - flt(b.reserved_qty)
+    by_item = {}
+    for r in rows:
+        by_item.setdefault(r["parent"], []).append(r)
+    result, missing = {}, {}
+    for code, parts in by_item.items():
+        limits, short, sections = [], [], {}
+        for p in parts:
+            need = flt(p.qty) or 1
+            have = avail.get(p.item_code)  # None: not stock-tracked, never runs out
+            label = p.item_name or p.item_code
+            if p.is_fixed:
+                if have is not None:
+                    n = int(max(have, 0) // need)
+                    limits.append(n)
+                    if n <= 0:
+                        short.append(label)
+            elif p.is_required:
+                s = sections.setdefault(
+                    p.section_name or label,
+                    {"min": int(flt(p.min_qty) or 1), "total": 0, "free": False},
+                )
+                if have is None:
+                    s["free"] = True
+                else:
+                    s["total"] += int(max(have, 0) // need)
+        for name, s in sections.items():
+            if not s["free"]:
+                n = s["total"] // s["min"]
+                limits.append(n)
+                if n <= 0:
+                    short.append(name)
+        if limits:
+            result[code] = min(limits)
+            if result[code] <= 0 and short:
+                extra = [f"+{len(short) - 2}"] if len(short) > 2 else []
+                missing[code] = short[:2] + extra
+    frappe.local.combo_missing_parts = missing
+    return result
+
+
+def _calculate_bundle_availability_bulk(bundle_codes, warehouse):
+    """Product Bundles and POS combos (Item.combo_components) in one availability map."""
+    result = _calculate_product_bundle_availability_bulk(bundle_codes, warehouse)
+    result.update(_calculate_combo_availability_bulk(bundle_codes, warehouse))
+    return result
 
 
 def _get_bundle_warehouse_availability_bulk(bundle_codes, warehouses):
@@ -1785,6 +1871,9 @@ def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20,
 			# it means a Product Bundle definition exists for this item.
 			if item["item_code"] in bundle_availability_map:
 				item["is_bundle"] = True
+				parts = (getattr(frappe.local, "combo_missing_parts", None) or {}).get(item["item_code"])
+				if parts:
+					item["missing_parts"] = parts
 
 			# Add warehouse to item (needed for stock validation)
 			item["warehouse"] = effective_warehouse

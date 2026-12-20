@@ -492,6 +492,10 @@
 									<span class="font-semibold text-blue-600">{{ formatCurrency(item.rate || item.price_list_rate || 0) }}</span>
 									<span class="text-gray-400">/ {{ item.uom || item.stock_uom || __('Nos', null, 'UOM') }}</span>
 							</p>
+
+<p v-if="item.missing_parts?.length" dir="rtl" class="text-[10px] sm:text-xs font-semibold text-red-600 leading-tight whitespace-normal line-clamp-3" :title="item.missing_parts.join('، ')">
+        ناقص: {{ item.missing_parts.join('، ') }}
+</p>
 						</div>
 					</div>
 				</div>
@@ -686,6 +690,10 @@
 								>
 									{{ __('N/A') }}
 								</span>
+
+<div v-if="item.missing_parts?.length" class="mt-0.5 whitespace-normal text-[10px] sm:text-xs font-semibold text-red-600">
+        ناقص: {{ item.missing_parts.join('، ') }}
+</div>
 							</td>
 							<td class="hidden md:table-cell px-2 sm:px-3 py-2 whitespace-nowrap md:w-[80px]">
 								<div class="text-xs sm:text-sm text-gray-500">{{ item.uom || item.stock_uom || __('Nos', null, 'UOM') }}</div>
