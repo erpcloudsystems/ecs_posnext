@@ -90,6 +90,18 @@ def verify_cancel_manager(pos_profile=None, password=None):
 RETURN_HANDLING_METHODS = ("stock", "wastage", "loaded")
 
 
+def _record_item_handling(return_doc, method, item_methods):
+    """Write what was chosen for each returned item (stock / wastage / loaded) on its row."""
+    if not frappe.get_meta("Sales Invoice Item").has_field("custom_return_handling"):
+        return
+    for it in return_doc.get("items") or []:
+        value = item_methods.get(it.item_code, method) if method == "wastage" else method
+        if it.name and value in ("stock", "wastage", "loaded"):
+            it.custom_return_handling = value
+            frappe.db.set_value("Sales Invoice Item", it.name, "custom_return_handling",
+                                value, update_modified=False)
+
+
 def apply_return_handling(return_doc, handling):
     """Post the Stock Entry for a submitted return's chosen handling method.
 
@@ -106,7 +118,7 @@ def apply_return_handling(return_doc, handling):
     method = (handling.get("method") or "stock").strip().lower()
     if method not in RETURN_HANDLING_METHODS:
         frappe.throw(_("Unknown return handling method: {0}").format(method))
-    if method == "stock" or not return_doc.get("is_return") or return_doc.docstatus != 1:
+    if not return_doc.get("is_return") or return_doc.docstatus != 1:
         return None
     employee = handling.get("employee") or None
     if method == "loaded" and not employee:
@@ -128,6 +140,11 @@ def apply_return_handling(return_doc, handling):
 
     def _wasted(parent_code):
         return item_methods.get(parent_code, method) != "stock"
+
+    # Remember the choice per returned item, even when everything went back to stock.
+    _record_item_handling(return_doc, method, item_methods)
+    if method == "stock":
+        return None
 
     # What the return put back: its stock rows (in stock units), per item and warehouse.
     rows = {}
