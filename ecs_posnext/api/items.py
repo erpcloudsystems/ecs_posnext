@@ -1415,7 +1415,7 @@ def _calculate_combo_availability_bulk(item_codes, warehouse):
         if limits:
             result[code] = min(limits)
             if result[code] <= 0 and short:
-                extra = [f"+{len(short) - 2}"] if len(short) > 2 else []
+                extra = [f"و{len(short) - 2} \u0623\u062e\u0631\u0649"] if len(short) > 2 else []
                 missing[code] = short[:2] + extra
     frappe.local.combo_missing_parts = missing
     return result
