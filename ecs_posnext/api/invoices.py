@@ -640,6 +640,23 @@ def _should_block(pos_profile):
     return True
 
 
+def _stock_error_message(invoice_doc, errors):
+    """Short text for the cashier: which sold items cannot be made from the stock we have."""
+    short = {e["item_code"] for e in errors}
+    parents = {p.parent_item for p in (invoice_doc.get("packed_items") or []) if p.item_code in short}
+    names, seen = [], set()
+    for it in invoice_doc.items:
+        if it.item_code in seen:
+            continue
+        seen.add(it.item_code)
+        if it.item_code in parents or it.item_code in short:
+            names.append(it.get("item_name") or it.item_code)
+    if not names:
+        names = [frappe.get_cached_value("Item", c, "item_name") or c for c in sorted(short)]
+    more = f" (و{len(names) - 8} أصناف أخرى)" if len(names) > 8 else ""
+    return "الأصناف دي غير متاحة في المخزون: " + "، ".join(names[:8]) + more
+
+
 def _validate_stock_on_invoice(invoice_doc):
     """Validate stock availability before submission."""
     if invoice_doc.doctype == "Sales Invoice" and not cint(
@@ -664,7 +681,7 @@ def _validate_stock_on_invoice(invoice_doc):
 
     # Throw error if stock insufficient and blocking is enabled
     if errors and _should_block(invoice_doc.pos_profile):
-        frappe.throw(frappe.as_json({"errors": errors}), frappe.ValidationError)
+        frappe.throw(_stock_error_message(invoice_doc, errors), frappe.ValidationError)
 
 
 def _auto_set_return_batches(invoice_doc):
