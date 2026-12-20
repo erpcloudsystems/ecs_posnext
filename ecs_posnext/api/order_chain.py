@@ -252,6 +252,10 @@ def return_additions_with_order(doc, method=None):
 			# while the credit note carries the negative balance beside it, so a returned
 			# order still shows money owed.
 			ret.update_outstanding_for_self = 0
+			# Number the return R<addition number> (RM-20-1) instead of the copy of it
+			# that make_sales_return carries over.
+			if addition.custom_number_order:
+				ret.custom_number_order = f"R{addition.custom_number_order}"
 			# Stamp the shift doing the return, not the one that sold the addition: the
 			# refund leaves TODAY's drawer, so that is the shift whose cash it must move.
 			# The manager who approved the order's return approved its additions too.
