@@ -24,7 +24,11 @@ PAYMENT_LINK_MODE = "Paymob"
 TABBY_MODE = "Tabby"
 # Paymob payment-method IDs for Tabby (same as ecs_vim/posawesome).
 TABBY_PAYMENT_METHODS = [21373, 24013]
-INQUIRY_URL = "https://ksa.paymob.com/api/ecommerce/orders/transaction_inquiry"
+PAYMOB_BASE_URL = "https://ksa.paymob.com"
+INQUIRY_URL = f"{PAYMOB_BASE_URL}/api/ecommerce/orders/transaction_inquiry"
+AUTH_TOKEN_URL = f"{PAYMOB_BASE_URL}/api/auth/tokens"
+AUTH_TOKEN_CACHE_KEY = "ecs_posnext:paymob_auth_token"
+AUTH_TOKEN_TTL = 50 * 60  # Paymob auth tokens live 60 minutes
 BACKGROUND_CHECK_DAYS = 3
 
 
@@ -190,6 +194,32 @@ def handle_paymob_result(invoice_name, success, txn_id=None, source="webhook"):
     return False
 
 
+def _paymob_auth_token():
+    """Paymob auth token (from the API key in Paymob Settings Integration), cached.
+
+    Returns (token, error)."""
+    import requests
+
+    cache = frappe.cache()
+    token = cache.get_value(AUTH_TOKEN_CACHE_KEY)
+    if token:
+        return token, None
+    api_key = frappe.get_single("Paymob Settings Integration").get_password("api_key", raise_exception=False)
+    if not api_key:
+        return None, _("Paymob API key is not set in Paymob Settings Integration")
+    try:
+        r = requests.post(AUTH_TOKEN_URL, json={"api_key": api_key}, timeout=15)
+    except Exception:
+        frappe.log_error(frappe.get_traceback(), "Payment link: Paymob auth failed")
+        return None, _("Could not reach Paymob")
+    token = r.json().get("token") if r.status_code < 400 and r.text.strip().startswith("{") else None
+    if not token:
+        frappe.log_error(f"HTTP {r.status_code}: {r.text[:500]}", "Payment link: Paymob auth failed")
+        return None, _("Paymob login failed (HTTP {0}): check the API key").format(r.status_code)
+    cache.set_value(AUTH_TOKEN_CACHE_KEY, token, expires_in_sec=AUTH_TOKEN_TTL)
+    return token, None
+
+
 def _inquire(invoice_name):
     """Ask Paymob for the latest transaction of this invoice.
 
@@ -197,25 +227,29 @@ def _inquire(invoice_name):
       status = "Paid" | "Failed" | "Pending", or None when Paymob has no transaction yet
       error  = message when Paymob could not be asked (bad key, network, WAF ...)
 
+    transaction_inquiry needs a Bearer auth token from /api/auth/tokens (made with the
+    API key); the secret key ("Token sk_...") is for the Intention API and gets 401 here.
     Paymob's transaction_inquiry only accepts POST (a GET is rejected by its WAF
     with 403, which used to be read as "not paid yet" — so the check never worked).
     """
     import requests
 
-    secret_key = frappe.get_single("Paymob Settings Integration").get_password("secret_key", raise_exception=False)
-    if not secret_key:
-        return None, None, _("Paymob secret key is not set in Paymob Settings Integration")
+    auth_token, error = _paymob_auth_token()
+    if error:
+        return None, None, error
     try:
         r = requests.post(
             INQUIRY_URL,
             json={"merchant_order_id": merchant_order_id(invoice_name)},
-            headers={"Authorization": f"Token {secret_key}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {auth_token}", "Content-Type": "application/json"},
             timeout=15,
         )
     except Exception:
         frappe.log_error(frappe.get_traceback(), f"Payment link inquiry failed for {invoice_name}")
         return None, None, _("Could not reach Paymob")
 
+    if r.status_code == 401:
+        frappe.cache().delete_value(AUTH_TOKEN_CACHE_KEY)  # expired token: get a new one next time
     if r.status_code == 404:
         return None, None, None  # customer has not opened / paid the link yet
     if r.status_code >= 400:
