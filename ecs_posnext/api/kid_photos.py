@@ -37,16 +37,21 @@ def _photo_required_item_codes():
     "Membership", or an item group whose name contains Membership/Subscription.
     Only items with Ticket Settings count (the photo lands on the ticket), which
     also keeps service items like TICKET-RENEWAL / PARTY-DEPOSIT out.
+    Items with "Skip Kid Photo in POS" (Item.custom_skip_kid_photo) are left out:
+    the photo button still shows, but the invoice can be submitted without it.
     """
     return frappe.db.sql_list(
         """
         SELECT DISTINCT i.name
         FROM `tabItem` i
         JOIN `tabTicket Settings` ts ON ts.item = i.name
-        WHERE i.custom_item_type = 'Subscription'
-           OR i.custom_type_of_item_ = 'Membership'
-           OR i.item_group LIKE '%%Membership%%'
-           OR i.item_group LIKE '%%Subscription%%'
+        WHERE IFNULL(i.custom_skip_kid_photo, 0) = 0
+          AND (
+            i.custom_item_type = 'Subscription'
+            OR i.custom_type_of_item_ = 'Membership'
+            OR i.item_group LIKE '%%Membership%%'
+            OR i.item_group LIKE '%%Subscription%%'
+          )
         """
     )
 
