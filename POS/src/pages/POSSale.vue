@@ -841,7 +841,7 @@
 			>
 				<template #body-content>
 					<div class="py-3">
-						<p class="text-sm text-gray-700 whitespace-pre-line">
+						<p class="text-lg leading-relaxed text-gray-900 whitespace-pre-line">
 							{{ uiStore.errorDialogMessage || __("An unexpected error occurred.") }}
 						</p>
 						<div
