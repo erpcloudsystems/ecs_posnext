@@ -2985,6 +2985,19 @@ function completePayment() {
 		return
 	}
 
+	// A Delivery order must carry its delivery fee: the zone fetch runs in the background
+	// and used to fall back to a zero fee without telling anyone, so payment was collected
+	// for a total that left the fee out.
+	if (cartStore.orderType === "Delivery" && selectedTerritory.value) {
+		const charge = cartStore.deliveryCharge
+		if (charge?.load_failed || (charge?.territory && charge.territory !== selectedTerritory.value)) {
+			showWarning({
+				message: __("The delivery fee for the selected zone is not loaded. Please re-select the delivery zone and check the total before checkout."),
+			})
+			return
+		}
+	}
+
 	if (isTalabat.value && !referenceNumber.value) {
 		showWarning({
 			message: __(

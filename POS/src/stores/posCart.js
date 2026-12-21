@@ -664,6 +664,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				rate: 0,
 				name: null,
 				is_dummy: true,
+				load_failed: true,
 			}
 		}
 	}
