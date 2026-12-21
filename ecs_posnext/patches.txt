@@ -2,6 +2,7 @@
 # Patches added in this section will be executed before doctypes are migrated
 # Read docs to understand patches: https://frappeframework.com/docs/v14/user/en/database-migrations
 
+ecs_posnext.patches.create_posnext_administrator_role
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 ecs_posnext.patches.v1_7_0.reinstall_workspace
@@ -52,3 +53,4 @@ ecs_posnext.patches.setup_return_handling_accounts
 ecs_posnext.patches.rebuild_posnext_workspace
 ecs_posnext.patches.rebuild_posnext_sidebar
 ecs_posnext.patches.seed_pos_feature_access
+ecs_posnext.patches.refresh_posnext_navigation

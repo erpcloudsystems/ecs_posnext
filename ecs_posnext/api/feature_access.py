@@ -11,7 +11,7 @@ DEFAULT_FEATURES = {
     },
 }
 
-ALWAYS_ALLOWED = ("System Manager",)
+ALWAYS_ALLOWED = ("System Manager", "POSNext Administrator")
 
 
 def _allowed_roles(feature):

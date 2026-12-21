@@ -48,6 +48,7 @@ SECTIONS = [
         ("POS Offer", "DocType", "POS Offer"),
         ("POS Coupon", "DocType", "POS Coupon"),
         ("POS Packaging Rule", "DocType", "POS Packaging Rule"),
+        ("POS Feature Access", "DocType", "POS Feature Access"),
     ]),
     ("Products", [
         ("Item Manager", "URL", "/pos/item-manager"),
