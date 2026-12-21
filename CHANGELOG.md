@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Customer's Last Craftsman**
+  - New **scissors** icon in the POS management sidebar, directly below Reports. It opens a small dialog where the cashier types a customer's mobile number and gets back the name of the craftsman who served them last, and nothing else from the invoice
+  - The number is matched on its last 10 digits, so `01xxxxxxxxx`, `+20-01xxxxxxxxx` and Arabic-Indic digits all find the same customer. At least 10 digits are required, which keeps junk numbers like `1` or `0` (shared by dozens of customers) out. When several customers share the number, the latest invoice among them counts
+  - A craftsman is a Sales Person whose Employee has the `صنايعى` designation, the same definition the POS uses to hide craftsmen who are not on shift. The last visit is the latest submitted, non-return Sales Invoice, in any branch, with at least one craftsman, so a visit that was only a pedicure or a shampoo is skipped. When that visit had several craftsmen, all of them are shown
+  - Craftsmen are read from the item rows (`custom_sales_person`) and also from the Sales Team. 407 invoices from June to October carry them only on the Sales Team
+  - New endpoint `ecs_posnext.api.craftsmen.get_last_craftsman`, restricted to POSNext Cashier, Branch Manager and System Manager. It is in its own module so the running workers load it on first call without a restart
+- **Multiple Payment (part card, part cash)**
+  - New **Multiple Payment** button at the end of the Payment Method list in the payment dialog and One Page mode, for customers who pay part of an invoice by card and the rest in cash
+  - Opens a popup with the invoice total and one amount field per payment method (wallet and Customer Credit excluded). With two methods, as on every branch profile, typing one amount fills the other with the rest of the total
+  - **Confirm** is enabled only when the amounts add up to the total exactly and none is negative. The amounts replace whatever payment was entered, each method shows its amount on its button, and the cashier completes the sale as usual
+  - The Sales Invoice gets one payment row per method. The CIB Visa commission entry is still charged on the Visa row only, and the closing shift totals each mode separately, so no server change was needed
+  - The amounts are set directly rather than through the add-payment path, which in exact amount mode refuses a card amount below the remaining total. The physical-keyboard numpad is paused while the popup is open, so Enter on its buttons cannot complete the sale underneath
 - **Correct the Mode of Payment of a POS Invoice**
   - Invoice History rows now carry an **Update** action that switches a sale between cash and card (and back) after it was rung up — the case where the cashier hits the wrong tender button
   - A POS invoice settles itself on submit, so the payment row cannot be edited in place: the cash/bank GL entry, the Payment Entry and the CIB Visa commission Journal Entry were all posted against the old mode. The correction cancels the invoice, which lets every `on_cancel` hook reverse the documents it created, then submits an **amendment** (`amended_from`) identical in every other respect with a single payment row for the new mode, so the same code that posted the original chain posts the corrected one. Cash → Visa gains the 1.5% commission entry; Visa → Cash loses it
@@ -51,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - All existing payment dialog functionality (sales persons, payment methods, write-off, etc.) is preserved
 
 ### Fixed
+- **Phone Number Typed in Customer Search Went Into the Name Field**
+  - Searching a customer by phone, finding none and pressing **Add** opened the new-customer dialog with the number as the customer's name
+  - The search text now goes in the **mobile** field when it is a phone number (digits, optionally with `+`, spaces or dashes; Arabic-Indic digits are accepted and converted), leaving the name for the cashier to type. Any other text still pre-fills the name
+  - The number is stored with the country code like every number entered in the dialog (`+20-01xxxxxxxxx`)
+  - The search text is now applied each time the dialog opens. Previously, typing the same text again after closing the dialog opened it empty
 - **POS Attendance and Sales Persons Failed for Cashiers Without HR Permissions**
   - `POSNext Cashier` was granted no read permission on **Attendance** or **Shift Type**, so `get_employees` raised `PermissionError` and the Employee Attendance dialog could not load at all
   - The same Attendance read sits inside `get_sales_persons`, whose blanket `except Exception` turned the error into an empty list — so for a real cashier **every** sales person silently disappeared from the POS, not just craftsmen

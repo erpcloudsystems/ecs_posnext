@@ -566,10 +566,31 @@ const resetForm = () => {
 // Watchers
 // =============================================================================
 
-watch(
-	() => props.initialName,
-	(name) => name && (customerData.value.customer_name = name)
-)
+// Arabic-Indic (٠-٩) and Persian (۰-۹) digits, as typed on an Arabic keyboard
+const toLatinDigits = (text) =>
+	text
+		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+
+/**
+ * Pre-fill the form with what the cashier typed in the customer search before
+ * pressing Add. A phone number (digits, optionally with +, spaces or dashes)
+ * goes in the mobile field and leaves the name for the cashier to type;
+ * anything else is the name. Returns true when it filled the phone.
+ */
+const applyInitialText = (text) => {
+	const value = (text || "").trim()
+	if (!value) return false
+
+	const latin = toLatinDigits(value)
+	if (/^\+?[\d\s-]+$/.test(latin) && /\d/.test(latin)) {
+		phoneNumber.value = latin.replace(/[\s-]/g, "")
+		return true
+	}
+
+	customerData.value.customer_name = value
+	return false
+}
 
 // Pre-fill form when customer prop changes (edit mode)
 watch(
@@ -629,7 +650,21 @@ watch(
 	() => props.modelValue,
 	async (isOpen) => {
 		show.value = isOpen
-		isOpen ? await loadDialogData() : resetForm()
+		if (!isOpen) return resetForm()
+
+		// Applied on every open rather than when the search text changes, so
+		// typing the same text again after closing the dialog still fills it in
+		const phoneFromSearch = !isEditMode.value && applyInitialText(props.initialName)
+		try {
+			await loadDialogData()
+		} finally {
+			// The stored number carries the country code, which arrives with the
+			// POS Profile - build it once that is known
+			if (phoneFromSearch) {
+				if (!selectedCountryCode.value) selectedCountryCode.value = "+20"
+				updateMobileNumber()
+			}
+		}
 	}
 )
 

@@ -814,6 +814,29 @@
 									</svg>
 								</button>
 							</div>
+							<!-- Multiple Payment: share the total between the methods (part card,
+							     part cash) in one popup instead of tapping and typing per method -->
+							<button
+								v-if="splitPaymentMethods.length >= 2"
+								type="button"
+								@click="openSplitPayment"
+								:disabled="splitTotal <= 0 || isSubmitting"
+								:title="__('Pay part of the invoice with each payment method')"
+								:class="[
+									'inline-flex items-center rounded-lg border-2 transition-all font-medium select-none touch-manipulation',
+									inline
+										? 'gap-1 px-2 h-8 text-xs'
+										: isSmallMobile ? 'gap-0.5 px-1.5 h-7 text-[10px]' : 'gap-1 lg:gap-2 px-2.5 lg:px-4 h-8 text-xs lg:h-11 lg:text-sm',
+									splitTotal <= 0 || isSubmitting
+										? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60'
+										: isSplitPaymentApplied
+											? 'border-purple-500 bg-purple-50 text-purple-700'
+											: 'border-gray-200 bg-white hover:border-purple-400 hover:bg-purple-50 text-gray-700'
+								]"
+							>
+								<span :class="inline ? 'text-sm' : isSmallMobile ? 'text-xs' : 'text-sm lg:text-lg'">💵💳</span>
+								<span class="truncate">{{ __('Multiple Payment') }}</span>
+							</button>
 						</div>
 						<div v-else :class="['text-gray-500', isSmallMobile ? 'text-xs' : 'text-sm']">{{ __('No payment methods available') }}</div>
 
@@ -984,6 +1007,82 @@
 				<!-- End Right Column -->
 			</div>
 			<!-- End Two Column Layout -->
+
+			<!-- Multiple Payment popup: how much of the total goes on each method -->
+			<Dialog
+				v-model="showSplitPayment"
+				:options="{ title: __('Multiple Payment'), size: 'sm' }"
+			>
+				<template #body-content>
+					<div class="flex flex-col gap-3">
+						<div class="flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+							<span class="text-sm text-gray-600 text-start">{{ __('Grand Total') }}</span>
+							<span class="text-lg font-bold text-gray-900 text-end">{{ formatCurrency(splitTotal) }}</span>
+						</div>
+
+						<p class="text-xs text-gray-500 text-start">{{ __('Type how much is paid with each method') }}</p>
+
+						<label
+							v-for="method in splitPaymentMethods"
+							:key="method.mode_of_payment"
+							class="flex items-center gap-3"
+						>
+							<span class="flex items-center gap-2 flex-1 min-w-0 text-sm font-medium text-gray-700 text-start">
+								<span class="text-lg">{{ getPaymentIcon(method.type) }}</span>
+								<span class="truncate">{{ __(method.mode_of_payment) }}</span>
+							</span>
+							<input
+								:ref="(el) => setSplitInputRef(method.mode_of_payment, el)"
+								:value="splitAmounts[method.mode_of_payment]"
+								@input="onSplitAmountInput(method.mode_of_payment, $event.target.value)"
+								@focus="$event.target.select()"
+								@keydown.enter.prevent="confirmSplitPayment"
+								type="number"
+								inputmode="decimal"
+								min="0"
+								step="0.01"
+								placeholder="0"
+								class="w-36 h-10 rounded-lg border border-gray-300 px-3 text-end text-base font-semibold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							/>
+						</label>
+
+						<div
+							:class="[
+								'flex items-center justify-between gap-3 rounded-lg border p-2 text-sm font-medium',
+								canConfirmSplit
+									? 'bg-green-50 border-green-200 text-green-700'
+									: splitHasNegative || splitDifference < 0
+										? 'bg-red-50 border-red-200 text-red-700'
+										: 'bg-amber-50 border-amber-200 text-amber-700'
+							]"
+						>
+							<template v-if="splitHasNegative">
+								<span class="text-start">{{ __('Amounts cannot be negative') }}</span>
+							</template>
+							<template v-else-if="splitDifference > 0">
+								<span class="text-start">{{ __('Remaining') }}</span>
+								<span class="font-bold text-end">{{ formatCurrency(splitDifference) }}</span>
+							</template>
+							<template v-else-if="splitDifference < 0">
+								<span class="text-start">{{ __('Exceeds the invoice total by {0}', [formatCurrency(-splitDifference)]) }}</span>
+							</template>
+							<template v-else>
+								<span class="text-start">{{ __('Amounts match the invoice total') }}</span>
+							</template>
+						</div>
+					</div>
+				</template>
+				<template #actions>
+					<div class="flex justify-end gap-2">
+						<Button variant="subtle" @click="showSplitPayment = false">
+							{{ __('Cancel') }}
+						</Button>
+						<Button variant="solid" :disabled="!canConfirmSplit" @click="confirmSplitPayment">
+							{{ __('Confirm') }}
+						</Button>
+					</div>
+				</template>
+			</Dialog>
 		</template>
 	</component>
 </template>
@@ -1002,7 +1101,7 @@ import { applyPaymentReduction, applyPaymentTopUp, getPaymentIcon } from "@/util
 import { enqueueOperation } from "@/utils/offline/operations"
 import { offlineWorker } from "@/utils/offline/workerClient"
 import { logger } from "@/utils/logger"
-import { Dialog, createResource, call } from "frappe-ui"
+import { Button, Dialog, createResource, call } from "frappe-ui"
 import { computed, h, onMounted, ref, watch, nextTick } from "vue"
 import { useToast } from "@/composables/useToast"
 import { usePaymentNumpad } from "@/composables/usePaymentNumpad"
@@ -1130,6 +1229,9 @@ const paymentMethods = ref([])
 const loadingPaymentMethods = ref(false)
 const lastSelectedMethod = ref(null)
 const customAmount = ref("")
+// Multiple Payment popup: amount typed per mode of payment, keyed by its name
+const showSplitPayment = ref(false)
+const splitAmounts = ref({})
 const paymentEntries = ref([])
 const customerCredit = ref([])
 const customerBalance = ref({
@@ -1258,7 +1360,9 @@ const {
 	numpadClear,
 	setNumpadValue,
 } = usePaymentNumpad({
-	isEnabled: computed(() => props.modelValue), // Only enabled when dialog is open
+	// Only enabled when the dialog is open, and not while the Multiple Payment
+	// popup is: Enter on its buttons would otherwise complete the sale underneath
+	isEnabled: computed(() => props.modelValue && !showSplitPayment.value),
 	onEnter: handleNumpadEnter,
 })
 
@@ -2116,6 +2220,7 @@ function initPaymentState() {
 	// Reset state (but NOT customerBalance - it's pre-fetched)
 	paymentEntries.value = []
 	customAmount.value = ""
+	showSplitPayment.value = false
 	numpadClear()
 	lastSelectedMethod.value = null
 	customerCredit.value = []
@@ -2849,6 +2954,134 @@ function removePaymentMethod(methodName) {
 		lastSelectedMethod.value = null
 	}
 	log.debug("[PaymentDialog] Removed payment method:", methodName)
+}
+
+// ===========================================
+// Multiple Payment
+// One popup to pay the invoice part with one method and part with another
+// (part card, part cash): the cashier types how much goes on each, and the
+// amounts replace whatever payment was there. Each becomes its own row in
+// the invoice's payments table.
+// ===========================================
+
+// The regular tenders. Wallet points are capped by the customer's balance
+// and Customer Credit by their credit, so neither fits a "type how much goes
+// on each" split.
+const splitPaymentMethods = computed(() =>
+	filteredPaymentMethods.value.filter(
+		(method) => !isWalletPaymentMethod(method.mode_of_payment),
+	),
+)
+
+const splitTotal = computed(() => roundCurrency(props.grandTotal))
+
+function parseSplitAmount(value) {
+	const amount = Number.parseFloat(value)
+	return Number.isFinite(amount) ? roundCurrency(amount) : 0
+}
+
+const splitHasNegative = computed(() =>
+	splitPaymentMethods.value.some(
+		(method) => parseSplitAmount(splitAmounts.value[method.mode_of_payment]) < 0,
+	),
+)
+
+// Positive: still to be placed on a method. Negative: typed more than the total.
+const splitDifference = computed(() => {
+	const entered = splitPaymentMethods.value.reduce(
+		(sum, method) => sum + parseSplitAmount(splitAmounts.value[method.mode_of_payment]),
+		0,
+	)
+	return roundCurrency(splitTotal.value - entered)
+})
+
+// The amounts must cover the total exactly: a card cannot give change, and
+// a split that falls short would leave the invoice part unpaid.
+const canConfirmSplit = computed(
+	() => splitTotal.value > 0 && !splitHasNegative.value && splitDifference.value === 0,
+)
+
+// Highlights the button while the invoice is paid with more than one method
+const isSplitPaymentApplied = computed(() => {
+	const modes = new Set(
+		paymentEntries.value
+			.filter((entry) => !entry.is_customer_credit && (entry.amount || 0) > 0)
+			.map((entry) => entry.mode_of_payment),
+	)
+	return modes.size > 1
+})
+
+const splitInputRefs = {}
+function setSplitInputRef(mode, el) {
+	if (el) splitInputRefs[mode] = el
+	else delete splitInputRefs[mode]
+}
+
+function openSplitPayment() {
+	if (splitPaymentMethods.value.length < 2 || splitTotal.value <= 0) return
+
+	// Start from what is already on each method, so re-opening the popup edits
+	// the current split. In One Page mode that is the whole total on the
+	// default method: typing the card part then leaves the rest on cash.
+	const amounts = {}
+	for (const method of splitPaymentMethods.value) {
+		const current = roundCurrency(getMethodTotal(method.mode_of_payment))
+		amounts[method.mode_of_payment] = current > 0 ? current : ""
+	}
+	splitAmounts.value = amounts
+	showSplitPayment.value = true
+
+	// The usual case is "this much on the card, the rest in cash", so put the
+	// cursor on the first non-cash method once the popup has rendered
+	const focusMethod =
+		splitPaymentMethods.value.find((method) => !isCashPaymentMethod(method)) ||
+		splitPaymentMethods.value[0]
+	nextTick(() => {
+		setTimeout(() => splitInputRefs[focusMethod.mode_of_payment]?.focus(), 50)
+	})
+}
+
+// With two methods, typing one amount fills the other with what is left of
+// the total. With more, the remainder is shown and the cashier places it.
+function onSplitAmountInput(mode, value) {
+	splitAmounts.value[mode] = value
+
+	const methods = splitPaymentMethods.value
+	if (methods.length !== 2) return
+
+	const other = methods.find((method) => method.mode_of_payment !== mode)
+	const rest = roundCurrency(splitTotal.value - parseSplitAmount(value))
+	splitAmounts.value[other.mode_of_payment] = rest > 0 ? rest : 0
+}
+
+function confirmSplitPayment() {
+	if (!canConfirmSplit.value) return
+
+	const entries = []
+	for (const method of splitPaymentMethods.value) {
+		const amount = parseSplitAmount(splitAmounts.value[method.mode_of_payment])
+		if (amount <= 0) continue
+		entries.push({
+			mode_of_payment: method.mode_of_payment,
+			amount,
+			type: method.type || __("Cash"),
+			is_wallet_payment: false,
+			// Typed by the cashier, not taken from the total: if a discount is
+			// applied afterwards it comes off the card part, and the cash
+			// handed over stays put (see isReducibleEntry)
+			auto_filled: false,
+		})
+	}
+
+	// Set directly rather than through addCustomPayment: in exact amount mode
+	// that refuses a card amount below the remaining total, which is exactly
+	// what a split needs to record first
+	paymentEntries.value = entries
+	lastSelectedMethod.value = null
+	customAmount.value = ""
+	numpadClear()
+	showSplitPayment.value = false
+	log.debug("[PaymentDialog] Multiple payment applied:", entries)
 }
 
 // Additional discount handlers

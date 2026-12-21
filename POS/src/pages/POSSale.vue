@@ -738,6 +738,9 @@
 			<!-- Reports -->
 			<POSReports v-model="showReports" :pos-profile="shiftStore.profileName" :branch="shiftStore.profileBranch" />
 
+			<!-- Customer's Last Craftsman -->
+			<LastCraftsmanDialog v-model="showLastCraftsman" />
+
 			<!-- Invoice Detail Dialog -->
 			<InvoiceDetailDialog
 				v-model="showInvoiceDetail"
@@ -1088,6 +1091,7 @@ import DailyPaymentManagement from "@/components/daily_payment/DailyPaymentManag
 import TrackInvoices from "@/components/daily_payment/TrackInvoices.vue";
 import EmployeeAttendance from "@/components/daily_payment/EmployeeAttendance.vue";
 import POSReports from "@/components/reports/POSReports.vue";
+import LastCraftsmanDialog from "@/components/reports/LastCraftsmanDialog.vue";
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue";
 import { useCashDrawer } from "@/composables/useCashDrawer";
 import { useRealtimeStock } from "@/composables/useRealtimeStock";
@@ -1208,6 +1212,9 @@ const showEmployeeAttendance = ref(false);
 
 // Reports dialog
 const showReports = ref(false);
+
+// Customer's Last Craftsman dialog
+const showLastCraftsman = ref(false);
 
 // Invoice Detail dialog
 const showInvoiceDetail = ref(false);
@@ -2713,6 +2720,8 @@ function handleManagementMenuClick(menuItem) {
 		showEmployeeAttendance.value = true;
 	} else if (menuItem === "reports") {
 		showReports.value = true;
+	} else if (menuItem === "last-craftsman") {
+		showLastCraftsman.value = true;
 	}
 }
 
