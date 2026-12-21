@@ -104,13 +104,38 @@
 							<option value="">{{ __("Day") }}</option>
 							<option v-for="d in daysInSelectedMonth" :key="d" :value="d">{{ d }}</option>
 						</select>
-						<select
-							v-model="birthMonth"
-							class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-						>
-							<option value="">{{ __("Month") }}</option>
-							<option v-for="m in MONTHS" :key="m.value" :value="m.value">{{ m.label }}</option>
-						</select>
+						<!-- Month picker: month number with the Arabic month name under it -->
+						<div class="relative flex-1" ref="monthPickerRef">
+							<button
+								type="button"
+								@click="showMonthPicker = !showMonthPicker"
+								@keydown.escape="showMonthPicker = false"
+								class="w-full h-full flex flex-col items-center justify-center px-3 py-1 border border-gray-300 rounded-lg text-sm bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<template v-if="selectedMonth">
+									<span class="font-semibold text-gray-900 leading-tight">{{ selectedMonth.value }}</span>
+									<span class="text-xs text-gray-500 leading-tight">{{ selectedMonth.name }}</span>
+								</template>
+								<span v-else class="text-gray-500">{{ __("Month") }}</span>
+							</button>
+							<div
+								v-if="showMonthPicker"
+								class="absolute end-0 z-50 mt-1 w-72 p-2 grid grid-cols-4 gap-1 bg-white rounded-lg shadow-lg border border-gray-200"
+							>
+								<button
+									v-for="m in MONTHS"
+									:key="m.value"
+									type="button"
+									@click="selectMonth(m.value)"
+									@keydown.escape="showMonthPicker = false"
+									class="flex flex-col items-center py-2 rounded-md hover:bg-gray-50 transition-colors"
+									:class="{ 'bg-blue-50 ring-1 ring-blue-500': birthMonth === m.value }"
+								>
+									<span class="text-base font-semibold text-gray-900 leading-tight">{{ m.value }}</span>
+									<span class="text-xs text-gray-500 leading-tight mt-0.5">{{ m.name }}</span>
+								</button>
+							</div>
+						</div>
 					</div>
 				</div>
 
@@ -256,10 +281,18 @@ const countrySearchRef = ref(null)
 // Birthday is day + month only; stored on Customer.custom_birthday as "DD-MM"
 const birthDay = ref("")
 const birthMonth = ref("")
+// Shown as the month number with the Arabic name under it, whatever the UI language
 const MONTHS = [
-	"January", "February", "March", "April", "May", "June",
-	"July", "August", "September", "October", "November", "December",
-].map((name, i) => ({ value: String(i + 1).padStart(2, "0"), label: __(name) }))
+	"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+	"يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+].map((name, i) => ({ value: String(i + 1).padStart(2, "0"), name }))
+const showMonthPicker = ref(false)
+const monthPickerRef = ref(null)
+const selectedMonth = computed(() => MONTHS.find((m) => m.value === birthMonth.value))
+const selectMonth = (value) => {
+	birthMonth.value = value
+	showMonthPicker.value = false
+}
 // Feb allows 29 since there is no year
 const MONTH_LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
@@ -335,6 +368,9 @@ const handleClickOutside = (event) => {
 	if (dropdownRef.value && !dropdownRef.value.contains(event.target)) {
 		showCountryDropdown.value = false
 		countrySearchQuery.value = ""
+	}
+	if (monthPickerRef.value && !monthPickerRef.value.contains(event.target)) {
+		showMonthPicker.value = false
 	}
 }
 
@@ -560,6 +596,7 @@ const resetForm = () => {
 	selectedCountryCode.value = ""
 	phoneNumber.value = ""
 	setBirthdayFromValue("")
+	showMonthPicker.value = false
 }
 
 // =============================================================================
