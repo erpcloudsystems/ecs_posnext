@@ -117,6 +117,12 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 	// A site's own app can turn POS returns off (posnext_disable_returns hook);
 	// returns are then made from the Sales Invoice in the Desk only.
 	const returnsDisabled = computed(() => Boolean(settings.value.disable_returns))
+	// POS screens a site's own app turns on with a hook (posnext_<name> = True,
+	// see SITE_FEATURE_HOOKS in api/utilities.py); without it the POS stays as it was
+	const lastCraftsmanEnabled = computed(() => Boolean(settings.value.enable_last_craftsman))
+	const multiplePaymentEnabled = computed(() => Boolean(settings.value.enable_multiple_payment))
+	const searchNumberToMobile = computed(() => Boolean(settings.value.enable_search_number_to_mobile))
+	const arabicBirthdayMonths = computed(() => Boolean(settings.value.enable_arabic_birthday_months))
 	// "Return Invoice" keeps the original invoice and creates a credit note against it;
 	// "Cancel & Amend" cancels the original and re-creates it without the returned items
 	const returnMode = computed(() => settings.value.return_mode || "Cancel & Amend")
@@ -413,6 +419,10 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 		allowCustomerCreditPayment,
 		allowReturn,
 		returnsDisabled,
+		lastCraftsmanEnabled,
+		multiplePaymentEnabled,
+		searchNumberToMobile,
+		arabicBirthdayMonths,
 		returnMode,
 		allowWriteOffChange,
 		allowPartialPayment,

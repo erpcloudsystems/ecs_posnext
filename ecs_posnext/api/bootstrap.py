@@ -30,7 +30,7 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Coalesce
 
 from ecs_posnext.api.constants import POS_SETTINGS_FIELDS, DEFAULT_POS_SETTINGS
-from ecs_posnext.api.utilities import returns_disabled
+from ecs_posnext.api.utilities import returns_disabled, site_feature_settings
 
 
 @frappe.whitelist()
@@ -217,6 +217,7 @@ def _get_pos_settings(pos_profile_doc):
 		) else 0
 		settings["disable_rounded_total"] = pos_profile_doc.disable_rounded_total or 0
 		settings["disable_returns"] = 1 if returns_disabled() else 0
+		settings.update(site_feature_settings())
 
 		return settings
 	except Exception:

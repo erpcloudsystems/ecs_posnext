@@ -116,3 +116,29 @@ def returns_disabled():
 	"""True when an installed app turns POS returns off with the
 	``posnext_disable_returns = True`` hook (returns then go through the Desk only)."""
 	return any(frappe.get_hooks("posnext_disable_returns"))
+
+
+# POS screens a site's own app turns on with a hook in its hooks.py, for example
+# ``posnext_last_craftsman = True``. Sites without the hook keep the POS as it was.
+SITE_FEATURE_HOOKS = {
+	# Scissors icon under Reports: a customer's last visits with a craftsman
+	"last_craftsman": "posnext_last_craftsman",
+	# Multiple Payment button in the payment dialog (part card, part cash)
+	"multiple_payment": "posnext_multiple_payment",
+	# A number typed in the customer search goes to the mobile field on Add
+	"search_number_to_mobile": "posnext_search_number_to_mobile",
+	# Birthday month picked from a grid: month number with its Arabic name
+	"arabic_birthday_months": "posnext_arabic_birthday_months",
+}
+
+
+def site_feature_enabled(feature):
+	"""True when an installed app turns ``feature`` on with its hook (see SITE_FEATURE_HOOKS)."""
+	return any(frappe.get_hooks(SITE_FEATURE_HOOKS[feature]))
+
+
+def site_feature_settings():
+	"""``enable_<feature>`` flags (0/1) for every SITE_FEATURE_HOOKS entry, sent with the POS settings."""
+	return {
+		f"enable_{feature}": 1 if site_feature_enabled(feature) else 0 for feature in SITE_FEATURE_HOOKS
+	}

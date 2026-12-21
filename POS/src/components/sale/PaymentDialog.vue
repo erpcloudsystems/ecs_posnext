@@ -817,7 +817,7 @@
 							<!-- Multiple Payment: share the total between the methods (part card,
 							     part cash) in one popup instead of tapping and typing per method -->
 							<button
-								v-if="splitPaymentMethods.length >= 2"
+								v-if="settingsStore.multiplePaymentEnabled && splitPaymentMethods.length >= 2"
 								type="button"
 								@click="openSplitPayment"
 								:disabled="splitTotal <= 0 || isSubmitting"

@@ -55,6 +55,12 @@ def get_last_craftsman(mobile_no=None):
                newest first, at most VISITS_SHOWN
     """
     from ecs_posnext.api.pos_profile import CRAFTSMAN_DESIGNATION
+    from ecs_posnext.api.utilities import site_feature_enabled
+
+    # Only for sites whose own app turns it on (posnext_last_craftsman hook): it
+    # relies on the custom_sales_person item field and the craftsman designation
+    if not site_feature_enabled("last_craftsman"):
+        frappe.throw(_("Customer's Last Craftsman is not enabled on this site."), frappe.PermissionError)
 
     if not set(LAST_CRAFTSMAN_ROLES) & set(frappe.get_roles()):
         frappe.throw(

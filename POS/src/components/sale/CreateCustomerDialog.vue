@@ -104,8 +104,17 @@
 							<option value="">{{ __("Day") }}</option>
 							<option v-for="d in daysInSelectedMonth" :key="d" :value="d">{{ d }}</option>
 						</select>
-						<!-- Month picker: month number with the Arabic month name under it -->
-						<div class="relative flex-1" ref="monthPickerRef">
+						<select
+							v-if="!settingsStore.arabicBirthdayMonths"
+							v-model="birthMonth"
+							class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+						>
+							<option value="">{{ __("Month") }}</option>
+							<option v-for="m in MONTHS" :key="m.value" :value="m.value">{{ m.label }}</option>
+						</select>
+						<!-- Month picker: month number with the Arabic month name under it
+						     (only where the site's app turns it on) -->
+						<div v-else class="relative flex-1" ref="monthPickerRef">
 							<button
 								type="button"
 								@click="showMonthPicker = !showMonthPicker"
@@ -235,6 +244,7 @@ import { usePOSPermissions } from "@/composables/usePermissions"
 import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
 import { useCustomerSearchStore } from "@/stores/customerSearch"
+import { usePOSSettingsStore } from "@/stores/posSettings"
 import { logger } from "@/utils/logger"
 import { enqueueOperation } from "@/utils/offline/operations"
 import { isOffline } from "@/utils/offline/sync"
@@ -249,6 +259,7 @@ const log = logger.create("CreateCustomerDialog")
 
 const countriesStore = useCountriesStore()
 const customerSearchStore = useCustomerSearchStore()
+const settingsStore = usePOSSettingsStore()
 const { canCreateCustomer } = usePOSPermissions()
 const { showSuccess, showError } = useToast()
 
@@ -281,11 +292,16 @@ const countrySearchRef = ref(null)
 // Birthday is day + month only; stored on Customer.custom_birthday as "DD-MM"
 const birthDay = ref("")
 const birthMonth = ref("")
-// Shown as the month number with the Arabic name under it, whatever the UI language
-const MONTHS = [
+// label: the month name in the UI language (dropdown). name: the Arabic name, shown
+// under the month number in the grid whatever the UI language
+const ARABIC_MONTH_NAMES = [
 	"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
 	"يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-].map((name, i) => ({ value: String(i + 1).padStart(2, "0"), name }))
+]
+const MONTHS = [
+	"January", "February", "March", "April", "May", "June",
+	"July", "August", "September", "October", "November", "December",
+].map((label, i) => ({ value: String(i + 1).padStart(2, "0"), label: __(label), name: ARABIC_MONTH_NAMES[i] }))
 const showMonthPicker = ref(false)
 const monthPickerRef = ref(null)
 const selectedMonth = computed(() => MONTHS.find((m) => m.value === birthMonth.value))
@@ -629,6 +645,15 @@ const applyInitialText = (text) => {
 	return false
 }
 
+// Sites without the posnext_search_number_to_mobile hook keep the POS as it was:
+// what was typed in the search goes to the name when the search text changes
+watch(
+	() => props.initialName,
+	(name) => {
+		if (!settingsStore.searchNumberToMobile && name) customerData.value.customer_name = name
+	}
+)
+
 // Pre-fill form when customer prop changes (edit mode)
 watch(
 	() => props.customer,
@@ -689,9 +714,11 @@ watch(
 		show.value = isOpen
 		if (!isOpen) return resetForm()
 
+		// Where the site's app turns it on (posnext_search_number_to_mobile hook).
 		// Applied on every open rather than when the search text changes, so
 		// typing the same text again after closing the dialog still fills it in
-		const phoneFromSearch = !isEditMode.value && applyInitialText(props.initialName)
+		const phoneFromSearch =
+			settingsStore.searchNumberToMobile && !isEditMode.value && applyInitialText(props.initialName)
 		try {
 			await loadDialogData()
 		} finally {

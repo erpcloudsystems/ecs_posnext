@@ -88,8 +88,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `ORDER BY modified DESC` and fixed price selection logic to ensure the most recently updated price is returned when multiple valid prices exist for the same item/price list/UOM (prevents older prices from overwriting newer ones)
 
 ### Changed
+- **Client-specific POS screens are off unless the site's app turns them on**
+  - ecs_posnext is shared by several clients. Four screens made for one client are now switched by hooks that a site's own app sets in its `hooks.py`; on a site without the hook the POS looks and behaves as it did before them:
+    - `posnext_last_craftsman`: the scissors icon (Customer's Last Craftsman). Without it the icon is hidden and `get_last_craftsman` refuses the call, since it relies on the `custom_sales_person` item field and the `صنايعى` designation
+    - `posnext_multiple_payment`: the Multiple Payment button in the payment dialog
+    - `posnext_search_number_to_mobile`: a number typed in the customer search goes to the mobile field on Add. Without it the text goes to the name, set when the search text changes, as before
+    - `posnext_arabic_birthday_months`: the birthday month grid with Arabic names. Without it the Month field is the earlier dropdown with month names in the UI language
+  - `api/utilities.py`: `SITE_FEATURE_HOOKS`, `site_feature_enabled(feature)` and `site_feature_settings()`. The flags reach the screen as `enable_last_craftsman`, `enable_multiple_payment`, `enable_search_number_to_mobile` and `enable_arabic_birthday_months` in the POS settings (`bootstrap._get_pos_settings` and `POS Settings.get_pos_settings`, next to `disable_returns`), read through the `posSettings` store
 - **Customer birthday month picker** (`CreateCustomerDialog.vue`)
-  - The Month dropdown of the Birthday field in the POS create / edit customer dialog is now a button that opens a 4 × 3 grid of the 12 months. Each month shows its number (`01` to `12`) with its Arabic name under it (يناير … ديسمبر), whatever the UI language; the button shows the chosen month the same way
+  - Where `posnext_arabic_birthday_months` is on, the Month dropdown of the Birthday field in the POS create / edit customer dialog is a button that opens a 4 × 3 grid of the 12 months. Each month shows its number (`01` to `12`) with its Arabic name under it (يناير … ديسمبر), whatever the UI language; the button shows the chosen month the same way
   - The grid closes on a pick, on Escape and on a click outside it, and when the dialog is reset. The Day dropdown is unchanged
   - The value is still stored on `Customer.custom_birthday` as `DD-MM`. With no "empty month" entry any more, a birthday is cleared by setting the Day back to empty, which already saves no birthday
 - **PaymentDialog.vue UI Refinements**

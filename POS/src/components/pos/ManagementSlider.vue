@@ -123,8 +123,9 @@
 			</div>
 		</button>
 
-		<!-- Customer's Last Craftsman -->
+		<!-- Customer's Last Craftsman (only where the site's app turns it on) -->
 		<button
+			v-if="settingsStore.lastCraftsmanEnabled"
 			@click="handleMenuClick('last-craftsman')"
 			:class="[
 				'w-12 h-12 rounded-lg flex items-center justify-center transition-all relative group',
@@ -169,8 +170,10 @@
 import { FeatherIcon } from "frappe-ui"
 import { ref } from "vue"
 import { isAdministrator } from "@/data/session"
+import { usePOSSettingsStore } from "@/stores/posSettings"
 
 const emit = defineEmits(["menu-clicked"])
+const settingsStore = usePOSSettingsStore()
 
 const activeMenu = ref("")
 

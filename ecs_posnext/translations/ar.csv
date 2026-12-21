@@ -1660,3 +1660,4 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Additional discount cannot be negative","الخصم الإضافي لا يمكن أن يكون بالسالب",""
 "Returns are not allowed from POS. Create the return from the Sales Invoice in the Desk.","المرتجع مش مسموح من نقطة البيع. اعمل المرتجع من فاتورة المبيعات في النظام.",""
 "Return Not Allowed","المرتجع غير مسموح",""
+"Customer's Last Craftsman is not enabled on this site.","ميزة آخر صنايعي للعميل غير مفعلة على هذا الموقع.",""
