@@ -469,6 +469,14 @@
 						</p>
 					</div>
 
+					<!-- Delivery fee nobody paid: cancelled with the return, nothing to choose -->
+					<div v-if="feeNotCollected" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4">
+						<p class="text-sm font-bold text-amber-900">
+							{{ __('The delivery fee was not paid. It is cancelled when the whole order is returned.') }}
+							({{ formatCurrency(deliveryFee.amount) }})
+						</p>
+					</div>
+
 					<!-- Delivery fee: refunded only when the user chooses to -->
 					<div v-if="canRefundDeliveryFee" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4">
 						<label class="flex items-start gap-3 cursor-pointer">
@@ -986,10 +994,19 @@ const addToCustomerCredit = ref(false)
 const deliveryFee = ref(null)
 const refundDeliveryFee = ref(false)
 const canRefundDeliveryFee = computed(
-	() => !!deliveryFee.value && !deliveryFee.value.already_refunded,
+	() =>
+		!!deliveryFee.value &&
+		!deliveryFee.value.already_refunded &&
+		deliveryFee.value.collected !== false,
 )
 const refundDeliveryFeeActive = computed(
 	() => canRefundDeliveryFee.value && refundDeliveryFee.value,
+)
+const feeNotCollected = computed(
+	() =>
+		!!deliveryFee.value &&
+		!deliveryFee.value.already_refunded &&
+		deliveryFee.value.collected === false,
 )
 
 // Autocomplete state
