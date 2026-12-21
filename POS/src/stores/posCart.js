@@ -508,6 +508,9 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// only the matching lines (same convention as posOfferEngine's Item
 			// Price offers), instead of the Grand-Total-level applyDiscount() below.
 			applyItemCodeDiscount(discount.itemCodes, discount.itemDiscountPercentage)
+			// applyDiscount() is skipped here, so set coupon_code ourselves: it is what
+			// makes the backend validate the coupon and count its use on submit.
+			couponCode.value = discount.code || discount.name
 		} else {
 			applyDiscount(discount)
 		}
@@ -543,6 +546,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			couponCode.value = null
 		} else if (appliedCoupon.value?.scope === "items") {
 			clearItemCodeDiscount(appliedCoupon.value.itemCodes)
+			couponCode.value = null
 		} else {
 			removeDiscount()
 		}

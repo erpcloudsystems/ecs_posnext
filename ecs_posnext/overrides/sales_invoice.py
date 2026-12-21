@@ -84,6 +84,24 @@ class CustomSalesInvoice(SalesInvoice):
 			return False
 		return super().counts_coupon_use()
 
+	def get_invalid_links(self, is_submittable=False, prefetched=None):
+		"""
+		Accept a POS Coupon code in coupon_code.
+
+		coupon_code is a Link to ERPNext's "Coupon Code", but the POS stores a
+		"POS Coupon" code there (see counts_coupon_use). Without this, an invoice
+		carrying such a code fails to save with "Could not find Coupon Code".
+		"""
+		# Frappe clears a link it cannot find, so read the code before it runs.
+		coupon_code = self.get("coupon_code")
+		invalid_links, cancelled_links = super().get_invalid_links(
+			is_submittable=is_submittable, prefetched=prefetched
+		)
+		if coupon_code and frappe.db.exists("POS Coupon", {"coupon_code": coupon_code}):
+			invalid_links = [link for link in invalid_links if link[0] != "coupon_code"]
+			self.coupon_code = coupon_code
+		return invalid_links, cancelled_links
+
 	def before_submit(self):
 		super().before_submit()
 		self.validate_not_partly_paid()
