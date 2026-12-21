@@ -7,6 +7,7 @@
  "field_order": [
   "feature_key",
   "title",
+  "enforced",
   "section_roles",
   "roles",
   "description"
@@ -14,18 +15,20 @@
  "fields": [
   {
    "fieldname": "feature_key",
-   "fieldtype": "Data",
+   "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "Feature Key",
+   "label": "Feature",
    "reqd": 1,
    "set_only_once": 1,
-   "unique": 1
+   "unique": 1,
+   "options": ""
   },
   {
    "fieldname": "title",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Title"
+   "label": "Title",
+   "read_only": 1
   },
   {
    "fieldname": "section_roles",
@@ -42,7 +45,16 @@
   {
    "fieldname": "description",
    "fieldtype": "Small Text",
-   "label": "Description"
+   "label": "Description",
+   "read_only": 1
+  },
+  {
+   "fieldname": "enforced",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Enforced by the Code",
+   "description": "Off means the code does not check this feature yet, so changing its roles has no effect."
   }
  ],
  "index_web_pages_for_search": 1,

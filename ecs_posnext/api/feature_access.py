@@ -49,3 +49,42 @@ def features_for_user(user=None):
 @frappe.whitelist()
 def get_feature_access():
     return features_for_user()
+
+
+# POS pages and features that can be given to roles. "enforced" means the code already checks the
+# feature (it is in DEFAULT_FEATURES); the others are listed so they can be set up, and they are
+# wired to the code one by one.
+_OTHER_FEATURES = [
+    ("all_orders", "All Orders"),
+    ("complete_orders", "Complete Orders"),
+    ("complaints", "Complaints"),
+    ("dispatcher", "Dispatcher"),
+    ("live_orders", "Live Orders"),
+    ("kds_stations", "Kitchen Stations"),
+    ("kds_assembly", "Assembly"),
+    ("kds_totals", "KDS Totals"),
+    ("item_manager", "Item Manager"),
+    ("product_editor", "Product Editor"),
+    ("branch_return_approval", "Branch Return Approval"),
+    ("call_center_return_approval", "Call Center Return Approval"),
+    ("coupon_approval", "Coupon Approval"),
+    ("return_orders", "Return Orders"),
+]
+
+
+def get_catalog():
+    catalog = [
+        {"key": key, "title": data["title"], "description": data["description"], "enforced": 1}
+        for key, data in DEFAULT_FEATURES.items()
+    ]
+    for key, title in _OTHER_FEATURES:
+        if key not in DEFAULT_FEATURES:
+            catalog.append(
+                {"key": key, "title": title, "description": f"Use {title}.", "enforced": 0}
+            )
+    return catalog
+
+
+@frappe.whitelist()
+def get_feature_catalog():
+    return get_catalog()
