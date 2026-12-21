@@ -36,7 +36,7 @@ Eight strings: the title, labels, the two empty-result messages and the two serv
 - **Craftsman = `صنايعى` designation only.** A pedicure-only or shampoo-only visit is skipped and the lookup goes back to the last visit that had a craftsman.
 - **All branches**, not only the cashier's.
 - **Several craftsmen on the last visit:** all names are shown. This happens on about 6% of invoices.
-- **Nothing from the invoice is shown**: no number, date, branch, amount or services.
+- **Nothing from the invoice is shown**: no number, date, branch, amount or services. (Superseded by the update below: the date is now shown.)
 - **Current designation:** the employee's designation is read as it is now, so someone who has since moved out of `صنايعى` no longer counts for older visits.
 
 ## Files Modified
@@ -59,3 +59,21 @@ Ran against the site data from a standalone script:
 - **Live server:** returns 403 for the new method as a guest, against 417 for a nonexistent one, so the workers loaded the new module without a restart.
 - **Lint and build:** `biome lint` is clean on the new dialog and the sidebar, and `yarn build` passes.
 - **Not yet tried by hand in the POS.**
+
+## Update: last 5 visits with the date
+Asked on 2026-12-14 after the first version: show the invoice date next to the craftsman and list the customer's last 5 invoices. The code was written that day, but the session ended (usage limit) while it was being tested. It stayed on the Development bench only until it was tested, documented and pushed on 2026-12-21.
+
+### What changed
+- **`ecs_posnext/api/craftsmen.py`:** `get_last_craftsman` now returns `{customer_found, visits: [{date, craftsmen}]}`, newest first, at most `VISITS_SHOWN` (5) visits with a craftsman. Same rules as before: submitted, non-return Sales Invoices in any branch, craftsmen from item rows then Sales Team, invoices of every customer sharing the number taken together.
+- **`LastCraftsmanDialog.vue`:** a "Last Visits" list. Each row shows the craftsman name(s) and the invoice date as `DD/MM/YYYY`; the newest row is highlighted and marked "Last Visit". Two invoices on the same day are two rows.
+- **`ar.csv`:** "Last Visits" (آخر الزيارات) and "Last Visit" (آخر زيارة).
+
+### Decisions (agreed with the user)
+- Only the date and the name(s) come from each invoice: still no number, amount, branch or services.
+- Fewer than 5 visits shows what there is.
+
+### Verification (2026-12-21)
+Called on the site data as Administrator:
+- `+20-01020848432` and `01222138076` (the two numbers with the most invoices): 5 visits each, newest first, with dates and one craftsman per visit.
+- `01000000000`: `customer_found: false`, no visits.
+- The current bundle (built 2026-12-21) contains the new dialog. Still not tried by hand in the POS.

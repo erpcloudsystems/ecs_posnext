@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Customer's Last Craftsman**
-  - New **scissors** icon in the POS management sidebar, directly below Reports. It opens a small dialog where the cashier types a customer's mobile number and gets back the name of the craftsman who served them last, and nothing else from the invoice
-  - The number is matched on its last 10 digits, so `01xxxxxxxxx`, `+20-01xxxxxxxxx` and Arabic-Indic digits all find the same customer. At least 10 digits are required, which keeps junk numbers like `1` or `0` (shared by dozens of customers) out. When several customers share the number, the latest invoice among them counts
-  - A craftsman is a Sales Person whose Employee has the `صنايعى` designation, the same definition the POS uses to hide craftsmen who are not on shift. The last visit is the latest submitted, non-return Sales Invoice, in any branch, with at least one craftsman, so a visit that was only a pedicure or a shampoo is skipped. When that visit had several craftsmen, all of them are shown
+  - New **scissors** icon in the POS management sidebar, directly below Reports. It opens a small dialog where the cashier types a customer's mobile number and gets back the customer's last 5 visits with a craftsman, newest first. Each row shows only the invoice date (DD/MM/YYYY) and the craftsman name(s), and the newest row is marked "Last Visit". Nothing else from the invoices is shown: no invoice number, amount, branch or services
+  - The number is matched on its last 10 digits, so `01xxxxxxxxx`, `+20-01xxxxxxxxx` and Arabic-Indic digits all find the same customer. At least 10 digits are required, which keeps junk numbers like `1` or `0` (shared by dozens of customers) out. When several customers share the number, their invoices are taken together
+  - A craftsman is a Sales Person whose Employee has the `صنايعى` designation, the same definition the POS uses to hide craftsmen who are not on shift. A visit is a submitted, non-return Sales Invoice, in any branch, with at least one craftsman, so a visit that was only a pedicure or a shampoo is skipped. When a visit had several craftsmen, all of them are shown on its row. Two invoices on the same day are two rows. A customer with fewer than 5 such visits gets what there is
   - Craftsmen are read from the item rows (`custom_sales_person`) and also from the Sales Team. 407 invoices from June to October carry them only on the Sales Team
-  - New endpoint `ecs_posnext.api.craftsmen.get_last_craftsman`, restricted to POSNext Cashier, Branch Manager and System Manager. It is in its own module so the running workers load it on first call without a restart
+  - New endpoint `ecs_posnext.api.craftsmen.get_last_craftsman`, returning `{customer_found, visits: [{date, craftsmen}]}` (at most `VISITS_SHOWN` = 5) and restricted to POSNext Cashier, Branch Manager and System Manager. It is in its own module so the running workers load it on first call without a restart
 - **Multiple Payment (part card, part cash)**
   - New **Multiple Payment** button at the end of the Payment Method list in the payment dialog and One Page mode, for customers who pay part of an invoice by card and the rest in cash
   - Opens a popup with the invoice total and one amount field per payment method (wallet and Customer Credit excluded). With two methods, as on every branch profile, typing one amount fills the other with the rest of the total
@@ -88,6 +88,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `ORDER BY modified DESC` and fixed price selection logic to ensure the most recently updated price is returned when multiple valid prices exist for the same item/price list/UOM (prevents older prices from overwriting newer ones)
 
 ### Changed
+- **Customer birthday month picker** (`CreateCustomerDialog.vue`)
+  - The Month dropdown of the Birthday field in the POS create / edit customer dialog is now a button that opens a 4 × 3 grid of the 12 months. Each month shows its number (`01` to `12`) with its Arabic name under it (يناير … ديسمبر), whatever the UI language; the button shows the chosen month the same way
+  - The grid closes on a pick, on Escape and on a click outside it, and when the dialog is reset. The Day dropdown is unchanged
+  - The value is still stored on `Customer.custom_birthday` as `DD-MM`. With no "empty month" entry any more, a birthday is cleared by setting the Day back to empty, which already saves no birthday
 - **PaymentDialog.vue UI Refinements**
   - Removed numeric keypad section from payment dialog (desktop view)
   - Moved Sales Person selection from left column to top of right column, above payment methods
