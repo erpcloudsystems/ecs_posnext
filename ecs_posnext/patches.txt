@@ -51,3 +51,4 @@ ecs_posnext.patches.add_return_handling_to_invoice_item
 ecs_posnext.patches.setup_return_handling_accounts
 ecs_posnext.patches.rebuild_posnext_workspace
 ecs_posnext.patches.rebuild_posnext_sidebar
+ecs_posnext.patches.seed_pos_feature_access
