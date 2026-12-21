@@ -1240,10 +1240,34 @@ def get_delivery_fee_refund_info(original_name):
     return {
         "description": charge_name,
         "amount": fee,
+        "collected": _order_has_payment(original_name),
         "already_refunded": bool(refunded),
         "account_head": rows[0].account_head,
         "cost_center": rows[0].cost_center,
     }
+
+
+def _order_has_payment(original_name):
+    """True when money was collected on the order (POS payment or a later Payment Entry)."""
+    paid = frappe.db.get_value("Sales Invoice", original_name, ["paid_amount", "change_amount"], as_dict=True)
+    if paid and flt(paid.paid_amount) - flt(paid.change_amount) > 0.01:
+        return True
+    return bool(frappe.db.exists(
+        "Payment Entry Reference",
+        {"reference_doctype": "Sales Invoice", "reference_name": original_name, "docstatus": 1},
+    ))
+
+
+def _is_last_return(invoice_doc, original_name):
+    """True when this return covers all the goods that earlier returns have not already taken."""
+    original_total = flt(frappe.db.get_value("Sales Invoice", original_name, "total"))
+    earlier = frappe.db.sql(
+        "SELECT IFNULL(SUM(ABS(total)), 0) FROM `tabSales Invoice` "
+        "WHERE return_against = %s AND is_return = 1 AND docstatus = 1",
+        (original_name,),
+    )[0][0]
+    returning = sum(abs(flt(i.amount)) for i in invoice_doc.get("items") or [])
+    return returning >= original_total - flt(earlier) - 0.01
 
 
 def _apply_return_delivery_fee_choice(invoice_doc, refund_fee):
@@ -1261,6 +1285,11 @@ def _apply_return_delivery_fee_choice(invoice_doc, refund_fee):
     info = get_delivery_fee_refund_info(original)
     if not info:
         return
+    # A fee nobody paid cannot be "kept": when the whole unpaid order goes back, cancel the fee too,
+    # otherwise it stays as an amount due on an order that was never delivered (the order shows
+    # Partly Paid and blocks closing the business day).
+    if not info["collected"] and _is_last_return(invoice_doc, original):
+        refund_fee = 1
     rows = [
         t for t in invoice_doc.get("taxes") or []
         if t.description == info["description"] and t.charge_type == "Actual"
