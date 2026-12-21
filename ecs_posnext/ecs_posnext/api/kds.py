@@ -184,7 +184,7 @@ def assert_return_within_grace(original_name, branch_approved=False):
 	)
 
 
-def _notify_kds_reversal(action, invoice_name, source=None, reason=None):
+def _notify_kds_reversal(action, invoice_name, source=None, reason=None, items=None):
     """Push a visible KDS alert when an order is returned / cancelled, so the kitchen
     stops preparing it. `invoice_name` is the ORIGINAL order (the one the kitchen knows)."""
     info = frappe.db.get_value(
@@ -201,16 +201,107 @@ def _notify_kds_reversal(action, invoice_name, source=None, reason=None):
             "is_call_center": "call center" in (info.get("pos_profile") or "").lower(),
             "returned_source": source,
             "return_reason": reason,
+            "returned_items": items,
         },
         after_commit=True,
     )
 
 
-def _mark_kds_returned(original_name, source=None, reason=None):
+def _returned_items_if_partial(return_doc):
+    """The cancelled items (as text lines) when this return does NOT take the whole order,
+    otherwise None. Compared by quantity against the original order's lines."""
+    original = return_doc.get("return_against")
+    original_qty = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(qty), 0) FROM `tabSales Invoice Item` WHERE parent = %s", (original,)
+    )[0][0])
+    earlier = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(ABS(sii.qty)), 0) FROM `tabSales Invoice Item` sii "
+        "JOIN `tabSales Invoice` si ON si.name = sii.parent "
+        "WHERE si.return_against = %s AND si.is_return = 1 AND si.docstatus = 1 AND si.name != %s",
+        (original, return_doc.name),
+    )[0][0])
+    rows = [r for r in (return_doc.get("items") or []) if flt(r.get("qty"))]
+    now_qty = sum(abs(flt(r.get("qty"))) for r in rows)
+    if earlier + now_qty >= original_qty - 0.001:
+        return None
+    lines = []
+    for r in rows:
+        qty = abs(flt(r.get("qty")))
+        qty_text = str(int(qty)) if qty == int(qty) else str(qty)
+        flavor = _return_row_flavor(r)
+        name_text = r.get("item_name") or r.get("item_code")
+        if flavor:
+            name_text = "{0} ({1})".format(name_text, flavor)
+        lines.append("{0} x{1}".format(name_text, qty_text))
+    return lines
+
+
+def _return_row_flavor(row):
+    """The picked options (e.g. the flavor) of the ORIGINAL line this return row reverses."""
+    src = row.get("sales_invoice_item")
+    raw = frappe.db.get_value("Sales Invoice Item", src, "custom_selected_components") if src else None
+    if not raw:
+        return ""
+    try:
+        import json as _json
+        names = [c.get("item_name") or c.get("item_code") for c in _json.loads(raw) if isinstance(c, dict)]
+    except Exception:
+        return ""
+    return ", ".join(n for n in names if n)
+
+
+def _cancel_kds_rows(return_doc):
+    """Mark the exact KDS lines (and their component rows) that a partial return took.
+    A cancelled line is also set Ready so it never blocks Mark Done."""
+    original = return_doc.get("return_against")
+    tickets = frappe.get_all(
+        "KDS Order",
+        filters={"sales_invoice": original, "status": ["in", ["Pending", "Preparing", "Ready"]]},
+        pluck="name",
+    )
+    for ticket in tickets:
+        rows = frappe.get_all(
+            "KDS Order Item",
+            filters={"parent": ticket, "parenttype": "KDS Order"},
+            fields=["name", "item_code", "selected_components", "is_component", "is_cancelled"],
+            order_by="idx asc",
+        )
+        for r in return_doc.get("items") or []:
+            if not flt(r.get("qty")):
+                continue
+            src = r.get("sales_invoice_item")
+            wanted = (frappe.db.get_value("Sales Invoice Item", src, "custom_selected_components") if src else "") or ""
+            match = None
+            for i, row in enumerate(rows):
+                if row.is_component or row.is_cancelled or row.item_code != r.get("item_code"):
+                    continue
+                if (row.selected_components or "") == wanted:
+                    match = i
+                    break
+                if match is None:
+                    match = -1 - i
+            if match is None:
+                continue
+            idx = match if match >= 0 else -1 - match
+            targets = [rows[idx]]
+            for nxt in rows[idx + 1:]:
+                if not nxt.is_component:
+                    break
+                targets.append(nxt)
+            for t in targets:
+                frappe.db.set_value("KDS Order Item", t.name, {"is_cancelled": 1, "station_status": "Ready"}, update_modified=False)
+                t.is_cancelled = 1
+
+
+def _mark_kds_returned(original_name, source=None, reason=None, partial_items=None):
     """When an order is returned, flag its still-active KDS ticket as 'Returned' and
     stamp who returned it + why + when. The ticket stays on the kitchen screens (shown
     red with an alarm) until a cook dismisses it. Completed / Cancelled tickets are left
-    untouched — only NOT-completed tickets are flagged."""
+    untouched - only NOT-completed tickets are flagged.
+
+    A PARTIAL return (partial_items given) keeps the ticket alive with its normal status,
+    so the kitchen finishes the remaining items; it only records the cancelled items and
+    raises a flag the board shows as an alert."""
     orders = frappe.get_all(
         "KDS Order",
         filters={"sales_invoice": original_name, "status": ["in", ["Pending", "Preparing", "Ready"]]},
@@ -218,6 +309,20 @@ def _mark_kds_returned(original_name, source=None, reason=None):
     )
     for order in orders:
         try:
+            if partial_items:
+                current = frappe.db.get_value("KDS Order", order, "partial_return_items") or ""
+                note = (current + "\n" if current else "") + "\n".join(partial_items)
+                frappe.db.set_value(
+                    "KDS Order", order,
+                    {
+                        "has_partial_return": 1,
+                        "partial_return_items": note,
+                        "returned_source": source or "User",
+                        "return_reason": reason,
+                        "returned_at": now_datetime(),
+                    },
+                )
+                continue
             frappe.db.set_value(
                 "KDS Order", order,
                 {
@@ -246,6 +351,23 @@ def dismiss_returned_order(kds_order):
             after_commit=True,
         )
     return {"status": "Cancelled"}
+
+
+@frappe.whitelist()
+def dismiss_partial_return(kds_order):
+    """A cook acknowledges the cancelled items of a partly returned order. The ticket itself
+    stays on the board so the remaining items are finished."""
+    row = frappe.db.get_value("KDS Order", kds_order, ["has_partial_return", "branch"], as_dict=True)
+    if not row:
+        frappe.throw(_("KDS Order {0} not found.").format(kds_order))
+    if row.has_partial_return:
+        frappe.db.set_value("KDS Order", kds_order, {"has_partial_return": 0, "partial_return_items": ""})
+        frappe.publish_realtime(
+            "kds_update",
+            {"action": "partial_return_dismissed", "order": kds_order, "branch": row.branch},
+            after_commit=True,
+        )
+    return {"has_partial_return": 0}
 
 
 @frappe.whitelist()
@@ -281,8 +403,14 @@ def on_sales_invoice_submit(doc, method=None):
             if "call center" in (doc.get("pos_profile") or "").lower() or "call center" in orig_profile.lower():
                 source = "Call Center"
             reason = doc.get("remarks")
-            _mark_kds_returned(doc.get("return_against"), source, reason)
-            _notify_kds_reversal("order_returned", doc.get("return_against"), source, reason)
+            partial = _returned_items_if_partial(doc)
+            _mark_kds_returned(doc.get("return_against"), source, reason, partial)
+            if partial:
+                _cancel_kds_rows(doc)
+            _notify_kds_reversal(
+                "order_partially_returned" if partial else "order_returned",
+                doc.get("return_against"), source, reason, partial,
+            )
         return
     if frappe.db.exists("KDS Order", {"sales_invoice": doc.name}):
         return
@@ -874,6 +1002,7 @@ def get_active_orders(branch=None):
             "name", "order_no", "custom_number_order", "sales_invoice", "branch",
             "order_time", "target_minutes", "expected_ready_time", "status", "order_type",
             "returned_source", "return_reason", "returned_at",
+            "has_partial_return", "partial_return_items",
             "has_pending_addition", "last_addition_time",
         ],
         order_by="order_time asc",
@@ -891,7 +1020,7 @@ def get_active_orders(branch=None):
                     "is_component", "combo_item_name", "combo_group_id",
                     "component_level", "parent_component", "component_options", "addons",
                     "section_name", "is_fixed",
-                    "is_addition", "added_at"],
+                    "is_addition", "added_at", "is_cancelled"],
             order_by="idx asc",
         )
 
@@ -954,6 +1083,7 @@ def get_station_orders(station, branch=None):
             "name", "order_no", "custom_number_order", "sales_invoice", "branch",
             "order_time", "target_minutes", "expected_ready_time", "status",
             "returned_source", "return_reason", "returned_at",
+            "has_partial_return", "partial_return_items",
             "has_pending_addition", "last_addition_time",
         ],
         order_by="order_time asc",
@@ -974,7 +1104,7 @@ def get_station_orders(station, branch=None):
                     "is_component", "combo_item_name", "combo_group_id",
                     "component_level", "parent_component", "component_options", "addons",
                     "section_name", "is_fixed",
-                    "is_addition", "added_at"],
+                    "is_addition", "added_at", "is_cancelled"],
             order_by="idx asc",
         )
 

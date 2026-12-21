@@ -21,6 +21,8 @@
   "returned_source",
   "return_reason",
   "returned_at",
+  "has_partial_return",
+  "partial_return_items",
   "has_pending_addition",
   "last_addition_time",
   "section_items",
@@ -160,6 +162,19 @@
    "fieldtype": "Table",
    "label": "Items",
    "options": "KDS Order Item"
+  },
+  {
+   "fieldname": "has_partial_return",
+   "fieldtype": "Check",
+   "label": "Has Partial Return",
+   "read_only": 1,
+   "description": "Some items of this order were returned; the rest is still being prepared."
+  },
+  {
+   "fieldname": "partial_return_items",
+   "fieldtype": "Small Text",
+   "label": "Returned Items",
+   "read_only": 1
   }
  ],
  "links": [],

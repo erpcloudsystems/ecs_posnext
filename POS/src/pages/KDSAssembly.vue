@@ -2,10 +2,11 @@
   <div class="min-h-screen bg-black text-white">
 
     <!-- Call Center reversal alert (return / cancel / needs approval) -->
-    <div v-if="reversalAlert" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'needs_action' ? 'bg-amber-500' : 'bg-red-600'">
+    <div v-if="reversalAlert" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'">
       <div class="text-xl md:text-2xl font-black">
-        {{ reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
+        {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
         <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
+        <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
       </div>
       <button @click="reversalAlert = null" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
     </div>
@@ -150,6 +151,14 @@
             :class="order.status === 'Returned' ? 'bg-red-950 border-red-500 ring-2 ring-red-500 animate-pulse' : order.has_pending_addition ? 'bg-sky-950 border-sky-500 ring-2 ring-sky-500' : 'bg-neutral-950'"
             :style="(order.status === 'Returned' || order.has_pending_addition) ? {} : { borderColor: statusColor(order) + '55' }"
           >
+            <!-- PARTIAL RETURN banner: some items were cancelled, the rest of the order still goes on -->
+            <div v-if="order.has_partial_return && order.status !== 'Returned'" class="bg-amber-500 text-black px-4 py-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-lg font-black tracking-wide">&#9888; ITEM CANCELLED</span>
+                <button @click="dismissPartialReturn(order)" class="px-3 py-1 bg-black/20 hover:bg-black/30 rounded-lg text-sm font-bold shrink-0">&#10003; Dismiss</button>
+              </div>
+              <div class="text-base font-bold whitespace-pre-line mt-1">{{ order.partial_return_items }}</div>
+            </div>
             <!-- RETURNED banner -->
             <div v-if="order.status === 'Returned'" class="bg-red-600 text-white px-3.5 py-2 flex items-center justify-between gap-2">
               <span class="text-base font-black tracking-wide">
@@ -225,13 +234,13 @@
                   >
                     <svg v-if="isItemChecked(order, group)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
                   </button>
-                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="{ 'text-neutral-500 line-through': isItemChecked(order, group) }">
-                    <span v-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>{{ group.item_name }}
+                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="group.is_cancelled ? 'text-red-400 line-through' : { 'text-neutral-500 line-through': isItemChecked(order, group) }">
+                    <span v-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span><span v-if="group.is_cancelled" class="inline-block bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">CANCELLED</span>{{ group.item_name }}
                   </span>
                   <span class="text-2xl font-black text-yellow-300 shrink-0">×{{ fmtQty(group.qty) }}</span>
                 </div>
 
-                <div class="space-y-1 me-2 ms-3 ps-3 border-s-2 border-neutral-500" dir="rtl">
+                <div v-if="!group.is_cancelled" class="space-y-1 me-2 ms-3 ps-3 border-s-2 border-neutral-500" dir="rtl">
 
                   <!-- The kitchen sees only what to make: the chosen items, no section names; each
                        nesting level adds a guide line, so a nested pick sits under its parent -->
@@ -666,10 +675,19 @@ function selectBranch(branch) { selectedBranch.value = branch; router.replace({ 
 function clearBranch() { selectedBranch.value = ""; router.replace({ query: {} }); orders.value = []; orderColors.clear() }
 
 // ── Sound ────────────────────────────────────────────────────────────
+let _audioCtx = null
+function _sharedAudioCtx() {
+  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+  if (_audioCtx.state === "suspended") _audioCtx.resume()
+  return _audioCtx
+}
+// Browsers only allow sound after a click or key press on the page: unlock on the first one
+;["pointerdown", "keydown"].forEach((ev) => window.addEventListener(ev, () => { try { _sharedAudioCtx() } catch (_) {} }))
+
 function _playNotes(notes) {
   if (!soundOn.value) return
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)()
+    const ctx = _sharedAudioCtx()
     notes.forEach(({ freq, start, dur, vol = 0.5 }) => {
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
@@ -687,8 +705,19 @@ function playColorSound(level) {
     ? [{ freq: 1400, start: 0, dur: 0.15 }, { freq: 1400, start: 0.22, dur: 0.15 }]
     : [{ freq: 900, start: 0, dur: 0.2 }])
 }
+function playAlarmSound() {
+  // Loud four-tone alarm for returned / cancelled items
+  _playNotes([
+    { freq: 1400, start: 0, dur: 0.2, vol: 1 },
+    { freq: 1800, start: 0.25, dur: 0.2, vol: 1 },
+    { freq: 1400, start: 0.5, dur: 0.2, vol: 1 },
+    { freq: 1800, start: 0.75, dur: 0.2, vol: 1 },
+  ])
+}
+
 function playDoneSound() { _playNotes([{ freq: 600, start: 0, dur: 0.1, vol: 0.4 }, { freq: 950, start: 0.13, dur: 0.18, vol: 0.4 }]) }
 function playNewOrderSound() { _playNotes([{ freq: 820, start: 0, dur: 0.09 }, { freq: 820, start: 0.14, dur: 0.09 }, { freq: 1050, start: 0.28, dur: 0.13 }]) }
+function playAdditionSound() { _playNotes([{ freq: 660, start: 0, dur: 0.12 }, { freq: 880, start: 0.15, dur: 0.12 }, { freq: 1100, start: 0.30, dur: 0.16 }, { freq: 660, start: 0.75, dur: 0.12 }, { freq: 880, start: 0.90, dur: 0.12 }, { freq: 1100, start: 1.05, dur: 0.16 }]) }
 function checkColorChanges() {
   for (const order of orders.value) {
     const newColor = timerState(order).color
@@ -699,6 +728,9 @@ function checkColorChanges() {
 }
 
 // ── Data ─────────────────────────────────────────────────────────────
+const additionSeen = new Map()
+let partialSeeded = false
+const seenPartial = new Set()
 async function loadOrders() {
   if (!selectedBranch.value) return
   try {
@@ -709,6 +741,33 @@ async function loadOrders() {
       if (!orderColors.has(o.name)) orderColors.set(o.name, timerState(o).color)
       if (!knownOrderNames.has(o.name)) { knownOrderNames.add(o.name); hasNew = true }
     }
+    // A partial return flags the ticket: alert + alarm even if the live event was missed.
+    for (const o of fresh) {
+      if (o.has_partial_return && o.status !== "Returned") {
+        const key = o.name + "|" + (o.partial_return_items || "")
+        if (!seenPartial.has(key)) {
+          seenPartial.add(key)
+          if (partialSeeded) {
+            showReversalAlert({
+              action: "order_partially_returned",
+              number: o.order_number || o.custom_number_order || o.number_order || o.sales_invoice,
+              returned_items: (o.partial_return_items || "").split("\n"),
+            })
+          }
+        }
+      }
+    }
+    // An addition to a known ticket changes last_addition_time: beep even if the live event was missed.
+    for (const o of fresh) {
+      const sig = o.last_addition_time || ""
+      if (additionSeen.has(o.name) && sig && additionSeen.get(o.name) !== sig) {
+        const prevSig = String(additionSeen.get(o.name) || "")
+        const added = (o.items || []).filter((i) => i.is_addition && !i.is_component && i.added_at && String(i.added_at) >= prevSig).map((i) => i.qty + "x " + i.item_name)
+        showReversalAlert({ action: "order_addition", number: o.order_number || o.custom_number_order || o.number_order || o.sales_invoice, returned_items: added })
+      }
+      additionSeen.set(o.name, sig)
+    }
+    partialSeeded = true
     orders.value = fresh
     if (hasNew) playNewOrderSound()
   } catch (e) { console.error("KDS load error", e) }
@@ -744,20 +803,20 @@ function startLive() {
     if (isOtherBranch(data, selectedBranch.value)) return
     const mine = isForBranch(data, selectedBranch.value)
     if (mine && data?.action === "new_order") playNewOrderSound()
-    if (mine && data?.action === "order_supplemented") playNewOrderSound()
-    if (data?.action === "order_cancelled" || data?.action === "order_returned" || data?.action === "order_needs_action") showReversalAlert(data)
+    if (data?.action === "order_cancelled" || data?.action === "order_returned" || data?.action === "order_partially_returned" || data?.action === "order_needs_action") showReversalAlert(data)
     loadOrders()
   })
 }
 
 function showReversalAlert(data) {
-  if (!data?.is_call_center) return
+  if (!data?.is_call_center && data?.action !== "order_partially_returned" && data?.action !== "order_addition") return
   if (data.branch && selectedBranch.value && data.branch !== selectedBranch.value) return
   reversalAlert.value = {
-    kind: data.action === "order_returned" ? "returned" : data.action === "order_cancelled" ? "cancelled" : "needs_action",
+    kind: data.action === "order_addition" ? "addition" : data.action === "order_partially_returned" ? "partial" : data.action === "order_returned" ? "returned" : data.action === "order_cancelled" ? "cancelled" : "needs_action",
     number: data.number || data.invoice,
+    items: (data.returned_items || []).join("\n"),
   }
-  startReturnAlarm()
+  if (data.action === "order_addition") playAdditionSound(); else startReturnAlarm()
   if (reversalTimer) clearTimeout(reversalTimer)
   reversalTimer = setTimeout(() => { reversalAlert.value = null }, 30000)
 }
@@ -766,11 +825,11 @@ function showReversalAlert(data) {
 function startReturnAlarm() {
   stopReturnAlarm()
   let elapsed = 0
-  try { playColorSound("red") } catch {}
+  try { playAlarmSound() } catch {}
   returnAlarmTimer = setInterval(() => {
     elapsed += 1
     if (elapsed >= 30) { stopReturnAlarm(); return }
-    try { playColorSound("red") } catch {}
+    try { playAlarmSound() } catch {}
   }, 1000)
 }
 function stopReturnAlarm() {
@@ -790,6 +849,14 @@ async function dismissAddition(order) {
   } catch (_) {}
   loadOrders()
 }
+async function dismissPartialReturn(order) {
+  stopReturnAlarm()
+  try {
+    await call("ecs_posnext.ecs_posnext.api.kds.dismiss_partial_return", { kds_order: order.name })
+  } catch (_) {}
+  loadOrders()
+}
+
 function stopLive() {
   clearInterval(tickInterval); tickInterval = null
   clearInterval(pollInterval); pollInterval = null
