@@ -1259,15 +1259,20 @@ def _order_has_payment(original_name):
 
 
 def _is_last_return(invoice_doc, original_name):
-    """True when this return covers all the goods that earlier returns have not already taken."""
-    original_total = flt(frappe.db.get_value("Sales Invoice", original_name, "total"))
-    earlier = frappe.db.sql(
-        "SELECT IFNULL(SUM(ABS(total)), 0) FROM `tabSales Invoice` "
-        "WHERE return_against = %s AND is_return = 1 AND docstatus = 1",
+    """True when this return takes all the goods that earlier returns have not already taken.
+
+    Compared by quantity: the lines sent by the POS do not always carry a computed amount."""
+    original_qty = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(qty), 0) FROM `tabSales Invoice Item` WHERE parent = %s", (original_name,)
+    )[0][0])
+    earlier = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(ABS(sii.qty)), 0) FROM `tabSales Invoice Item` sii "
+        "JOIN `tabSales Invoice` si ON si.name = sii.parent "
+        "WHERE si.return_against = %s AND si.is_return = 1 AND si.docstatus = 1",
         (original_name,),
-    )[0][0]
-    returning = sum(abs(flt(i.amount)) for i in invoice_doc.get("items") or [])
-    return returning >= original_total - flt(earlier) - 0.01
+    )[0][0])
+    returning = sum(abs(flt(i.get("qty"))) for i in invoice_doc.get("items") or [])
+    return returning >= original_qty - earlier - 0.001
 
 
 def _apply_return_delivery_fee_choice(invoice_doc, refund_fee):
