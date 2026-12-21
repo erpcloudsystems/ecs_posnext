@@ -48,3 +48,4 @@ ecs_posnext.patches.add_return_reason_fields_to_delivery_return_request
 ecs_posnext.patches.add_return_payload_fields_to_delivery_return_request
 
 ecs_posnext.patches.add_return_handling_to_invoice_item
+ecs_posnext.patches.setup_return_handling_accounts
