@@ -2484,6 +2484,8 @@ def submit_invoice(invoice=None, data=None):
             from ecs_posnext.ecs_posnext.api.kds import assert_return_within_grace
             assert_return_within_grace(invoice_doc.get("return_against"), branch_approved)
 
+        _assert_delivery_charge_present(invoice_doc, data)
+
         # Save before submit
         invoice_doc.flags.ignore_permissions = True
         frappe.flags.ignore_account_permission = True
@@ -5890,3 +5892,37 @@ def process_return_by_cancel(invoice_name, returned_items, pos_opening_shift=Non
         "new_invoice": new_invoice_name,
         "has_remaining_items": bool(remaining_items),
     }
+
+
+def _assert_delivery_charge_present(invoice_doc, data):
+    """Stop a new Delivery order that was about to be saved with no delivery fee at all.
+
+    The POS sometimes sends a Delivery order without its delivery charge (the zone fetch had
+    not finished or failed, and the cart falls back to a zero fee without telling anyone).
+    The Call Center then collects payment for a total that leaves the fee out, and the branch
+    finds the fee "added" later in Need My Action. A free delivery (rule, coupon waiver or a
+    free-delivery profile) still carries the charge name, so only a missing name is refused.
+    """
+    if (invoice_doc.get("custom_order_type") or "").strip().lower() != "delivery":
+        return
+    if invoice_doc.get("is_return") or invoice_doc.get("posa_delivery_charges"):
+        return
+    if (
+        data.get("parent_invoice")
+        or data.get("parent_order_number")
+        or data.get("custom_parent_invoice")
+        or invoice_doc.get("custom_parent_invoice")
+    ):
+        return  # an addition never charges delivery again
+    profile = invoice_doc.get("pos_profile") or data.get("pos_profile")
+    if profile and cint(frappe.db.get_value("POS Profile", profile, "custom_free_delivery")):
+        return
+    territory = invoice_doc.get("territory") or data.get("territory")
+    if territory and frappe.db.exists(
+        "Delivery Charges", {"territory": territory, "disabled": 0, "default_rate": [">", 0]}
+    ):
+        frappe.throw(
+            _("The delivery fee was not added to this order. Please re-select the delivery address "
+              "and check the total before checkout."),
+            title=_("Delivery Charge Missing"),
+        )
