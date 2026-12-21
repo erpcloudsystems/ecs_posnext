@@ -635,6 +635,7 @@
 </template>
 
 <script setup>
+import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
 import { useToast } from "@/composables/useToast"
@@ -820,10 +821,10 @@ function isUrgentOrder(order) {
 	return isDeliveryOrder(order) && order.kds_ready && order.kitchen_ready_at && waitingSeconds(order) >= 7 * 60
 }
 
-// Print the Sales Invoice using the "print format sales" template
+// Print the Sales Invoice using the shared customer receipt format
 function printOrder(name) {
 	if (!name) return
-	const fmt = encodeURIComponent("print format sales")
+	const fmt = encodeURIComponent(getSalesPrintFormat())
 	window.open(
 		`/printview?doctype=Sales Invoice&name=${encodeURIComponent(name)}&trigger_print=1&format=${fmt}&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }

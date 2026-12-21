@@ -417,6 +417,7 @@
 </template>
 
 <script setup>
+import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
@@ -678,7 +679,7 @@ const printOrder = async (name) => {
 		const r = await call("ecs_posnext.api.kitchen_order.get_sales_invoice_from_order", { sales_order: name })
 		const invoice = r?.[0]?.parent
 		if (invoice) {
-			const fmt = encodeURIComponent("print format sales")
+			const fmt = encodeURIComponent(getSalesPrintFormat())
 			window.open(`/printview?doctype=Sales Invoice&name=${encodeURIComponent(invoice)}&trigger_print=1&format=${fmt}&no_letterhead=0`, "_blank", "noopener,noreferrer")
 		} else {
 			window.frappe?.show_alert?.({ message: __("No linked Sales Invoice found"), indicator: "orange" })

@@ -1133,6 +1133,7 @@
 </template>
 
 <script setup>
+import { getSalesPrintFormat } from "@/utils/printFormats"
 import { isForThisDevice } from "@/composables/useBranchScope"
 import ComboComponentsTree from "@/components/common/ComboComponentsTree.vue"
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
@@ -1643,7 +1644,7 @@ function viewInvoice(name) {
 
 function printInvoice(name) {
 	window.open(
-		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=print format sales&no_letterhead=0`, "_blank", "noopener,noreferrer")
+		`/printview?doctype=Sales Invoice&name=${name}&trigger_print=1&format=${encodeURIComponent(getSalesPrintFormat())}&no_letterhead=0`, "_blank", "noopener,noreferrer")
 }
 
 function printKitchen(name) {

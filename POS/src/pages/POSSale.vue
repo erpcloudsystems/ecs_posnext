@@ -904,6 +904,7 @@ let _posInitPromise = null
 </script>
 
 <script setup>
+import { getSalesPrintFormat } from "@/utils/printFormats"
 import ShiftClosingDialog from "@/components/ShiftClosingDialog.vue";
 import ShiftOpeningDialog from "@/components/ShiftOpeningDialog.vue";
 import ClearCacheOverlay from "@/components/common/ClearCacheOverlay.vue";
@@ -2827,11 +2828,10 @@ function handleViewInvoice(invoice) {
 // Centralized print handler - uses printInvoice.js utilities
 async function handlePrintInvoice(invoiceData) {
 	// Print format used when submitting an invoice from the POS
-	const SALES_PRINT_FORMAT = "print format sales";
 	try {
 		// Silent print path — send directly to thermal printer via QZ Tray
 		if (posSettingsStore.silentPrint) {
-			const result = await printWithSilentFallback(invoiceData, SALES_PRINT_FORMAT);
+			const result = await printWithSilentFallback(invoiceData, getSalesPrintFormat());
 			if (result.method === "browser") {
 				log.info("Used browser print fallback");
 			}
@@ -2840,7 +2840,7 @@ async function handlePrintInvoice(invoiceData) {
 
 		// Standard browser print path — always fetch full invoice by name so
 		// sales_team and other child tables are available in the custom fallback too
-		await printInvoiceByName(invoiceData.name, SALES_PRINT_FORMAT);
+		await printInvoiceByName(invoiceData.name, getSalesPrintFormat());
 	} catch (error) {
 		log.error("Error printing invoice:", error);
 		window.frappe?.msgprint({
