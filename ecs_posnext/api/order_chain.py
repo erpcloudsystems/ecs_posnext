@@ -247,12 +247,8 @@ def return_additions_with_order(doc, method=None):
 		try:
 			# Cashier has no Create on Sales Invoice and make_sales_return checks it
 			# internally, so map the credit note as System User only for this call.
-			_prev_user = frappe.session.user
-			frappe.set_user("Administrator")
-			try:
-				ret = make_sales_return(addition.name)
-			finally:
-				frappe.set_user(_prev_user)
+			from ecs_posnext.api.return_mapping import make_return_doc_for_pos
+			ret = make_return_doc_for_pos(addition.name)
 			# Book the credit note AGAINST THE ADDITION, the way every POS return is
 			# created (submit_invoice does the same). Left at ERPNext's default of 1 the
 			# note settles against itself: the addition stays Unpaid for its full amount

@@ -4925,12 +4925,8 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
     # get_mapped_doc enforces "create" permission on Sales Invoice for the SESSION user,
     # which POS cashiers / call-center staff don't hold — elevate to Administrator around
     # ONLY the mapping call (nothing is saved here), then restore the real user.
-    _mapping_user = frappe.session.user
-    frappe.set_user("Administrator")
-    try:
-        return_doc = make_sales_return(invoice_name)
-    finally:
-        frappe.set_user(_mapping_user)
+    from ecs_posnext.api.return_mapping import make_return_doc_for_pos
+    return_doc = make_return_doc_for_pos(invoice_name)
 
     # Set POS-specific fields
     if pos_opening_shift:

@@ -589,12 +589,8 @@ def return_sales_invoice_with_wastage(
     # ignore_permissions. This is a manager-authorised server-side action, so build the
     # mapped doc elevated and restore the real user immediately, before insert, so the
     # document owner and audit trail stay accurate.
-    _session_user = frappe.session.user
-    try:
-        frappe.set_user("Administrator")
-        ret = make_sales_return(sales_invoice)
-    finally:
-        frappe.set_user(_session_user)
+    from ecs_posnext.api.return_mapping import make_return_doc_for_pos
+    ret = make_return_doc_for_pos(sales_invoice)
 
     # Partial return: keep only the requested rows/quantities.
     if items_to_return:
