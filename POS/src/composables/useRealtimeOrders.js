@@ -63,10 +63,53 @@ export function playNewOrderSound() {
 
 // ── Pending count ────────────────────────────────────────────────────────────
 
+let knownPending = null
+const alertedNames = new Set()
+let pollTimer = null
+
+// Safety net for the realtime socket: compare the Need My Action list with the previous
+// one and alert on any order that is new in it (first fetch only remembers, it never alerts).
+function detectNewPending(orders) {
+    const labels = new Map(orders.filter((o) => o && o.name).map((o) => [o.name, o.custom_number_order || o.name]))
+    for (const n of [...alertedNames]) {
+        if (!labels.has(n)) alertedNames.delete(n)
+    }
+    if (actionAlert.value && actionAlert.value.kind === "create" && alertedNames.size === 0 && knownPending !== null) {
+        actionAlert.value = null
+    }
+    if (knownPending !== null) {
+        const fresh = [...labels.keys()].filter((n) => !knownPending.has(n) && !alertedNames.has(n))
+        if (fresh.length) notifyFromPoll(fresh.map((n) => ({ name: n, label: labels.get(n) })))
+    }
+    knownPending = new Set(labels.keys())
+}
+
+function notifyFromPoll(fresh) {
+    if (!useBootstrapStore().hasFeature("need_my_action")) return
+    fresh.forEach((o) => alertedNames.add(o.name))
+    playNewOrderSound()
+    actionAlert.value = {
+        kind: "create",
+        invoice: fresh[0].label,
+        count: (actionAlert.value?.count || 0) + fresh.length,
+        at: Date.now(),
+    }
+}
+
+function startPolling() {
+    if (pollTimer) return
+    pollTimer = setInterval(() => {
+        try {
+            if (useBootstrapStore().hasFeature("need_my_action")) refreshPendingCount()
+        } catch { /* ignore */ }
+    }, 10000)
+}
+
 export async function refreshPendingCount() {
 	try {
 		const orders = await call("ecs_posnext.api.invoices.get_need_my_action_orders")
 		pendingCount.value = (orders || []).length
+		detectNewPending(orders || [])
 	} catch {
 		// Non-fatal — sidebar badge stays at last known value
 	}
@@ -93,6 +136,11 @@ function notifyNeedMyAction(data) {
 	if (!useBootstrapStore().hasFeature("need_my_action")) return false
 	const profile = (data.pos_profile || "").toLowerCase()
 	if (action === "create" && !profile.includes("call center")) return false
+	if (data.invoice_name) {
+	    if (action === "create" && alertedNames.has(data.invoice_name)) return true
+	    if (alertedNames.size > 500) alertedNames.clear()
+	    alertedNames.add(data.invoice_name)
+	}
 	playNewOrderSound()
 	actionAlert.value = {
 		kind: action,
@@ -169,6 +217,7 @@ function onOrderChanged(fn) {
 function init() {
 	refreshPendingCount()
 	startListening()
+	startPolling()
 }
 
 export function useRealtimeOrders() {

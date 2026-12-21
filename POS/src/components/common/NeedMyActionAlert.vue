@@ -1,7 +1,8 @@
 <template>
+  <Teleport to="body">
   <div
     v-if="alert"
-    class="fixed top-4 left-1/2 z-[100] w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border-2 border-red-500 bg-white shadow-2xl"
+    class="fixed top-24 left-1/2 z-[2147483000] w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border-2 border-red-500 bg-white shadow-2xl"
     role="alert"
   >
     <div class="flex items-start gap-3 p-4">
@@ -26,6 +27,7 @@
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
