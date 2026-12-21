@@ -2492,6 +2492,17 @@ def submit_invoice(invoice=None, data=None):
 
         invoice_doc.save()
 
+        # An overpaid order (payment above the total) leaves a negative balance and
+        # confuses the branch; refuse it before anything is submitted.
+        if not invoice_doc.get("is_return") and flt(invoice_doc.get("outstanding_amount")) < -1:
+            frappe.throw(
+                _("The payment entered ({0}) is more than the order total ({1}). Please correct the payment amounts before checkout.").format(
+                    flt(flt(invoice_doc.get("paid_amount")) - flt(invoice_doc.get("change_amount")), 2),
+                    flt(invoice_doc.get("grand_total"), 2),
+                ),
+                title=_("Payment Exceeds Total"),
+            )
+
         # Add tag after save
         is_call_center_invoice = "call center" in (invoice_doc.pos_profile or "").lower()
         if is_call_center_invoice or invoice_doc.pos_profile == "Call Center":
@@ -5926,3 +5937,8 @@ def _assert_delivery_charge_present(invoice_doc, data):
               "and check the total before checkout."),
             title=_("Delivery Charge Missing"),
         )
+    frappe.throw(
+        _("Select the delivery zone for this order before checkout. A Delivery order cannot be "
+          "saved without a delivery zone and its fee."),
+        title=_("Delivery Zone Missing"),
+    )

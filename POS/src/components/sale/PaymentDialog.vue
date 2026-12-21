@@ -2985,6 +2985,17 @@ function completePayment() {
 		return
 	}
 
+	// A Delivery order needs a delivery zone (and so its fee). A supplement never charges it again.
+	if (
+		cartStore.orderType === "Delivery" &&
+		!cartStore.parentOrderNumber &&
+		!selectedTerritory.value &&
+		!cartStore.deliveryCharge?.territory
+	) {
+		showWarning({ message: __("Select the delivery zone for this order before checkout.") })
+		return
+	}
+
 	// A Delivery order must carry its delivery fee: the zone fetch runs in the background
 	// and used to fall back to a zero fee without telling anyone, so payment was collected
 	// for a total that left the fee out.
