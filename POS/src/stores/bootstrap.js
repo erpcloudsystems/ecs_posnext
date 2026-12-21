@@ -150,6 +150,15 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 	}
 
 	/**
+	 * Check if a POS feature is allowed for the current user (POS Feature Access).
+	 * @param {string} key
+	 * @returns {boolean}
+	 */
+	function hasFeature(key) {
+		return data.value?.features?.[key] === true
+	}
+
+	/**
 	 * Reset bootstrap state (useful for logout/login cycles)
 	 */
 	function reset() {
@@ -176,6 +185,7 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 		getPreloadedPrecision,
 		hasBootstrapData,
 		hasRole,
+		hasFeature,
 		reset,
 		getSiteName,
 	}

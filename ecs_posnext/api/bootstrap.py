@@ -25,6 +25,7 @@ Performance: ~300-500ms faster than multiple API calls
 """
 
 import frappe
+from ecs_posnext.api.feature_access import features_for_user
 from frappe import _
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Coalesce
@@ -64,6 +65,7 @@ def get_initial_data():
 		"locale": _get_user_language(),
 		"precision": _get_precision_settings(),
 		"user_roles": frappe.get_roles(frappe.session.user),
+		"features": features_for_user(),
 		"shift": None,
 		"pos_profile": None,
 		"pos_settings": None,

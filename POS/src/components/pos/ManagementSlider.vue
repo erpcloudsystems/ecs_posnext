@@ -200,10 +200,8 @@ const router = useRouter()
 
 const hasManagementAccess = computed(() => !bootstrapStore.hasRole("Cashier"))
 
-// Need My Action is restricted to the call-center management roles only.
-const canSeeNeedMyAction = computed(
-	() => bootstrapStore.hasRole("Call center manager") || bootstrapStore.hasRole("Deputy Call Center Manager"),
-)
+// Who can open Need My Action is set in POS Feature Access (feature "need_my_action").
+const canSeeNeedMyAction = computed(() => bootstrapStore.hasFeature("need_my_action"))
 
 const props = defineProps({
 	pendingCount: {
