@@ -1,0 +1,58 @@
+<template>
+  <div
+    v-if="alert"
+    class="fixed top-4 left-1/2 z-[100] w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border-2 border-red-500 bg-white shadow-2xl"
+    role="alert"
+  >
+    <div class="flex items-start gap-3 p-4">
+      <div class="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-red-500"></div>
+      <div class="flex-1">
+        <p class="text-lg font-bold text-red-700">{{ title }}</p>
+        <p class="mt-1 text-sm text-gray-700">{{ detail }}</p>
+        <div class="mt-3 flex gap-2">
+          <button
+            class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            @click="openPage"
+          >
+            {{ __("Open Need My Action") }}
+          </button>
+          <button
+            class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50"
+            @click="dismissActionAlert"
+          >
+            {{ __("Dismiss") }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from "vue"
+import { useRouter } from "vue-router"
+import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
+
+const router = useRouter()
+const { actionAlert: alert, dismissActionAlert } = useRealtimeOrders()
+
+const title = computed(() => {
+  const kind = alert.value?.kind
+  if (kind === "reject") return __("An order was rejected and needs your action")
+  if (kind === "return_to_action") return __("An order was returned to Need My Action")
+  return __("A new order needs your action")
+})
+
+const detail = computed(() => {
+  const a = alert.value
+  if (!a) return ""
+  const parts = [a.invoice ? __("Order {0}", [a.invoice]) : ""]
+  if (a.count > 1) parts.push(__("{0} new alerts", [a.count]))
+  return parts.filter(Boolean).join(" · ")
+})
+
+function openPage() {
+  dismissActionAlert()
+  router.push("/need-my-action").catch(() => {})
+}
+</script>

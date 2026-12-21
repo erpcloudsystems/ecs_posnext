@@ -12,6 +12,7 @@
 import { ref, readonly } from "vue"
 import { isForThisDevice } from "@/composables/useBranchScope"
 import { call } from "@/utils/apiWrapper"
+import { useBootstrapStore } from "@/stores/bootstrap"
 
 const EVENT_NAME = "pos_order_changed"
 
@@ -73,11 +74,45 @@ export async function refreshPendingCount() {
 
 // ── Socket listener ──────────────────────────────────────────────────────────
 
+// ── Need My Action alert (roles in POS Feature Access "need_my_action") ─────────
+const ACTION_EVENTS = ["create", "reject", "return_to_action"]
+const actionAlert = ref(null)
+
+function dismissActionAlert() {
+	actionAlert.value = null
+}
+
+function unlockAudio() {
+	try { getAudioContext().resume() } catch { /* ignore */ }
+}
+
+/** Sound + a message that stays until dismissed. Returns true when it handled the event. */
+function notifyNeedMyAction(data) {
+	const action = data?.action
+	if (!ACTION_EVENTS.includes(action)) return false
+	if (!useBootstrapStore().hasFeature("need_my_action")) return false
+	const profile = (data.pos_profile || "").toLowerCase()
+	if (action === "create" && !profile.includes("call center")) return false
+	playNewOrderSound()
+	actionAlert.value = {
+		kind: action,
+		invoice: data.invoice_name || "",
+		count: (actionAlert.value?.count || 0) + 1,
+		at: Date.now(),
+	}
+	return true
+}
+
 function handleOrderChanged(data) {
 	// Notify all registered page-level handlers
 	changeHandlers.forEach((fn) => {
 		try { fn(data) } catch { /* ignore */ }
 	})
+
+	if (notifyNeedMyAction(data)) {
+		refreshPendingCount()
+		return
+	}
 
 	// Sound only for new Call Center drafts — and only on the branch the order is for
 	// (the Call Center itself hears every branch)
@@ -106,6 +141,7 @@ function startListening() {
 	retryTimer = null
 	window.frappe.realtime.on(EVENT_NAME, handleOrderChanged)
 	isListening.value = true
+	document.addEventListener("click", unlockAudio, { once: true })
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
@@ -138,6 +174,8 @@ function init() {
 export function useRealtimeOrders() {
 	return {
 		pendingCount: readonly(pendingCount),
+		actionAlert: readonly(actionAlert),
+		dismissActionAlert,
 		isListening: readonly(isListening),
 		init,
 		startListening,
