@@ -215,7 +215,7 @@
 					<Button
 						variant="solid"
 						@click="handleCreate"
-						:loading="createCustomerResource.loading || updateCustomerResource.loading || checkingPermission"
+						:loading="createCustomerResource.loading || updateCustomerResource.loading || checkingPermission || saving"
 						:disabled="!customerData.customer_name || !hasPermission"
 					>
 						{{ isEditMode ? __("Save Changes") : __("Create Customer") }}
@@ -284,6 +284,7 @@ const emit = defineEmits(["update:modelValue", "customer-created", "customer-upd
 
 const hasPermission = ref(true)
 const checkingPermission = ref(false)
+const saving = ref(false)
 const selectedCountryCode = ref("")
 const phoneNumber = ref("")
 const showCountryDropdown = ref(false)
@@ -380,6 +381,20 @@ const selectCountry = (country) => {
 
 const updateMobileNumber = () => {
 	customerData.value.mobile_no = phoneNumber.value ? `${selectedCountryCode.value}-${phoneNumber.value}` : ""
+}
+
+/**
+ * The number in the field can be ahead of mobile_no: a number carried over from the
+ * search, or typed before the POS Profile's country code arrived. Build mobile_no
+ * from the field before saving, or the customer is saved without it (and unchecked).
+ */
+const syncMobileNumber = async () => {
+	const stored = customerData.value.mobile_no
+	if (!phoneNumber.value || (stored && !stored.startsWith("-"))) return
+
+	if (!selectedCountryCode.value) await dialogLoad?.catch(() => {})
+	if (!selectedCountryCode.value) selectedCountryCode.value = "+20"
+	updateMobileNumber()
 }
 
 const handleClickOutside = (event) => {
@@ -528,7 +543,15 @@ const posProfileResource = createResource({
 // Dialog Lifecycle
 // =============================================================================
 
-const loadDialogData = async () => {
+// The latest load, so saving can wait for the country code it brings
+let dialogLoad = null
+
+const loadDialogData = () => {
+	dialogLoad = fetchDialogData()
+	return dialogLoad
+}
+
+const fetchDialogData = async () => {
 	// Lazy load countries (non-blocking)
 	countriesStore.loadCountries()
 
@@ -558,6 +581,18 @@ const checkPermissions = async () => {
 }
 
 const handleCreate = async () => {
+	if (saving.value) return
+	saving.value = true
+	try {
+		await syncMobileNumber()
+		// Closed while waiting for the country code
+		if (show.value) await saveCustomer()
+	} finally {
+		saving.value = false
+	}
+}
+
+const saveCustomer = async () => {
 	if (!customerData.value.customer_name) {
 		return showError(__("Customer Name is required"))
 	}
