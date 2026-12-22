@@ -2,13 +2,13 @@
   <div class="min-h-screen bg-black text-white">
 
     <!-- Call Center reversal alert (return / cancel / needs approval) -->
-    <div v-if="reversalAlert" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'">
+    <div v-if="reversalAlert && !selectedBranch" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
       <div class="text-xl md:text-2xl font-black">
         {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
         <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
         <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
       </div>
-      <button @click="reversalAlert = null" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
+      <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
     </div>
 
     <!-- Branch selector -->
@@ -29,6 +29,16 @@
 
     <!-- Main view -->
     <div v-else class="flex flex-col" style="height: 100vh">
+
+      <!-- Call Center reversal alert, inside the flow so it pushes the header down instead of covering it -->
+      <div v-if="reversalAlert" class="shrink-0 text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
+        <div class="text-xl md:text-2xl font-black">
+          {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
+          <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
+          <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
+        </div>
+        <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
+      </div>
 
       <!-- ===== Top header ===== -->
       <header class="flex items-center justify-between px-5 py-3 border-b border-neutral-800 shrink-0 bg-black">
@@ -816,21 +826,21 @@ function showReversalAlert(data) {
     number: data.number || data.invoice,
     items: (data.returned_items || []).join("\n"),
   }
-  if (data.action === "order_addition") playAdditionSound(); else startReturnAlarm()
+  if (data.action === "order_addition") startReturnAlarm(playAdditionSound, 2); else startReturnAlarm()
   if (reversalTimer) clearTimeout(reversalTimer)
   reversalTimer = setTimeout(() => { reversalAlert.value = null }, 30000)
 }
 
 // A repeating alarm for ~30s when an order is returned/cancelled by the call center.
-function startReturnAlarm() {
+function startReturnAlarm(sound = playAlarmSound, every = 1) {
   stopReturnAlarm()
   let elapsed = 0
-  try { playAlarmSound() } catch {}
+  try { sound() } catch {}
   returnAlarmTimer = setInterval(() => {
-    elapsed += 1
+    elapsed += every
     if (elapsed >= 30) { stopReturnAlarm(); return }
-    try { playAlarmSound() } catch {}
-  }, 1000)
+    try { sound() } catch {}
+  }, every * 1000)
 }
 function stopReturnAlarm() {
   if (returnAlarmTimer) { clearInterval(returnAlarmTimer); returnAlarmTimer = null }
