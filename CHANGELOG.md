@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Customer mobile check** (off unless a site's app sets `posnext_customer_mobile_check = True`): the Create Customer dialog and the payment dialog refuse a mobile number of fewer than 11 digits, and offline also one already used by a cached customer. The site's app does the server check; a customer synced from an offline sale carries `flags.from_offline_sync` so that check can let it through. Errors from creating or updating a customer now show the server's message only
 - **Customer's Last Craftsman**
   - New **scissors** icon in the POS management sidebar, directly below Reports. It opens a small dialog where the cashier types a customer's mobile number and gets back the customer's last 5 visits with a craftsman, newest first. Each row shows only the invoice date (DD/MM/YYYY) and the craftsman name(s), and the newest row is marked "Last Visit". Nothing else from the invoices is shown: no invoice number, amount, branch or services
   - The number is matched on its last 10 digits, so `01xxxxxxxxx`, `+20-01xxxxxxxxx` and Arabic-Indic digits all find the same customer. At least 10 digits are required, which keeps junk numbers like `1` or `0` (shared by dozens of customers) out. When several customers share the number, their invoices are taken together

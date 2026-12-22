@@ -129,6 +129,9 @@ SITE_FEATURE_HOOKS = {
 	"search_number_to_mobile": "posnext_search_number_to_mobile",
 	# Birthday month picked from a grid: month number with its Arabic name
 	"arabic_birthday_months": "posnext_arabic_birthday_months",
+	# Customer mobile checked before saving: 11 digits or more, used once. The
+	# site's own app also refuses it on the server
+	"customer_mobile_check": "posnext_customer_mobile_check",
 }
 
 

@@ -113,6 +113,8 @@ def create_customer(customer_name, mobile_no=None, email_id=None, customer_group
         }
     )
 
+    # Lets a site's own validation accept a customer whose offline sale is already made
+    customer.flags.from_offline_sync = bool(op_id)
     customer.insert()
 
     if op_id:

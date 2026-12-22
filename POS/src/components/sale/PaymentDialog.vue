@@ -1091,6 +1091,8 @@
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSSalesPersonStore } from "@/stores/posSalesPerson"
+import { getMobileError } from "@/utils/customerMobile"
+import { parseError } from "@/utils/errorHandler"
 import {
 	DEFAULT_CURRENCY,
 	formatCurrency as formatCurrencyUtil,
@@ -2846,6 +2848,13 @@ async function completePayment() {
 	// Resolve customer: auto-create if name typed but not selected from search
 	let resolvedCustomer = effectiveCustomer.value
 	if (!resolvedCustomer && customerNameQuery.value.trim()) {
+		if (settingsStore.customerMobileCheck) {
+			const mobileError = getMobileError(
+				customerMobileQuery.value,
+				props.isOffline ? customerSearchStore.allCustomers : [],
+			)
+			if (mobileError) return showWarning(mobileError)
+		}
 		isCreatingCustomer.value = true
 		try {
 			const trimmedName = customerNameQuery.value.trim()
@@ -2893,7 +2902,7 @@ async function completePayment() {
 			selectedCustomer.value = newCust
 		} catch (err) {
 			log.error("[PaymentDialog] Failed to create customer:", err)
-			showWarning(__("Failed to create customer: {0}", [err.message || "Unknown error"]))
+			showWarning(__("Failed to create customer: {0}", [parseError(err).message || "Unknown error"]))
 			isCreatingCustomer.value = false
 			return
 		} finally {

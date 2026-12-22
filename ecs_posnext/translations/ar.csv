@@ -1661,3 +1661,5 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Returns are not allowed from POS. Create the return from the Sales Invoice in the Desk.","المرتجع مش مسموح من نقطة البيع. اعمل المرتجع من فاتورة المبيعات في النظام.",""
 "Return Not Allowed","المرتجع غير مسموح",""
 "Customer's Last Craftsman is not enabled on this site.","ميزة آخر صنايعي للعميل غير مفعلة على هذا الموقع.",""
+"Mobile number must be at least {0} digits.","رقم الموبايل لازم يكون {0} رقم على الأقل.",""
+"This mobile number is already registered for customer {0}.","رقم الموبايل ده متسجل قبل كده للعميل {0}.",""

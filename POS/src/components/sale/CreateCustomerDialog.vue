@@ -245,6 +245,8 @@ import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
+import { getMobileError, normalizeMobile } from "@/utils/customerMobile"
+import { parseError } from "@/utils/errorHandler"
 import { logger } from "@/utils/logger"
 import { enqueueOperation } from "@/utils/offline/operations"
 import { isOffline } from "@/utils/offline/sync"
@@ -456,7 +458,7 @@ const createCustomerResource = createResource({
 	},
 	onError: (error) => {
 		log.error("Error creating customer", error)
-		showError(error.message || __("Failed to create customer"))
+		showError(parseError(error).message || __("Failed to create customer"))
 	},
 })
 
@@ -483,7 +485,7 @@ const updateCustomerResource = createResource({
 	},
 	onError: (error) => {
 		log.error("Error updating customer", error)
-		showError(error.message || __("Failed to update customer"))
+		showError(parseError(error).message || __("Failed to update customer"))
 	},
 })
 
@@ -556,6 +558,16 @@ const checkPermissions = async () => {
 const handleCreate = async () => {
 	if (!customerData.value.customer_name) {
 		return showError(__("Customer Name is required"))
+	}
+
+	// Where the site's app turns it on (posnext_customer_mobile_check hook). A
+	// number saved before the rule doesn't stop the other fields being edited
+	const mobile = customerData.value.mobile_no
+	const mobileUnchanged =
+		isEditMode.value && normalizeMobile(mobile) === normalizeMobile(props.customer?.mobile_no)
+	if (settingsStore.customerMobileCheck && !mobileUnchanged) {
+		const mobileError = getMobileError(mobile, isOffline() ? customerSearchStore.allCustomers : [])
+		if (mobileError) return showError(mobileError)
 	}
 
 	// Offline: editing an existing server customer isn't supported; new customers
