@@ -207,7 +207,7 @@ def _notify_kds_reversal(action, invoice_name, source=None, reason=None, items=N
     )
 
 
-def _returned_items_if_partial(return_doc):
+def _returned_items_if_partial(return_doc, force=False):
     """The cancelled items (as text lines) when this return does NOT take the whole order,
     otherwise None. Compared by quantity against the original order's lines."""
     original = return_doc.get("return_against")
@@ -222,7 +222,7 @@ def _returned_items_if_partial(return_doc):
     )[0][0])
     rows = [r for r in (return_doc.get("items") or []) if flt(r.get("qty"))]
     now_qty = sum(abs(flt(r.get("qty"))) for r in rows)
-    if earlier + now_qty >= original_qty - 0.001:
+    if not force and earlier + now_qty >= original_qty - 0.001:
         return None
     lines = []
     for r in rows:
@@ -250,10 +250,12 @@ def _return_row_flavor(row):
     return ", ".join(n for n in names if n)
 
 
-def _cancel_kds_rows(return_doc):
+def _cancel_kds_rows(return_doc, ticket_invoice=None):
     """Mark the exact KDS lines (and their component rows) that a partial return took.
-    A cancelled line is also set Ready so it never blocks Mark Done."""
-    original = return_doc.get("return_against")
+    A cancelled line is also set Ready so it never blocks Mark Done. An addition is cooked
+    on the original order's ticket, so its return looks there and tries the added lines first."""
+    original = ticket_invoice or return_doc.get("return_against")
+    prefer_addition = bool(ticket_invoice and ticket_invoice != return_doc.get("return_against"))
     tickets = frappe.get_all(
         "KDS Order",
         filters={"sales_invoice": original, "status": ["in", ["Pending", "Preparing", "Ready"]]},
@@ -263,7 +265,7 @@ def _cancel_kds_rows(return_doc):
         rows = frappe.get_all(
             "KDS Order Item",
             filters={"parent": ticket, "parenttype": "KDS Order"},
-            fields=["name", "item_code", "selected_components", "is_component", "is_cancelled"],
+            fields=["name", "item_code", "selected_components", "is_component", "is_cancelled", "is_addition"],
             order_by="idx asc",
         )
         for r in return_doc.get("items") or []:
@@ -271,18 +273,9 @@ def _cancel_kds_rows(return_doc):
                 continue
             src = r.get("sales_invoice_item")
             wanted = (frappe.db.get_value("Sales Invoice Item", src, "custom_selected_components") if src else "") or ""
-            match = None
-            for i, row in enumerate(rows):
-                if row.is_component or row.is_cancelled or row.item_code != r.get("item_code"):
-                    continue
-                if (row.selected_components or "") == wanted:
-                    match = i
-                    break
-                if match is None:
-                    match = -1 - i
-            if match is None:
+            idx = _find_kds_row(rows, r.get("item_code"), wanted, prefer_addition)
+            if idx is None:
                 continue
-            idx = match if match >= 0 else -1 - match
             targets = [rows[idx]]
             for nxt in rows[idx + 1:]:
                 if not nxt.is_component:
@@ -291,6 +284,39 @@ def _cancel_kds_rows(return_doc):
             for t in targets:
                 frappe.db.set_value("KDS Order Item", t.name, {"is_cancelled": 1, "station_status": "Ready"}, update_modified=False)
                 t.is_cancelled = 1
+
+
+def _find_kds_row(rows, item_code, wanted, prefer_addition=False):
+    """Index of the KDS line a return row reverses: the same item with the same picked
+    options first, then the same item. With prefer_addition, added lines are tried first."""
+    for only_added in ([True, False] if prefer_addition else [False]):
+        fallback = None
+        for i, row in enumerate(rows):
+            if row.is_component or row.is_cancelled or row.item_code != item_code:
+                continue
+            if only_added and not row.is_addition:
+                continue
+            if (row.selected_components or "") == wanted:
+                return i
+            if fallback is None:
+                fallback = i
+        if fallback is not None:
+            return fallback
+    return None
+
+
+def _invoice_fully_returned(invoice):
+    """True when submitted returns have taken back every item of this invoice."""
+    sold = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(qty), 0) FROM `tabSales Invoice Item` WHERE parent = %s", (invoice,)
+    )[0][0])
+    returned = flt(frappe.db.sql(
+        "SELECT IFNULL(SUM(ABS(sii.qty)), 0) FROM `tabSales Invoice Item` sii "
+        "JOIN `tabSales Invoice` si ON si.name = sii.parent "
+        "WHERE si.return_against = %s AND si.is_return = 1 AND si.docstatus = 1",
+        (invoice,),
+    )[0][0])
+    return sold > 0 and returned >= sold - 0.001
 
 
 def _mark_kds_returned(original_name, source=None, reason=None, partial_items=None):
@@ -403,6 +429,22 @@ def on_sales_invoice_submit(doc, method=None):
             if "call center" in (doc.get("pos_profile") or "").lower() or "call center" in orig_profile.lower():
                 source = "Call Center"
             reason = doc.get("remarks")
+            target = doc.get("return_against")
+            root = frappe.db.get_value("Sales Invoice", target, "custom_parent_order") or target
+            if root != target:
+                # An addition is cooked on the original order's ticket. Returning it takes only
+                # its own lines; the rest of the order is still to be made. When the whole order
+                # is returned, its additions follow it and the original's return alerts the kitchen.
+                status = frappe.db.get_value(
+                    "KDS Order", {"sales_invoice": root, "status": ["!=", "Cancelled"]}, "status"
+                )
+                if status not in ("Pending", "Preparing", "Ready") or _invoice_fully_returned(root):
+                    return
+                lines = _returned_items_if_partial(doc, force=True)
+                _mark_kds_returned(root, source, reason, lines)
+                _cancel_kds_rows(doc, root)
+                _notify_kds_reversal("order_partially_returned", root, source, reason, lines)
+                return
             partial = _returned_items_if_partial(doc)
             _mark_kds_returned(doc.get("return_against"), source, reason, partial)
             if partial:
