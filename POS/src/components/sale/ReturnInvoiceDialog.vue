@@ -271,6 +271,16 @@
 					</div>
 				</div>
 
+				<!-- The order and its additions: each one is returned on its own invoice -->
+				<div v-if="chainInvoices.length" class="mb-4">
+					<p class="text-sm font-medium text-gray-700 mb-2 text-start">{{ __('This order has additions. Choose the invoice to return:') }}</p>
+					<div class="flex flex-wrap gap-2">
+						<button v-for="inv in chainInvoices" :key="inv.name" type="button" :disabled="inv.fully_returned" @click="switchChainInvoice(inv.name)" class="px-3 py-2 rounded-lg border text-sm font-semibold" :class="inv.fully_returned ? 'bg-gray-100 text-gray-400 line-through border-gray-200 cursor-not-allowed' : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'" :style="preparedReturnDoc?.return_against === inv.name ? 'background-color: #2563eb; color: #ffffff; border-color: #2563eb' : ''">
+							{{ inv.custom_number_order || inv.name }}
+							<span class="font-normal">({{ inv.is_addition ? __('Addition') : __('Original') }} - {{ formatCurrency(inv.grand_total) }})</span>
+						</button>
+					</div>
+				</div>
 				<!-- Return Items -->
 				<div v-if="originalInvoice">
 					<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-2">
@@ -1097,6 +1107,24 @@ const loadPaymentMethodsResource = createResource({
 	},
 })
 
+// The original order and its additions, so the cashier can switch between them.
+const chainInvoices = ref([])
+const orderChainResource = createResource({
+	url: "ecs_posnext.api.order_chain.get_order_chain_for_return",
+	auto: false,
+	onSuccess(data) {
+		chainInvoices.value = Array.isArray(data) && data.length > 1 ? data : []
+	},
+	onError() {
+		chainInvoices.value = []
+	},
+})
+function switchChainInvoice(name) {
+	if (!name || name === preparedReturnDoc.value?.return_against) return
+	submitError.value = ""
+	fetchInvoiceResource.fetch({ invoice_name: name, pos_opening_shift: props.posOpeningShift })
+}
+
 // Resource for fetching a prepared return invoice.
 // Uses ERPNext's make_sales_return() which creates a properly structured return document
 // with all child tables (sales_team, taxes, etc.) copied from the original invoice.
@@ -1109,6 +1137,7 @@ const fetchInvoiceResource = createResource({
 			// Store the complete return document from make_sales_return.
 			// This includes sales_team entries needed for commission reversal.
 			preparedReturnDoc.value = data
+			orderChainResource.fetch({ invoice: data.return_against })
 
 			// The API returns original invoice data in _original_invoice for reference
 			const origInvoice = data._original_invoice || {}

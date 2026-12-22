@@ -307,3 +307,42 @@ def return_additions_with_order(doc, method=None):
 			title=_("Additions Returned"),
 			indicator="orange",
 		)
+
+
+@frappe.whitelist()
+def get_order_chain_for_return(invoice):
+	"""The original order and its additions, for the return dialog to switch between.
+
+	Each one is still returned on its own invoice, so the refund follows the way that
+	invoice was paid.
+	"""
+	frappe.has_permission("Sales Invoice", "read", invoice, throw=True)
+	root = order_chain_root(invoice)
+	if not root:
+		return []
+	fields = ["name", "custom_number_order", "grand_total"]
+	rows = frappe.get_all("Sales Invoice", filters={"name": root, "docstatus": 1, "is_return": 0}, fields=fields)
+	rows += frappe.get_all(
+		"Sales Invoice",
+		filters={"custom_parent_order": root, "docstatus": 1, "is_return": 0},
+		fields=fields,
+		order_by="creation",
+	)
+	out, seen = [], set()
+	for r in rows:
+		if r.name in seen:
+			continue
+		seen.add(r.name)
+		sold = frappe.db.sql(
+			"select coalesce(sum(qty), 0) from `tabSales Invoice Item` where parent = %s", r.name
+		)[0][0]
+		returned = frappe.db.sql(
+			"""select coalesce(sum(abs(i.qty)), 0) from `tabSales Invoice Item` i
+			join `tabSales Invoice` s on s.name = i.parent
+			where s.return_against = %s and s.docstatus = 1 and s.is_return = 1""",
+			r.name,
+		)[0][0]
+		r.is_addition = r.name != root
+		r.fully_returned = flt(sold) > 0 and flt(returned) >= flt(sold)
+		out.append(r)
+	return out
