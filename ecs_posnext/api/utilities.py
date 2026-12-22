@@ -132,6 +132,8 @@ SITE_FEATURE_HOOKS = {
 	# Customer mobile checked before saving: 11 digits or more, used once. The
 	# site's own app also refuses it on the server
 	"customer_mobile_check": "posnext_customer_mobile_check",
+	# A new customer cannot be saved from the POS without a birthday (day and month)
+	"customer_birthday_required": "posnext_customer_birthday_required",
 }
 
 

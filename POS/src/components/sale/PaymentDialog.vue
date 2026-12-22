@@ -457,6 +457,29 @@
 								</div>
 							</div>
 						</div>
+						<!-- Birthday of a new customer typed here -->
+						<div
+							v-if="settingsStore.customerBirthdayRequired && !effectiveCustomer && customerNameQuery.trim()"
+							class="mt-1 flex items-center gap-1"
+						>
+							<span class="text-xs font-medium text-blue-700 whitespace-nowrap">{{ __('Birthday') }}<span class="text-red-500 ms-0.5">*</span></span>
+							<select
+								v-model="customerBirthDay"
+								:aria-label="__('Day')"
+								class="flex-1 min-w-0 h-10 text-sm border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+							>
+								<option value="">{{ __('Day') }}</option>
+								<option v-for="d in birthDays" :key="d" :value="d">{{ d }}</option>
+							</select>
+							<select
+								v-model="customerBirthMonth"
+								:aria-label="__('Month')"
+								class="flex-1 min-w-0 h-10 text-sm border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+							>
+								<option value="">{{ __('Month') }}</option>
+								<option v-for="m in birthMonths" :key="m.value" :value="m.value">{{ m.value }} - {{ m.name }}</option>
+							</select>
+						</div>
 						<div v-if="customerRequired && !effectiveCustomer && !customerNameQuery.trim()" class="mt-1 text-xs text-red-600 flex items-center gap-1">
 							<svg class="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
 								<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
@@ -1091,6 +1114,7 @@
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSSalesPersonStore } from "@/stores/posSalesPerson"
+import { ARABIC_MONTH_NAMES, daysInMonth, getBirthdayError, joinBirthday } from "@/utils/customerBirthday"
 import { getMobileError, mobileCheckParams } from "@/utils/customerMobile"
 import { parseError } from "@/utils/errorHandler"
 import {
@@ -1246,6 +1270,15 @@ const loadingCredit = ref(false)
 // Customer inline search state
 const customerNameQuery = ref("")
 const customerMobileQuery = ref("")
+// Birthday of a customer typed here (day + month), asked for where the site's app
+// turns on posnext_customer_birthday_required
+const customerBirthDay = ref("")
+const customerBirthMonth = ref("")
+const birthMonths = ARABIC_MONTH_NAMES.map((name, i) => ({ value: String(i + 1).padStart(2, "0"), name }))
+const birthDays = computed(() => daysInMonth(customerBirthMonth.value))
+watch(birthDays, (days) => {
+	if (customerBirthDay.value && !days.includes(customerBirthDay.value)) customerBirthDay.value = ""
+})
 const customerNameResults = ref([])
 const customerMobileResults = ref([])
 const customerSearchLoading = ref(false)
@@ -1849,6 +1882,8 @@ function selectCustomerFromSearch(cust) {
 	selectedCustomer.value = cust
 	customerNameQuery.value = cust.customer_name
 	customerMobileQuery.value = cust.mobile_no || ""
+	customerBirthDay.value = ""
+	customerBirthMonth.value = ""
 	customerNameResults.value = []
 	customerMobileResults.value = []
 	customerNameDropdownOpen.value = false
@@ -2245,10 +2280,14 @@ function initPaymentState() {
 			: { name: props.customer, customer_name: props.customer }
 		customerNameQuery.value = custObj.customer_name || custObj.name || ""
 		customerMobileQuery.value = custObj.mobile_no || ""
+		customerBirthDay.value = ""
+		customerBirthMonth.value = ""
 		selectedCustomer.value = custObj
 	} else {
 		customerNameQuery.value = ""
 		customerMobileQuery.value = ""
+		customerBirthDay.value = ""
+		customerBirthMonth.value = ""
 	}
 	// Set default delivery date to today for Sales Orders
 	deliveryDate.value = isSalesOrder.value ? today : ""
@@ -2410,6 +2449,8 @@ watch(
 					: { name: cust, customer_name: cust }
 			customerNameQuery.value = custObj.customer_name || custObj.name || ""
 			customerMobileQuery.value = custObj.mobile_no || ""
+			customerBirthDay.value = ""
+			customerBirthMonth.value = ""
 			selectedCustomer.value = custObj
 			if (props.company) {
 				loadingWallet.value = true
@@ -2418,6 +2459,8 @@ watch(
 		} else {
 			customerNameQuery.value = ""
 			customerMobileQuery.value = ""
+			customerBirthDay.value = ""
+			customerBirthMonth.value = ""
 			selectedCustomer.value = null
 			walletInfo.value = {
 				wallet_enabled: false,
@@ -2855,6 +2898,11 @@ async function completePayment() {
 			)
 			if (mobileError) return showWarning(mobileError)
 		}
+		if (settingsStore.customerBirthdayRequired) {
+			const birthdayError = getBirthdayError(customerBirthDay.value, customerBirthMonth.value)
+			if (birthdayError) return showWarning(birthdayError)
+		}
+		const birthday = joinBirthday(customerBirthDay.value, customerBirthMonth.value)
 		isCreatingCustomer.value = true
 		try {
 			const trimmedName = customerNameQuery.value.trim()
@@ -2868,6 +2916,7 @@ async function completePayment() {
 				const { op_id } = await enqueueOperation("customer", {
 					customer_name: trimmedName,
 					mobile_no: mobile,
+					custom_birthday: birthday,
 					customer_type: "Individual",
 					customer_group: "أفراد",
 					territory: "All Territories",
@@ -2877,6 +2926,7 @@ async function completePayment() {
 					name: localName,
 					customer_name: trimmedName,
 					mobile_no: mobile,
+					custom_birthday: birthday,
 					customer_type: "Individual",
 					customer_group: "أفراد",
 					territory: "All Territories",
@@ -2895,6 +2945,7 @@ async function completePayment() {
 						customer_group: "أفراد",
 						territory: "All Territories",
 						mobile_no: mobile,
+						...(birthday ? { custom_birthday: birthday } : {}),
 					},
 				})
 				log.debug("[PaymentDialog] New customer created:", newCust)

@@ -124,6 +124,7 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 	const searchNumberToMobile = computed(() => Boolean(settings.value.enable_search_number_to_mobile))
 	const arabicBirthdayMonths = computed(() => Boolean(settings.value.enable_arabic_birthday_months))
 	const customerMobileCheck = computed(() => Boolean(settings.value.enable_customer_mobile_check))
+	const customerBirthdayRequired = computed(() => Boolean(settings.value.enable_customer_birthday_required))
 	// "Return Invoice" keeps the original invoice and creates a credit note against it;
 	// "Cancel & Amend" cancels the original and re-creates it without the returned items
 	const returnMode = computed(() => settings.value.return_mode || "Cancel & Amend")
@@ -425,6 +426,7 @@ export const usePOSSettingsStore = defineStore("posSettings", () => {
 		searchNumberToMobile,
 		arabicBirthdayMonths,
 		customerMobileCheck,
+		customerBirthdayRequired,
 		returnMode,
 		allowWriteOffChange,
 		allowPartialPayment,

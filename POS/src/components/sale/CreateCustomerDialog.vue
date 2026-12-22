@@ -95,6 +95,7 @@
 				<div>
 					<label class="block text-start text-sm font-medium text-gray-700 mb-2">
 						{{ __("Birthday") }}
+						<span v-if="settingsStore.customerBirthdayRequired" class="text-red-500">*</span>
 					</label>
 					<div class="flex gap-2">
 						<select
@@ -245,6 +246,7 @@ import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
+import { ARABIC_MONTH_NAMES, daysInMonth, getBirthdayError, joinBirthday } from "@/utils/customerBirthday"
 import { getMobileError, mobileCheckParams, normalizeMobile } from "@/utils/customerMobile"
 import { parseError } from "@/utils/errorHandler"
 import { logger } from "@/utils/logger"
@@ -297,10 +299,6 @@ const birthDay = ref("")
 const birthMonth = ref("")
 // label: the month name in the UI language (dropdown). name: the Arabic name, shown
 // under the month number in the grid whatever the UI language
-const ARABIC_MONTH_NAMES = [
-	"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-	"يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-]
 const MONTHS = [
 	"January", "February", "March", "April", "May", "June",
 	"July", "August", "September", "October", "November", "December",
@@ -312,17 +310,10 @@ const selectMonth = (value) => {
 	birthMonth.value = value
 	showMonthPicker.value = false
 }
-// Feb allows 29 since there is no year
-const MONTH_LENGTHS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
-const daysInSelectedMonth = computed(() => {
-	const len = birthMonth.value ? MONTH_LENGTHS[Number(birthMonth.value) - 1] : 31
-	return Array.from({ length: len }, (_, i) => String(i + 1).padStart(2, "0"))
-})
+const daysInSelectedMonth = computed(() => daysInMonth(birthMonth.value))
 
-const birthdayValue = computed(() =>
-	birthDay.value && birthMonth.value ? `${birthDay.value}-${birthMonth.value}` : ""
-)
+const birthdayValue = computed(() => joinBirthday(birthDay.value, birthMonth.value))
 
 const setBirthdayFromValue = (value) => {
 	const m = /^(\d{2})-(\d{2})$/.exec(value || "")
@@ -605,6 +596,15 @@ const saveCustomer = async () => {
 	if (settingsStore.customerMobileCheck && !mobileUnchanged) {
 		const mobileError = getMobileError(mobile, isOffline() ? customerSearchStore.allCustomers : [])
 		if (mobileError) return showError(mobileError)
+	}
+
+	// Where the site's app turns it on (posnext_customer_birthday_required hook). A
+	// customer saved without a birthday before the rule can still be edited
+	const birthdayNeverSet =
+		isEditMode.value && !props.customer?.custom_birthday && !birthDay.value && !birthMonth.value
+	if (settingsStore.customerBirthdayRequired && !birthdayNeverSet) {
+		const birthdayError = getBirthdayError(birthDay.value, birthMonth.value)
+		if (birthdayError) return showError(birthdayError)
 	}
 
 	// Offline: editing an existing server customer isn't supported; new customers
