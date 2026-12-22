@@ -1091,7 +1091,7 @@
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSSalesPersonStore } from "@/stores/posSalesPerson"
-import { getMobileError } from "@/utils/customerMobile"
+import { getMobileError, mobileCheckParams } from "@/utils/customerMobile"
 import { parseError } from "@/utils/errorHandler"
 import {
 	DEFAULT_CURRENCY,
@@ -2887,6 +2887,7 @@ async function completePayment() {
 				log.debug("[PaymentDialog] Offline customer queued + cached:", newCust)
 			} else {
 				newCust = await call("frappe.client.insert", {
+					...mobileCheckParams(settingsStore.customerMobileCheck),
 					doc: {
 						doctype: "Customer",
 						customer_name: trimmedName,
@@ -2902,7 +2903,12 @@ async function completePayment() {
 			selectedCustomer.value = newCust
 		} catch (err) {
 			log.error("[PaymentDialog] Failed to create customer:", err)
-			showWarning(__("Failed to create customer: {0}", [parseError(err).message || "Unknown error"]))
+			const reason = parseError(err).message || "Unknown error"
+			showWarning(
+				settingsStore.customerMobileCheck
+					? `تعذر حفظ العميل: ${reason}`
+					: __("Failed to create customer: {0}", [reason]),
+			)
 			isCreatingCustomer.value = false
 			return
 		} finally {

@@ -31,12 +31,21 @@ export function findMobileProblem(mobile, customers = []) {
 	return customer ? { type: "duplicate", customer } : null
 }
 
-/** Message for the cashier, or null when the number is fine. */
+/**
+ * Message for the cashier, or null when the number is fine. Always Arabic, whatever
+ * the screen language, so it is not passed through __().
+ */
 export function getMobileError(mobile, customers = []) {
 	const problem = findMobileProblem(mobile, customers)
 	if (!problem) return null
-	if (problem.type === "short") return __("Mobile number must be at least {0} digits.", [MIN_MOBILE_DIGITS])
-	return __("This mobile number is already registered for customer {0}.", [
-		problem.customer.customer_name || problem.customer.name,
-	])
+	if (problem.type === "short") return `رقم الموبايل لازم يكون ${MIN_MOBILE_DIGITS} رقم على الأقل.`
+	return `رقم الموبايل ده متسجل قبل كده للعميل ${problem.customer.customer_name || problem.customer.name}.`
+}
+
+/**
+ * Extra request params when saving a customer: `_lang` makes Frappe answer this one
+ * request in Arabic, so the server's refusal is Arabic on an English screen too.
+ */
+export function mobileCheckParams(enabled) {
+	return enabled ? { _lang: "ar" } : {}
 }

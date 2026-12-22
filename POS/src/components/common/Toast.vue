@@ -21,7 +21,7 @@
 						<p :class="['text-sm font-semibold', toastStyles.titleColor]">
 							{{ toastNotification.title }}
 						</p>
-						<p :class="['text-sm mt-1', toastStyles.messageColor]">
+						<p dir="auto" :class="['text-sm mt-1', toastStyles.messageColor]">
 							{{ toastNotification.message }}
 						</p>
 					</div>

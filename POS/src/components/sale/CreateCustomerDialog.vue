@@ -245,7 +245,7 @@ import { useToast } from "@/composables/useToast"
 import { useCountriesStore } from "@/stores/countries"
 import { useCustomerSearchStore } from "@/stores/customerSearch"
 import { usePOSSettingsStore } from "@/stores/posSettings"
-import { getMobileError, normalizeMobile } from "@/utils/customerMobile"
+import { getMobileError, mobileCheckParams, normalizeMobile } from "@/utils/customerMobile"
 import { parseError } from "@/utils/errorHandler"
 import { logger } from "@/utils/logger"
 import { enqueueOperation } from "@/utils/offline/operations"
@@ -440,6 +440,7 @@ const updateTerritoryFromCountry = () => {
 const createCustomerResource = createResource({
 	url: "frappe.client.insert",
 	makeParams: () => ({
+		...mobileCheckParams(settingsStore.customerMobileCheck),
 		doc: {
 			doctype: "Customer",
 			customer_name: customerData.value.customer_name,
@@ -465,6 +466,7 @@ const createCustomerResource = createResource({
 const updateCustomerResource = createResource({
 	url: "frappe.client.set_value",
 	makeParams: () => ({
+		...mobileCheckParams(settingsStore.customerMobileCheck),
 		doctype: "Customer",
 		name: props.customer?.name,
 		fieldname: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { findMobileProblem, normalizeMobile } from "../customerMobile"
+import { findMobileProblem, getMobileError, mobileCheckParams, normalizeMobile } from "../customerMobile"
 
 describe("customer mobile", () => {
 	it("treats every way of writing a number as one", () => {
@@ -19,5 +19,14 @@ describe("customer mobile", () => {
 		const customer = { name: "A", mobile_no: "+20-01012345678" }
 		expect(findMobileProblem("01012345678", [customer])).toEqual({ type: "duplicate", customer })
 		expect(findMobileProblem("01012345679", [customer])).toBeNull()
+	})
+
+	it("answers in Arabic whatever the screen language", () => {
+		const customer = { name: "C-1", customer_name: "Ali", mobile_no: "01012345678" }
+		expect(getMobileError("0101")).toBe("رقم الموبايل لازم يكون 11 رقم على الأقل.")
+		expect(getMobileError("01012345678", [customer])).toBe("رقم الموبايل ده متسجل قبل كده للعميل Ali.")
+		expect(getMobileError("01012345678")).toBeNull()
+		expect(mobileCheckParams(true)).toEqual({ _lang: "ar" })
+		expect(mobileCheckParams(false)).toEqual({})
 	})
 })
