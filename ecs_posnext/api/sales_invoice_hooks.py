@@ -446,9 +446,28 @@ def mirror_return_packed_items(doc, method=None):
 				"rate": 0,
 			})
 
+	# ERPNext has already set the cost of the rows replaced here; without it the stock would come back worth 0
+	costs = _cost_when_sold(doc.return_against)
 	doc.set("packed_items", [])
 	for row in rows:
+		row["incoming_rate"] = costs.get((row["item_code"], row["warehouse"])) or 0
 		doc.append("packed_items", row)
+
+
+def _cost_when_sold(invoice):
+	"""{(item, warehouse): what one stock unit of it was worth when this order took it out}"""
+	from frappe.utils import flt
+
+	taken = {}
+	for sle in frappe.get_all(
+		"Stock Ledger Entry",
+		filters={"voucher_type": "Sales Invoice", "voucher_no": invoice, "is_cancelled": 0},
+		fields=["item_code", "warehouse", "actual_qty", "stock_value_difference"],
+	):
+		total = taken.setdefault((sle.item_code, sle.warehouse), [0.0, 0.0])
+		total[0] += flt(sle.actual_qty)
+		total[1] += flt(sle.stock_value_difference)
+	return {key: abs(value / qty) for key, (qty, value) in taken.items() if qty}
 
 
 def settle_return_against_original(doc, method=None):

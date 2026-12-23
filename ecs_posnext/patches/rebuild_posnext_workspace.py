@@ -42,6 +42,7 @@ SECTIONS = [
         ("POS Profile", "DocType", "POS Profile"),
         ("POS Settings", "DocType", "POS Settings"),
         ("POS Return Settings", "DocType", "POS Return Settings"),
+        ("POS Accounting Settings", "DocType", "POS Accounting Settings"),
         ("POS Return Reason", "DocType", "POS Return Reason"),
         ("KDS Settings", "DocType", "KDS Settings"),
         ("KDS Station", "DocType", "KDS Station"),

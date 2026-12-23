@@ -12,6 +12,8 @@ from frappe.utils import cint, flt, cstr
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
 from erpnext.accounts.utils import get_account_currency
 
+from ecs_posnext.pos_next.doctype.pos_accounting_settings.pos_accounting_settings import records_cost
+
 def _get_post_change_gl_entries_setting():
 	"""
 	Get post_change_gl_entries setting compatible with ERPNext v15 and v16.
@@ -145,6 +147,51 @@ class CustomSalesInvoice(SalesInvoice):
 					)
 				)
 		return il
+
+	def get_voucher_details(self, default_expense_account, default_cost_center, sle_map):
+		"""The rows whose stock is written to the accounts.
+
+		The stock of an order leaves by its packed rows (get_item_list), and ERPNext looks for it by
+		the sold rows, finds none and records no cost. The packed rows are given here with the account
+		and the cost center of the item they were sold in. POS Accounting Settings says from when.
+		"""
+		rows = super().get_voucher_details(default_expense_account, default_cost_center, sle_map)
+		packed = self.get("packed_items")
+		if not packed or not records_cost(self.posting_date):
+			return rows
+
+		from ecs_posnext.api.invoices import PACKAGING_ROW_PREFIX
+
+		by_row_id = {i.get("posa_row_id"): i for i in self.items if i.get("posa_row_id")}
+		by_item = {}
+		for item in self.items:
+			by_item.setdefault(item.item_code, item)
+
+		details = list(rows)
+		for p in packed:
+			row_id = cstr(p.get("posa_row_id")).removeprefix(PACKAGING_ROW_PREFIX)
+			sold_in = by_row_id.get(row_id) or by_item.get(p.parent_item) or self.items[0]
+			details.append(
+				frappe._dict(
+					name=p.name,
+					idx=sold_in.idx,
+					doctype=sold_in.doctype,
+					item_code=p.item_code,
+					expense_account=self._cost_account(sold_in),
+					cost_center=sold_in.cost_center
+					or self.cost_center
+					or frappe.get_cached_value("Company", self.company, "cost_center"),
+					project=sold_in.get("project"),
+				)
+			)
+		return details
+
+	def _cost_account(self, item):
+		account = item.get("expense_account")
+		if account and frappe.get_cached_value("Account", account, "report_type") == "Profit and Loss":
+			return account
+		return frappe.get_cached_value("Company", self.company, "default_expense_account")
+
 	def make_pos_gl_entries(self, gl_entries):
 		"""
 		Override to add party information for wallet payment accounts.

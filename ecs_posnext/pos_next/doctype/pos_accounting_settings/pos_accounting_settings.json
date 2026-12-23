@@ -1,0 +1,67 @@
+{
+ "actions": [],
+ "creation": "2026-12-23 23:50:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_cost",
+  "post_cost_of_goods_sold",
+  "column_break_cost",
+  "cost_start_date"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_cost",
+   "fieldtype": "Section Break",
+   "label": "Cost of Goods Sold"
+  },
+  {
+   "default": "0",
+   "description": "On: every order also moves the cost of its ingredients and packaging from the inventory account to the cost of goods sold, and a return moves it back. Off: orders record the sale only.",
+   "fieldname": "post_cost_of_goods_sold",
+   "fieldtype": "Check",
+   "label": "Record the Cost of Each Order"
+  },
+  {
+   "fieldname": "column_break_cost",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "post_cost_of_goods_sold",
+   "description": "Choose the day after the item costs and the opening stock count are complete. Orders before this date are never changed.",
+   "fieldname": "cost_start_date",
+   "fieldtype": "Date",
+   "label": "Starting From",
+   "mandatory_depends_on": "post_cost_of_goods_sold"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-23 23:50:00.000000",
+ "modified_by": "Administrator",
+ "module": "POS Next",
+ "name": "POS Accounting Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Accounts Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
