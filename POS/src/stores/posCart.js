@@ -286,7 +286,11 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		addItemToInvoice(item, qty)
 	}
 
+	// Which loading of a saved order the cart belongs to
+	let cartLoad = 0
+
 	function clearCart() {
+		cartLoad++
 		// Cancel any pending offer processing
 		debouncedProcessOffers.cancel()
 		offerQueue.cancel()
@@ -320,8 +324,30 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		syncOfferSnapshot()
 	}
 
+	/** The discount a saved line was sold with, in the terms of the cart (whole line). */
+	function savedDiscount(item) {
+		const qty = Math.abs(item.qty) || 1
+		const off = roundCurrency(((item.price_list_rate || 0) - (item.rate ?? 0)) * qty)
+		let rules = item.pricing_rules || []
+		if (typeof rules === "string") {
+			try {
+				rules = JSON.parse(rules)
+			} catch (_) {
+				rules = rules.split(",").map((r) => r.trim()).filter(Boolean)
+			}
+		}
+		return {
+			discount_percentage: off > 0 ? item.discount_percentage || 0 : 0,
+			discount_amount: Math.max(off, 0),
+			pricing_rules: off > 0 ? rules : [],
+		}
+	}
+
 	async function resumeInvoice(invoice) {
 		clearCart()
+		// Pressed twice, both runs filled the same cart and every line was there twice: the
+		// last one alone goes on
+		const load = cartLoad
 		resumedInvoiceName.value = invoice.name
 		resumedInvoicePosProfile.value = invoice.pos_profile || null
 		customer.value = invoice.customer
@@ -365,6 +391,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				invoice.customer_address,
 				orderType.value === "Delivery" ? invoice.territory : null,
 			)
+			if (load !== cartLoad) return
 		}
 
 		// Populate custom fields
@@ -388,9 +415,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// mismatched when we look the cart line back up below.
 			const rowId = item.name || `resume-${item.item_code}-${item.idx}`
 			const itemDetails = await getCachedItem(item.item_code)
+			if (load !== cartLoad) return
 			// What was picked for this line: kept even when the item itself is not in this
 			// device's cache, else the order is submitted without it and deducts no stock.
-			const picked = {}
+			const picked = { own_row: true } // its price and discount are its own
 			for (const [from, to] of [
 				["custom_selected_components", "components"],
 				["removed_ingredients", "removed_ingredients"],
@@ -412,18 +440,6 @@ export const usePOSCartStore = defineStore("posCart", () => {
 					detailsToUse.price_list_rate = item.price_list_rate
 
 				addItemToInvoice(detailsToUse, item.qty)
-
-				const cartItem = invoiceItems.value.find(
-					(i) => i.posa_row_id === rowId,
-				)
-				if (cartItem && item.rate !== undefined) {
-					cartItem.rate = item.rate
-					cartItem.price_list_rate =
-						item.price_list_rate !== undefined
-							? item.price_list_rate
-							: item.rate
-					recalculateItem(cartItem)
-				}
 			} else {
 				const fallbackItem = {
 					...picked,
@@ -437,6 +453,15 @@ export const usePOSCartStore = defineStore("posCart", () => {
 					posa_row_id: rowId,
 				}
 				addItemToInvoice(fallbackItem, item.qty)
+			}
+			// The line keeps the price and the discount the customer was told: without the
+			// discount the total went up when the order was opened to be confirmed
+			const cartItem = invoiceItems.value.find((i) => i.posa_row_id === rowId)
+			if (cartItem && item.rate !== undefined) {
+				cartItem.rate = item.rate
+				cartItem.price_list_rate = item.price_list_rate || item.rate
+				Object.assign(cartItem, savedDiscount(item))
+				recalculateItem(cartItem)
 			}
 		}
 		rebuildIncrementalCache()

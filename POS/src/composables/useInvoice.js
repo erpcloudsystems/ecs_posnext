@@ -330,7 +330,7 @@ export function useInvoice() {
 		// Plain items always merge into the matching row and just bump quantity —
 		// they should never be split across multiple rows for the same item_code/uom.
 		const existingItem =
-			!isBundleItem && !isVariantItem
+			!isBundleItem && !isVariantItem && !item.own_row
 				? invoiceItems.value.find(
 						(i) =>
 							i.item_code === item.item_code &&
