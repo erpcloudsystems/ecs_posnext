@@ -193,9 +193,9 @@ def create_opening_shift(pos_profile, company, balance_details):
 
 	if existing_shift_data and existing_shift_data.get("is_prepared"):
 		new_pos_opening = frappe.get_doc("POS Opening Shift", existing_shift_data["pos_opening_shift"].name)
-		# Update profile and company if they changed
-		new_pos_opening.pos_profile = pos_profile
-		new_pos_opening.company = company
+		# The profile and the opening cash are what the supervisor counted and handed over: the
+		# cashier only starts the shift, whatever the screen sent
+		pos_profile, company = new_pos_opening.pos_profile, new_pos_opening.company
 		# Update period start date to now
 		new_pos_opening.period_start_date = get_datetime()
 		new_pos_opening.posting_date = nowdate()
@@ -214,16 +214,13 @@ def create_opening_shift(pos_profile, company, balance_details):
 			}
 		)
 
-	# Add balance details - map opening_amount to amount
-	formatted_balance_details = []
-	for detail in balance_details:
-		formatted_balance_details.append({
-			"mode_of_payment": detail.get("mode_of_payment"),
-			"amount": detail.get("opening_amount", 0)
-		})
+		# Add balance details - map opening_amount to amount
+		for detail in balance_details:
+			new_pos_opening.append("balance_details", {
+				"mode_of_payment": detail.get("mode_of_payment"),
+				"amount": detail.get("opening_amount", 0),
+			})
 
-	new_pos_opening.set("balance_details", formatted_balance_details)
-	
 	if new_pos_opening.name:
 		new_pos_opening.save(ignore_permissions=True)
 	else:
