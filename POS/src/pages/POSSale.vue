@@ -2754,6 +2754,8 @@ function handleManagementMenuClick(menuItem) {
 		router.push({ name: "AllOrders" });
 	} else if (menuItem === "complete-orders") {
 		router.push({ name: "CompleteOrders" });
+	} else if (menuItem === "return-orders") {
+		router.push({ name: "ReturnOrders" });
 	} else if (menuItem === "need-my-action") {
 		router.push({ name: "NeedMyAction" });
 	} else if (menuItem === "complaints") {

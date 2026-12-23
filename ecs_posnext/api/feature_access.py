@@ -9,6 +9,21 @@ DEFAULT_FEATURES = {
         "description": "Open the Need My Action page and act on orders waiting for a decision.",
         "roles": ["Call center manager", "Deputy Call Center Manager", "Call center supervisor"],
     },
+    "return_orders": {
+        "title": "Return Orders",
+        "description": "Open the Return Orders page. Call Center and management see every branch, others their own.",
+        "roles": [
+            "Bransh Manager",
+            "POSNext Branch Manager",
+            "Assistant branch manager",
+            "Branch supervisor",
+            "Call center manager",
+            "Deputy Call Center Manager",
+            "Call center supervisor",
+            "CallCenterAgent",
+            "POSNext Operations Manager",
+        ],
+    },
 }
 
 ALWAYS_ALLOWED = ("System Manager", "POSNext Administrator")
@@ -68,7 +83,6 @@ _OTHER_FEATURES = [
     ("branch_return_approval", "Branch Return Approval"),
     ("call_center_return_approval", "Call Center Return Approval"),
     ("coupon_approval", "Coupon Approval"),
-    ("return_orders", "Return Orders"),
 ]
 
 

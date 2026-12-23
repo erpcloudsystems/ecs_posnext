@@ -20,6 +20,7 @@ SECTIONS = [
     ("Orders and Returns", [
         ("All Orders", "URL", "/pos/all-orders"),
         ("Complete Orders", "URL", "/pos/complete-orders"),
+        ("Return Orders", "URL", "/pos/return-orders"),
         ("Need My Action", "URL", "/pos/need-my-action"),
         ("Complaints", "URL", "/pos/complaints"),
         ("Branch Return Approval", "DocType", "Branch Return Approval"),

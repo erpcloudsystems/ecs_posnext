@@ -2005,3 +2005,16 @@ Order {0} is no longer valid. Refresh the screen.,الطلب {0} لم يعد ص�
 Order {0} has already been assigned. Refresh the screen.,الطلب {0} مُسند بالفعل. حدّث الشاشة.
 Order {0} is waiting for the Call Center to decide its return request.,الطلب {0} في انتظار قرار الكول سنتر بشأن طلب المرتجع.
 Order {0} is not fully paid. Collect the amount first.,الطلب {0} غير مدفوع بالكامل. حصّل المبلغ أولًا.
+Return Orders,طلبات المرتجع
+Original Order,الطلب الأصلي
+Approved By,وافق عليه
+Made By,نفذه
+No refund,بدون رد مبلغ
+Reason,السبب
+Reason:,السبب:
+Type:,النوع:
+Employee,الموظف
+No returns found,لا توجد مرتجعات
+Loading returns...,جارٍ تحميل المرتجعات...
+Failed to load returns,تعذر تحميل المرتجعات
+You are not allowed to use this feature.,ليس لديك صلاحية استخدام هذه الميزة.

@@ -35,6 +35,11 @@ const routes = [
 		component: () => import("@/pages/CompleteOrders.vue"),
 	},
 	{
+		name: "ReturnOrders",
+		path: "/return-orders",
+		component: () => import("@/pages/ReturnOrders.vue"),
+	},
+	{
 		name: "NeedMyAction",
 		path: "/need-my-action",
 		component: () => import("@/pages/NeedMyAction.vue"),
