@@ -131,6 +131,9 @@ def change_payment_method(invoice_name, payments, approved_by=None):
 	`payments` is a JSON list of {mode_of_payment, amount} whose total equals what the order
 	received. Posts one Journal Entry moving the difference between the modes' accounts.
 	"""
+	from ecs_posnext.api.manager_approval import approved_manager
+
+	approved_by = approved_manager(approved_by, required=True)
 	payments = frappe.parse_json(payments) if isinstance(payments, str) else payments
 	invoice = _check_invoice(invoice_name)
 

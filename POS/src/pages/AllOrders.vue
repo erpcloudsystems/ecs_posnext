@@ -1828,7 +1828,7 @@ async function confirmDelete() {
 			returnPreselected.value = { name: orderToDelete.value?.name }
 			showReturnInvoiceDialog.value = true
 		} else {
-			passwordError.value = __("Password is incorrect. Please try again.")
+			passwordError.value = res?.message || __("Password is incorrect. Please try again.")
 		}
 	} catch (error) {
 		console.error("Manager verification failed:", error)

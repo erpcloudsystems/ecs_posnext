@@ -17,6 +17,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from ecs_posnext.api.order_chain import order_chain_root
+from ecs_posnext.api import manager_approval as approval
 
 # The reasons POS Return Reason starts with, and the list used while it is empty
 RETURN_REASON_TYPES = (
@@ -309,6 +310,7 @@ def approve_delivery_return_request(
 	comes here as invoice_payload / data_payload. With neither, the whole order is returned,
 	keeping the delivery fee unless refund_delivery_fee."""
 	_require_approver()
+	approved_manager = approval.approved_manager(approved_manager or approval.recent_manager(), required=True)
 	# Two approvers pressing at the same time: the second waits, then finds it approved
 	frappe.db.get_value("Delivery Return Request", name, "name", for_update=True)
 	req = frappe.get_doc("Delivery Return Request", name)
@@ -331,7 +333,8 @@ def approve_delivery_return_request(
 	if req.get("invoice_payload"):
 		# The branch prepared the return in its return dialog (items, refund, Wastage or
 		# Back to Stock per item): create exactly that, as approved by the Call Center.
-		return_invoice = _replay_branch_return(req, approved_manager)
+		with approval.approval_checked():
+			return_invoice = _replay_branch_return(req, approved_manager)
 		handling_applied = bool(json.loads(req.get("data_payload") or "{}").get("return_handling"))
 	else:
 		# If the whole order was already returned in the meantime, just link + close the request.
@@ -348,12 +351,13 @@ def approve_delivery_return_request(
 				)
 			)
 		handling_applied = bool(req.return_handling) and not existing_return
-		return_invoice = existing_return or _create_return_credit_note(
-			req.sales_invoice,
-			refund_delivery_fee,
-			{"method": req.return_handling, "reason": req.reason} if req.return_handling else None,
-			approved_manager,
-		)
+		with approval.approval_checked():
+			return_invoice = existing_return or _create_return_credit_note(
+				req.sales_invoice,
+				refund_delivery_fee,
+				{"method": req.return_handling, "reason": req.reason} if req.return_handling else None,
+				approved_manager,
+			)
 
 	req.return_invoice = return_invoice
 	req.status = "Approved"

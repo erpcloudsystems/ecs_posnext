@@ -6,7 +6,13 @@
  "field_order": [
   "section_branch_approval",
   "enable_branch_return_approval",
-  "past_grace_block_message"
+  "past_grace_block_message",
+  "section_manager_password",
+  "require_manager_password",
+  "manager_approval_minutes",
+  "column_break_password",
+  "password_attempts",
+  "password_lock_minutes"
  ],
  "fields": [
   {
@@ -27,11 +33,47 @@
    "label": "Past-Grace Refusal Message",
    "depends_on": "eval:!doc.enable_branch_return_approval",
    "description": "Shown to the cashier when a past-grace return is refused. Leave empty to use the default message."
+  },
+  {
+   "fieldname": "section_manager_password",
+   "fieldtype": "Section Break",
+   "label": "Manager Password"
+  },
+  {
+   "fieldname": "require_manager_password",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Returns Need a Manager Password",
+   "description": "On: no return, cancellation or payment change is saved without the password of a POS Manager. A failed delivery returned from Need My Action does not need one."
+  },
+  {
+   "fieldname": "manager_approval_minutes",
+   "fieldtype": "Int",
+   "default": "15",
+   "label": "Password Stays Valid For (min)",
+   "description": "Time to finish the return after the password was given."
+  },
+  {
+   "fieldname": "column_break_password",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "password_attempts",
+   "fieldtype": "Int",
+   "default": "5",
+   "label": "Wrong Passwords Allowed",
+   "description": "0: no limit."
+  },
+  {
+   "fieldname": "password_lock_minutes",
+   "fieldtype": "Int",
+   "default": "10",
+   "label": "Then Wait (min)"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-09-28 00:00:00.000000",
+ "modified": "2026-12-23 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Return Settings",

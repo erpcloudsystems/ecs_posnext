@@ -14,6 +14,7 @@ import json
 import frappe
 from frappe import _
 from frappe.utils import flt
+from ecs_posnext.api import manager_approval as approval
 
 APPROVER_ROLES = ("System Manager", "POSNext Branch Manager", "Bransh Manager")
 
@@ -45,6 +46,8 @@ def request_branch_return_approval(sales_invoice, invoice_payload, data_payload=
 
 	if not frappe.db.exists("Sales Invoice", sales_invoice):
 		frappe.throw(_("Sales Invoice {0} not found.").format(sales_invoice))
+	# Whoever approves later trusts the manager named here
+	approval.approved_manager((frappe.parse_json(data_payload) or {}).get("cancelled_by_manager"))
 
 	inv = frappe.db.get_value(
 		"Sales Invoice", sales_invoice,
@@ -139,6 +142,8 @@ def get_pending_branch_return_approvals():
 def approve_branch_return_approval(name):
 	"""Approve → replay the stored return payload (branch-approved) to create the credit note."""
 	_require_approver()
+	# The page asked for the password just before
+	manager = approval.approved_manager(approval.recent_manager(), required=True)
 	req = frappe.get_doc("Branch Return Approval", name)
 	if req.status != "Pending":
 		frappe.throw(_("This request is already {0}.").format(req.status))
@@ -154,7 +159,9 @@ def approve_branch_return_approval(name):
 
 		data = json.loads(req.data_payload or "{}")
 		data["branch_approved"] = 1  # this approval IS the branch sign-off
-		res = submit_invoice(invoice=req.invoice_payload, data=json.dumps(data))
+		data["cancelled_by_manager"] = manager or data.get("cancelled_by_manager")
+		with approval.approval_checked():
+			res = submit_invoice(invoice=req.invoice_payload, data=json.dumps(data))
 		return_invoice = res["name"]
 
 	req.return_invoice = return_invoice

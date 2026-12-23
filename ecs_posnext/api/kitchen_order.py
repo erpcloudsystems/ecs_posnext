@@ -63,28 +63,9 @@ def verify_cancel_manager(pos_profile=None, password=None):
     when it has no allowed profiles configured (valid for all) or the profile is
     listed. Returns the matched manager name so it can be recorded for audit.
     """
-    from frappe.utils.password import get_decrypted_password
+    from ecs_posnext.api.manager_approval import verify
 
-    password = (password or "").strip()
-    if not password:
-        return {"valid": False}
-
-    managers = frappe.get_all("POS Manager", filters={"enabled": 1}, fields=["name", "manager_name"])
-    for m in managers:
-        allowed_profiles = frappe.get_all(
-            "POS Manager POS Profile",
-            filters={"parent": m.name},
-            pluck="pos_profile",
-        )
-        # Empty list => manager may authorize on all profiles.
-        if allowed_profiles and pos_profile and pos_profile not in allowed_profiles:
-            continue
-
-        stored = get_decrypted_password("POS Manager", m.name, "password", raise_exception=False)
-        if stored and stored == password:
-            return {"valid": True, "manager": m.manager_name or m.name}
-
-    return {"valid": False}
+    return verify(password, pos_profile)
 
 
 RETURN_HANDLING_METHODS = ("stock", "wastage", "loaded")
@@ -337,6 +318,9 @@ def _create_employee_charge_journal_entry(return_doc, employee):
 @frappe.whitelist()
 def cancel_sales_invoice_with_wastage(sales_invoice, is_wastage=False, items_to_return="[]", wastage_items="[]", stock_entry_type="Consumptions", employee=None, cancelled_by_manager=None):
     """Cancel Sales Invoice with wastage handling - create stock entry for wastage items."""
+    from ecs_posnext.api.manager_approval import approved_manager
+    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+
     
     is_wastage = is_wastage if isinstance(is_wastage, bool) else is_wastage == "true" or is_wastage == True
     items_to_return = json.loads(items_to_return) if isinstance(items_to_return, str) else items_to_return
@@ -648,6 +632,9 @@ def return_sales_invoice_with_wastage(
     cancel flow had. The original invoice stays on the books; the refund is owned by
     today's cashier (its cash counts as a Cash Refund on the current cashier shift).
     """
+    from ecs_posnext.api.manager_approval import approved_manager
+    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+
     from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
     from ecs_posnext.api.business_day import apply_business_day_to_invoice, log_pos_event
 
@@ -1169,6 +1156,9 @@ def cancel_sales_order_and_invoices(sales_order, cancelled_by_manager=None):
     """Cancel all Sales Invoices linked to a Sales Order, then cancel the Sales Order.
        If an invoice name is passed, cancel it and its linked Sales Order.
     """
+    from ecs_posnext.api.manager_approval import approved_manager
+    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+
     so_name = sales_order
     invoices_to_cancel = []
 
@@ -1258,6 +1248,10 @@ def create_wastage_stock_entry_for_invoice(sales_invoice, wastage_items, stock_e
     Return: the returned items go back to stock via that credit note, and this consumes
     the wasted ones out again (net: refunded, not restocked). Reuses the shared helper.
     """
+    from ecs_posnext.api.manager_approval import recent_manager
+    # Follows a return that was approved already: only a name that gave the password is recorded
+    cancelled_by_manager = recent_manager() if cancelled_by_manager else None
+
     wastage_items = json.loads(wastage_items) if isinstance(wastage_items, str) else (wastage_items or [])
     doc = frappe.get_doc("Sales Invoice", sales_invoice)
     default_warehouse = (doc.items[0].warehouse if doc.items else None) or \

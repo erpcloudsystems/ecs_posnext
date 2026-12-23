@@ -2638,11 +2638,13 @@ def submit_invoice(invoice=None, data=None):
             return_source = (data.get("return_source") or invoice.get("return_source") or "User")
             if invoice_doc.meta.has_field("custom_return_source"):
                 invoice_doc.custom_return_source = return_source
+            from ecs_posnext.api.manager_approval import is_checked, return_manager
             # Audit: the manager whose password approved the return, and when. Set before
             # submit so additions returned with a whole order (order_chain) inherit it.
             if invoice_doc.meta.has_field("custom_cancelled_by_manager"):
-                invoice_doc.custom_cancelled_by_manager = (
-                    data.get("cancelled_by_manager") or invoice.get("cancelled_by_manager") or None
+                invoice_doc.custom_cancelled_by_manager = return_manager(
+                    invoice_doc.return_against,
+                    data.get("cancelled_by_manager") or invoice.get("cancelled_by_manager"),
                 )
             if invoice_doc.meta.has_field("custom_cancel_time"):
                 invoice_doc.custom_cancel_time = frappe.utils.now_datetime()
@@ -2656,7 +2658,8 @@ def submit_invoice(invoice=None, data=None):
                       "so its return must be approved by the Call Center.").format(invoice_doc.get("return_against")),
                     title=_("Call Center Approval Needed"),
                 )
-            branch_approved = bool(data.get("branch_approved") or invoice.get("branch_approved"))
+            # Given by an approval on Need My Action, never by the browser
+            branch_approved = is_checked()
             from ecs_posnext.ecs_posnext.api.kds import assert_return_within_grace
             assert_return_within_grace(invoice_doc.get("return_against"), branch_approved)
 

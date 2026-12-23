@@ -1236,7 +1236,7 @@ async function confirmBranchApprovalPwd() {
 			password: branchPwd.value,
 		})
 		if (!v || !v.valid) {
-			branchPwdError.value = __("Password is incorrect. Please try again.")
+			branchPwdError.value = v?.message || __("Password is incorrect. Please try again.")
 			return
 		}
 		branchBusy.value = r.name
@@ -1328,7 +1328,7 @@ const confirmDelete = async () => {
 			showPasswordDialog.value = false
 			showWastageQuestion.value = true
 		} else {
-			passwordError.value = __("Password is incorrect. Please try again.")
+			passwordError.value = res?.message || __("Password is incorrect. Please try again.")
 		}
 	} catch (error) {
 		console.error("Manager verification failed:", error)
