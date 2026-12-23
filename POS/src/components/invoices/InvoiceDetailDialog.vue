@@ -15,7 +15,8 @@
 					<div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
 						<div class="flex-1">
 							<div class="flex items-center gap-3 mb-2 flex-wrap">
-								<h3 class="text-lg md:text-xl font-bold text-gray-900">{{ invoiceData.name }}</h3>
+								<h3 class="text-lg md:text-xl font-bold text-gray-900">{{ order.number || invoiceData.name }}</h3>
+								<span v-if="order.number" class="text-sm text-gray-600">{{ invoiceData.name }}</span>
 								<span
 									v-if="invoiceData.is_return"
 									class="px-3 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800"
@@ -26,10 +27,10 @@
 									v-else
 									:class="[
 										'px-3 py-1 text-xs font-semibold rounded-full',
-										getInvoiceStatusColor(invoiceData)
+										statusClass || getInvoiceStatusColor(invoiceData)
 									]"
 								>
-									{{ __(invoiceData.status) }}
+									{{ __(status || invoiceData.status) }}
 								</span>
 							</div>
 							<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
@@ -41,23 +42,23 @@
 									<span class="text-gray-600">{{ __('Date:') }}</span>
 									<span class="ms-2 font-medium text-gray-900">{{ formatDate(invoiceData.posting_date) }} {{ formatTime(invoiceData.posting_time) }}</span>
 								</div>
-								<div v-if="invoiceData.return_against" class="text-start">
-									<span class="text-gray-600">{{ __('Return Against:') }}</span>
-									<span class="ms-2 font-medium text-gray-900">{{ invoiceData.return_against }}</span>
+								<div v-for="line in infoLines" :key="line.label" class="text-start">
+									<span class="text-gray-600">{{ line.label }}:</span>
+									<span class="ms-2 font-medium text-gray-900" :dir="line.ltr ? 'ltr' : undefined">{{ line.value }}</span>
 								</div>
 							</div>
 						</div>
 						<div class="text-start sm:text-end">
 							<div class="text-xs text-gray-500 mb-1">{{ __('Grand Total') }}</div>
 							<div class="text-xl md:text-2xl font-bold text-indigo-600">
-								{{ formatCurrency(invoiceData.grand_total) }}
+								{{ formatCurrency(order.total ?? invoiceData.grand_total) }}
 							</div>
 						</div>
 					</div>
 				</div>
 
 				<!-- Return Type Notice: Added to Customer Credit (no payments, negative outstanding) -->
-				<div v-if="invoiceData.is_return && isAddedToCustomerCredit" class="bg-gradient-to-r rtl:bg-gradient-to-l from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-200">
+				<div v-if="order.customer_credit" class="bg-gradient-to-r rtl:bg-gradient-to-l from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-200">
 					<div class="flex items-start gap-3">
 						<div class="w-8 h-8 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0">
 							<svg class="w-4 h-4 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -74,7 +75,7 @@
 				</div>
 
 				<!-- Return Type Notice: Cash Refund (has payments) -->
-				<div v-else-if="invoiceData.is_return && isCashRefund" class="bg-gradient-to-r rtl:bg-gradient-to-l from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+				<div v-else-if="invoiceData.is_return && order.payments.length" class="bg-gradient-to-r rtl:bg-gradient-to-l from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
 					<div class="flex items-start gap-3">
 						<div class="w-8 h-8 rounded-full bg-green-200 flex items-center justify-center flex-shrink-0">
 							<svg class="w-4 h-4 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -82,16 +83,16 @@
 							</svg>
 						</div>
 						<div class="text-start flex-1">
-							<h4 class="text-sm font-semibold text-green-900">{{ __('Cash Refund') }}</h4>
+							<h4 class="text-sm font-semibold text-green-900">{{ __('Refunded to the customer') }}</h4>
 							<p class="text-xs text-green-700 mt-1">
-								{{ __('The customer received a cash refund for this return.') }}
+								{{ order.payments.map((p) => `${p.mode_of_payment}: ${formatCurrency(Math.abs(p.amount))}`).join(' + ') }}
 							</p>
 						</div>
 					</div>
 				</div>
 
 				<!-- Pay on Account Notice (for original credit sales) -->
-				<div v-else-if="!invoiceData.is_return && isCreditSale" class="bg-gradient-to-r rtl:bg-gradient-to-l from-amber-50 to-orange-50 rounded-lg p-4 border border-amber-200">
+				<div v-else-if="order.due > 0.01" class="bg-gradient-to-r rtl:bg-gradient-to-l from-amber-50 to-orange-50 rounded-lg p-4 border border-amber-200">
 					<div class="flex items-start gap-3">
 						<div class="w-8 h-8 rounded-full bg-amber-200 flex items-center justify-center flex-shrink-0">
 							<svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -99,9 +100,9 @@
 							</svg>
 						</div>
 						<div class="text-start flex-1">
-							<h4 class="text-sm font-semibold text-amber-900">{{ __('Pay on Account') }}</h4>
+							<h4 class="text-sm font-semibold text-amber-900">{{ __('Not fully paid') }}</h4>
 							<p class="text-xs text-amber-700 mt-1">
-								{{ __('This invoice was sold on credit. The customer owes the full amount.') }}
+								{{ __('Still to collect: {0}', [formatCurrency(order.due)]) }}
 							</p>
 						</div>
 					</div>
@@ -115,10 +116,12 @@
 						</svg>
 						{{ __('Items') }}
 					</h4>
+					<div v-for="part in parts" :key="part.key" class="mb-4 last:mb-0">
+					<div v-if="part.title" class="mb-2 text-sm font-semibold text-indigo-700">{{ part.title }}</div>
 					<!-- Mobile Cards View -->
 					<div class="md:hidden flex flex-col gap-3">
 						<div
-							v-for="(item, idx) in invoiceData.items"
+							v-for="(item, idx) in part.items"
 							:key="idx"
 							class="bg-white border border-gray-200 rounded-lg p-3"
 						>
@@ -128,6 +131,12 @@
 									<div class="text-sm font-semibold text-gray-900">{{ item.item_name }}</div>
 									<div class="text-xs text-gray-500">{{ item.item_code }}</div>
 									<ComboComponentsTree :components="item.custom_selected_components" class="mt-1 text-start" />
+									<span v-if="item.returned" class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-semibold">{{ __('Returned') }}: {{ item.returned }}</span>
+									<span v-if="item.handling && !item.contents?.length" :class="handlingOf(item.handling).class" class="inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-semibold">{{ handlingOf(item.handling).label }}</span>
+									<div v-for="(c, ci) in item.contents || []" :key="'c' + ci" class="mt-1 text-xs text-gray-700">
+										{{ c.item_name }} × {{ c.quantity }}
+										<span :class="handlingOf(c.handling).class" class="px-1.5 py-0.5 rounded font-semibold">{{ handlingOf(c.handling).label }}</span>
+									</div>
 								</div>
 							</div>
 							<!-- Details Grid -->
@@ -164,11 +173,17 @@
 								</tr>
 							</thead>
 							<tbody class="bg-white divide-y divide-gray-200">
-								<tr v-for="(item, idx) in invoiceData.items" :key="idx" class="hover:bg-gray-50">
+								<tr v-for="(item, idx) in part.items" :key="idx" class="hover:bg-gray-50">
 									<td class="px-4 py-3 text-center">
 										<div class="text-sm font-medium text-gray-900">{{ item.item_name }}</div>
 										<div class="text-xs text-gray-500">{{ item.item_code }}</div>
 										<ComboComponentsTree :components="item.custom_selected_components" class="mt-1 text-start inline-block" />
+										<span v-if="item.returned" class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-semibold">{{ __('Returned') }}: {{ item.returned }}</span>
+										<span v-if="item.handling && !item.contents?.length" :class="handlingOf(item.handling).class" class="inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-semibold">{{ handlingOf(item.handling).label }}</span>
+										<div v-for="(c, ci) in item.contents || []" :key="'c' + ci" class="mt-1 text-xs text-gray-700">
+											{{ c.item_name }} × {{ c.quantity }}
+											<span :class="handlingOf(c.handling).class" class="px-1.5 py-0.5 rounded font-semibold">{{ handlingOf(c.handling).label }}</span>
+										</div>
 									</td>
 									<td class="px-4 py-3 text-center text-sm text-gray-900">{{ item.quantity }}</td>
 									<td class="px-4 py-3 text-center text-sm text-gray-900">{{ formatCurrency(item.rate) }}</td>
@@ -180,12 +195,13 @@
 							</tbody>
 						</table>
 					</div>
+					</div>
 				</div>
 
 				<!-- Totals Section -->
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
 					<!-- Payment Info -->
-					<div v-if="invoiceData.payments && invoiceData.payments.length > 0">
+					<div v-if="order.payments.length">
 						<h4 class="text-sm font-semibold text-gray-700 mb-3 flex items-center">
 							<svg class="w-4 h-4 me-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
@@ -194,7 +210,7 @@
 						</h4>
 						<div class="flex flex-col gap-2">
 							<div
-								v-for="(payment, idx) in invoiceData.payments"
+								v-for="(payment, idx) in order.payments"
 								:key="idx"
 								class="flex justify-between items-center p-3 bg-green-50 border border-green-200 rounded-lg"
 							>
@@ -215,40 +231,48 @@
 								<span class="text-gray-600">{{ __('Net Total:') }}</span>
 								<span class="font-medium text-gray-900">{{ formatCurrency(invoiceData.net_total || invoiceData.total) }}</span>
 							</div>
-							<div v-if="invoiceData.total_taxes_and_charges" class="flex justify-between text-sm">
-								<span class="text-gray-600">{{ __('Taxes:') }}</span>
-								<span class="font-medium text-gray-900">{{ formatCurrency(invoiceData.total_taxes_and_charges) }}</span>
+							<div v-for="(charge, i) in order.charges" :key="'t' + i" class="flex justify-between gap-3 text-sm">
+								<span class="text-gray-600">{{ __(charge.label) }}:</span>
+								<span class="font-medium text-gray-900">{{ formatCurrency(charge.amount) }}</span>
 							</div>
 							<div v-if="invoiceData.discount_amount" class="flex justify-between text-sm">
 								<span class="text-gray-600">{{ __('Discount:') }}</span>
 								<span class="font-medium text-red-600">-{{ formatCurrency(invoiceData.discount_amount) }}</span>
 							</div>
+							<div v-for="add in order.additions || []" :key="add.name" class="flex justify-between text-sm">
+								<span class="text-gray-600">{{ __('Addition') }} {{ add.number }}:</span>
+								<span class="font-medium text-gray-900">{{ formatCurrency(add.grand_total) }}</span>
+							</div>
 							<div class="pt-2 border-t border-gray-300 flex justify-between">
 								<span class="font-semibold text-gray-900">{{ __('Grand Total:') }}</span>
-								<span class="font-bold text-lg text-indigo-600">{{ formatCurrency(invoiceData.grand_total) }}</span>
+								<span class="font-bold text-lg text-indigo-600">{{ formatCurrency(order.total ?? invoiceData.grand_total) }}</span>
 							</div>
-							<div v-if="invoiceData.paid_amount" class="flex justify-between text-sm">
+							<div v-if="order.returned_total" class="flex justify-between text-sm">
+								<span class="text-gray-600">{{ __('Returned') }}:</span>
+								<span class="font-semibold text-amber-700">-{{ formatCurrency(order.returned_total) }}</span>
+							</div>
+							<div v-if="paidTotal" class="flex justify-between text-sm">
 								<span class="text-gray-600">{{ __('Paid Amount:') }}</span>
-								<span class="font-semibold text-green-600">{{ formatCurrency(invoiceData.paid_amount) }}</span>
+								<span class="font-semibold text-green-600">{{ formatCurrency(paidTotal) }}</span>
 							</div>
 							<!-- For return invoices with negative outstanding (credit to customer) -->
-							<div v-if="invoiceData.is_return && invoiceData.outstanding_amount < 0" class="flex justify-between text-sm">
+							<div v-if="order.customer_credit" class="flex justify-between text-sm">
 								<span class="text-gray-600">{{ __('Customer Credit:') }}</span>
-								<span class="font-semibold text-blue-600">{{ formatCurrency(Math.abs(invoiceData.outstanding_amount)) }}</span>
+								<span class="font-semibold text-blue-600">{{ formatCurrency(Math.abs(invoiceData.outstanding_amount || invoiceData.grand_total)) }}</span>
 							</div>
 							<!-- For regular invoices with outstanding (customer owes) -->
-							<div v-else-if="invoiceData.outstanding_amount && invoiceData.outstanding_amount > 0" class="flex justify-between text-sm">
+							<div v-else-if="order.due > 0.01" class="flex justify-between text-sm">
 								<span class="text-gray-600">{{ __('Outstanding:') }}</span>
-								<span class="font-semibold text-orange-600">{{ formatCurrency(invoiceData.outstanding_amount) }}</span>
+								<span class="font-semibold text-orange-600">{{ formatCurrency(order.due) }}</span>
 							</div>
 						</div>
 					</div>
 				</div>
 
 				<!-- Additional Info -->
-				<div v-if="invoiceData.remarks" class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-					<h4 class="text-sm font-semibold text-gray-700 mb-2 text-start">{{ __('Remarks') }}</h4>
-					<p class="text-sm text-gray-600 text-start">{{ invoiceData.remarks }}</p>
+				<div v-for="note in notes" :key="note.label" class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+					<h4 class="text-sm font-semibold text-gray-700 mb-2 text-start">{{ note.label }}</h4>
+					<p class="text-sm text-gray-600 text-start">{{ note.text }}</p>
 				</div>
 			</div>
 
@@ -264,7 +288,7 @@
 				<Button variant="subtle" @click="show = false">
 					{{ __('Close') }}
 				</Button>
-				<Button @click="handlePrint">
+				<Button v-if="canPrint" @click="handlePrint">
 					<template #prefix>
 						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
@@ -283,6 +307,7 @@ import { useFormatters } from "@/composables/useFormatters"
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
 import { logger } from "@/utils/logger"
+import { __ } from "@/utils/translation"
 import { Button, Dialog, call } from "frappe-ui"
 import { ref, watch, nextTick, computed } from "vue"
 
@@ -297,10 +322,14 @@ const props = defineProps({
 		type: String,
 		default: DEFAULT_CURRENCY,
 	},
+	// The screen's own wording of the order's state, when it has one
+	status: { type: String, default: "" },
+	statusClass: { type: String, default: "" },
+	canPrint: { type: Boolean, default: true },
 })
 
 function formatCurrency(amount) {
-	return formatCurrencyUtil(Number.parseFloat(amount || 0), props.currency)
+	return formatCurrencyUtil(Number.parseFloat(amount || 0), invoiceData.value?.currency || props.currency)
 }
 
 const emit = defineEmits(["update:modelValue", "print-invoice"])
@@ -309,34 +338,60 @@ const show = ref(props.modelValue)
 const loading = ref(false)
 const invoiceData = ref(null)
 
-// Computed: Check if this is a credit sale (Pay on Account - no payments, full outstanding)
-const isCreditSale = computed(() => {
-	if (!invoiceData.value) return false
-	const hasNoPayments = !invoiceData.value.payments || invoiceData.value.payments.length === 0
-	const totalPaid = invoiceData.value.payments?.reduce((sum, p) => sum + Math.abs(p.amount || 0), 0) || 0
-	const grandTotal = Math.abs(invoiceData.value.grand_total || 0)
-	const outstanding = Math.abs(invoiceData.value.outstanding_amount || 0)
-	// Credit sale if no payments and outstanding equals grand total
-	return hasNoPayments || (totalPaid < 0.01 && Math.abs(outstanding - grandTotal) < 0.01)
+const EMPTY_ORDER = { payments: [], charges: [], additions: [] }
+const order = computed(() => invoiceData.value?.order || EMPTY_ORDER)
+const paidTotal = computed(() => order.value.payments.reduce((sum, p) => sum + (p.amount || 0), 0))
+
+const infoLines = computed(() => {
+	const o = order.value
+	return [
+		{ label: invoiceData.value?.is_return ? __("Original Order") : __("Added To"), value: o.original },
+		{ label: __("Order Type"), value: o.type && __(o.type) },
+		{ label: __("Table No."), value: o.table },
+		{ label: __("Branch"), value: o.branch },
+		{ label: __("Mobile"), value: o.mobile, ltr: true },
+		{ label: __("Unique No."), value: o.unique_number },
+		{ label: __("Driver"), value: o.driver },
+		{ label: __("Made By"), value: o.made_by },
+		{ label: __("Approved By"), value: o.approved_by },
+		{ label: __("Charge to Employee"), value: o.employee },
+	].filter((line) => line.value)
 })
 
-// Computed: Check if this return was added to customer credit (no payments, negative outstanding)
-const isAddedToCustomerCredit = computed(() => {
-	if (!invoiceData.value || !invoiceData.value.is_return) return false
-	const hasNoPayments = !invoiceData.value.payments || invoiceData.value.payments.length === 0
-	const totalPaid = invoiceData.value.payments?.reduce((sum, p) => sum + Math.abs(p.amount || 0), 0) || 0
-	const hasNegativeOutstanding = (invoiceData.value.outstanding_amount || 0) < 0
-	// Added to customer credit if no payments AND outstanding is negative
-	return (hasNoPayments || totalPaid < 0.01) && hasNegativeOutstanding
+// The order's own items, then those of each addition
+const parts = computed(() => {
+	const o = order.value
+	const own = (invoiceData.value?.items || []).map((item, i) => ({
+		...item,
+		returned: o.returned?.[item.name],
+		...(o.handling?.[i] || {}),
+	}))
+	const quantity = (item) => ({ ...item, quantity: item.qty })
+	return [
+		{ key: "own", items: own },
+		...(o.additions || []).map((add) => ({
+			key: add.name,
+			title: `${__("Addition")} ${add.number || add.name}`,
+			items: add.items.map(quantity),
+		})),
+	]
 })
 
-// Computed: Check if this return was a cash refund (has payments)
-const isCashRefund = computed(() => {
-	if (!invoiceData.value || !invoiceData.value.is_return) return false
-	const totalPaid = invoiceData.value.payments?.reduce((sum, p) => sum + Math.abs(p.amount || 0), 0) || 0
-	// Cash refund if payments were made (refund given)
-	return totalPaid >= 0.01
+const notes = computed(() => {
+	const remarks = invoiceData.value?.is_return ? order.value.reason : invoiceData.value?.remarks
+	const note = order.value.note
+	return [
+		{ label: __("Order Note"), text: note },
+		{ label: __("Remarks"), text: remarks !== "No Remarks" && remarks !== note ? remarks : "" },
+	].filter((n) => n.text)
 })
+
+const HANDLING = {
+	wastage: { label: __("Wastage"), class: "bg-amber-100 text-amber-800" },
+	stock: { label: __("Back to Stock"), class: "bg-blue-100 text-blue-800" },
+	loaded: { label: __("Charge to Employee"), class: "bg-red-100 text-red-800" },
+}
+const handlingOf = (value) => HANDLING[value] || { label: value, class: "bg-gray-100 text-gray-800" }
 
 watch(
 	() => props.modelValue,
@@ -371,7 +426,7 @@ async function loadInvoiceDetails() {
 
 	loading.value = true
 	try {
-		const result = await call("ecs_posnext.api.invoices.get_invoice", {
+		const result = await call("ecs_posnext.api.order_view.get_order_view", {
 			invoice_name: props.invoiceName,
 		})
 

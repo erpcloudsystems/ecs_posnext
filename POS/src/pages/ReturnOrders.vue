@@ -193,7 +193,7 @@
 									<td class="px-2 py-3 align-top text-end font-bold text-gray-900">{{ formatNumber(order.total) }}</td>
 									<td class="px-2 py-3 align-top">
 										<div class="flex items-center justify-center gap-1">
-											<button @click="viewed = order" class="p-1 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
+											<button @click="viewReturn(order)" class="p-1 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
 												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -234,7 +234,7 @@
 									<td class="px-2 py-2 align-top text-end font-bold text-gray-900">{{ formatNumber(sup.total) }}</td>
 									<td class="px-2 py-2 align-top">
 										<div class="flex items-center justify-center gap-1">
-											<button @click="viewed = sup" class="p-1 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
+											<button @click="viewReturn(sup)" class="p-1 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
 												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -285,43 +285,12 @@
 			</div>
 		</div>
 
-		<!-- One return at a glance -->
-		<teleport to="body">
-			<div v-if="viewed" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="viewed = null">
-				<div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-					<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-						<h3 class="text-xl font-bold text-gray-900">{{ viewed.custom_number_order || viewed.name }}</h3>
-						<button @click="viewed = null" :aria-label="__('Close')" class="p-1 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100">
-							<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-							</svg>
-						</button>
-					</div>
-					<div class="p-6 overflow-auto text-base text-gray-900">
-						<div class="font-semibold">{{ viewed.customer_name }}</div>
-						<div v-if="viewed.mobile_no" dir="ltr" class="text-start">{{ viewed.mobile_no }}</div>
-						<div class="mt-3 pt-3 border-t border-gray-200">
-							<div v-for="(item, i) in withContents(viewed.items)" :key="i" class="flex items-center justify-between gap-3 py-1.5" :class="item.inside && 'ps-4'">
-								<span class="flex-1">{{ item.item_name }}<template v-if="item.qty"> × {{ item.qty }}</template></span>
-								<span v-if="item.handling" :class="handlingClass(item.handling)" class="px-2 py-0.5 rounded text-sm font-semibold">{{ handlingLabel(item.handling) }}</span>
-								<span v-if="!item.inside" class="font-medium">{{ formatNumber(item.amount) }}</span>
-							</div>
-						</div>
-						<dl class="mt-3 pt-3 border-t border-gray-200 space-y-1.5">
-							<div v-for="line in viewedLines" :key="line.label" class="flex justify-between gap-4">
-								<dt class="text-gray-700 shrink-0">{{ line.label }}</dt>
-								<dd class="font-medium text-end">{{ line.value }}</dd>
-							</div>
-						</dl>
-						<div class="mt-3 pt-3 border-t border-gray-200 flex justify-between text-lg font-bold"><span>{{ __("Total") }}</span><span>{{ formatNumber(viewed.total) }}</span></div>
-					</div>
-				</div>
-			</div>
-		</teleport>
+		<InvoiceDetailDialog v-model="showOrderView" :invoice-name="viewed" @print-invoice="(inv) => printReturn(inv.name)" />
 	</div>
 </template>
 
 <script setup>
+import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRouter } from "vue-router"
@@ -345,7 +314,12 @@ const filterReason = ref("")
 const currentPage = ref(1)
 const perPage = ref(50)
 const posProfile = ref(null)
-const viewed = ref(null)
+const viewed = ref("")
+const showOrderView = ref(false)
+const viewReturn = (order) => {
+	viewed.value = order.name
+	showOrderView.value = true
+}
 
 const isCallCenter = computed(() => {
 	const name = posProfile.value?.name || posProfile.value
@@ -421,27 +395,6 @@ const fmtTime = (date, time) => {
 }
 const formatNumber = (value) =>
 	new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0)
-
-const viewedLines = computed(() => {
-	const r = viewed.value
-	if (!r) return []
-	const approvedAt = String(r.approved_at || "").split(" ")
-	return [
-		{ label: __("Original Order"), value: r.original_number || r.return_against },
-		{ label: __("Branch"), value: r.branch },
-		{ label: __("Type"), value: __(r.order_type || "-") },
-		{ label: __("Unique No."), value: r.unique_number },
-		{ label: __("Time"), value: `${r.posting_date} ${fmtTime(r.posting_date, r.posting_time)}` },
-		{ label: __("Reason"), value: [shortReason(r.reason), reasonDetails(r.reason)].filter(Boolean).join(": ") },
-		{ label: __("Employee"), value: r.employee },
-		{ label: __("Made By"), value: r.made_by },
-		{
-			label: __("Approved By"),
-			value: r.approved_by && [r.approved_by, approvedAt[1] && fmtTime(approvedAt[0], approvedAt[1])].filter(Boolean).join(" · "),
-		},
-		{ label: __("Refund"), value: refundLabel(r) },
-	].filter((line) => line.value)
-})
 
 // Filters: an order matches when it, or an addition returned with it, does
 const chainOf = (order) => [order, ...order.supplements]

@@ -148,7 +148,10 @@
 							</div>
 						</div>
 						<div class="px-4 py-3 border-t border-red-100 flex items-center justify-between bg-gray-50">
-							<div class="text-sm font-bold text-gray-900">{{ formatNumber(d.grand_total) }}</div>
+							<div class="text-sm font-bold text-gray-900 me-auto">{{ formatNumber(d.grand_total) }}</div>
+							<button @click="viewOrder(d.order_reference)" :title="__('View')" :aria-label="__('View')" class="p-2 me-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+							</button>
 							<button
 								@click="startFailedReturn(d)"
 								:disabled="returnBusy === d.name"
@@ -273,6 +276,9 @@
 						</div>
 						<div class="px-4 py-3 border-t border-red-100 flex items-center gap-2 bg-gray-50">
 							<div class="text-sm font-bold text-gray-900 mr-auto">{{ formatNumber(r.grand_total) }}</div>
+							<button @click="viewOrder(r.sales_invoice)" :title="__('View')" :aria-label="__('View')" class="p-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+							</button>
 							<button @click="rejectReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
 							<button @click="approveReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ returnBusy === r.name ? __("…") : __("Approve") }}</button>
 						</div>
@@ -308,6 +314,9 @@
 						</div>
 						<div class="px-4 py-3 border-t border-orange-100 flex items-center gap-2 bg-gray-50">
 							<div class="text-sm font-bold text-gray-900 mr-auto">{{ formatNumber(r.grand_total) }}</div>
+							<button @click="viewOrder(r.sales_invoice)" :title="__('View')" :aria-label="__('View')" class="p-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+							</button>
 							<button @click="rejectBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
 							<button @click="approveBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ branchBusy === r.name ? __("…") : __("Approve Return") }}</button>
 						</div>
@@ -403,6 +412,9 @@
 							<div class="text-base font-bold text-gray-900">{{ formatNumber(order.grand_total) }}</div>
 						</div>
 						<div class="flex items-center gap-2">
+							<button @click="viewOrder(order.name)" :title="__('View')" :aria-label="__('View')" class="p-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+							</button>
 							<button
 								@click="openRejectDialog(order)"
 								class="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-red-600 bg-red-50 hover:bg-red-100 active:bg-red-200 border border-red-200 rounded-xl transition-all active:scale-95"
@@ -764,6 +776,7 @@
 				</div>
 			</div>
 		</div>
+		<InvoiceDetailDialog v-model="showOrderView" :invoice-name="viewedOrder" :can-print="false" />
 	</div>
 </template>
 
@@ -780,6 +793,7 @@ import { useItemSearchStore } from "@/stores/itemSearch"
 import { useStockStore } from "@/stores/stock"
 import { useToast } from "@/composables/useToast"
 import PaymentDialog from "@/components/sale/PaymentDialog.vue"
+import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
 import { call } from "@/utils/apiWrapper"
 import { __ } from "@/utils/translation"
@@ -791,6 +805,13 @@ import { parseError } from "@/utils/errorHandler"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
 
 const router = useRouter()
+
+const showOrderView = ref(false)
+const viewedOrder = ref("")
+const viewOrder = (name) => {
+	viewedOrder.value = name
+	showOrderView.value = true
+}
 const cartStore = usePOSCartStore()
 const uiStore = usePOSUIStore()
 const shiftStore = usePOSShiftStore()

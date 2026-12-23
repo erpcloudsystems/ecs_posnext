@@ -163,6 +163,10 @@
 									📍 {{ order.territory }}
 								</div>
 								<div v-else class="flex-1"></div>
+								<button @click.stop="viewOrder(order.name)" :title="__('View')"
+									class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+								</button>
 								<button @click.stop="printOrder(order.name)" :title="__('Print invoice')"
 									class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
 									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -275,6 +279,10 @@
 									📍 {{ order.territory }}
 								</div>
 								<div v-else class="flex-1"></div>
+								<button @click.stop="viewOrder(order.name)" :title="__('View')"
+									class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+								</button>
 								<button @click.stop="printOrder(order.name)" :title="__('Print invoice')"
 									class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
 									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -424,6 +432,10 @@
 										</button> -->
 									</template>
 									<!-- Print invoice — always available once assigned -->
+									<button @click.stop="viewOrder(a.order_reference)" :title="__('View')"
+										class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+										<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+									</button>
 									<button @click.stop="printOrder(a.order_reference)" :title="__('Print invoice')"
 										class="shrink-0 text-gray-300 hover:text-white p-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
 										<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -575,12 +587,15 @@
 			</div>
 		</div>
 
+		<InvoiceDetailDialog v-model="showOrderView" :invoice-name="viewedOrder" @print-invoice="(inv) => printOrder(inv.name)" />
+
 		<!-- Return request: the return screen, sending what it prepared to the Call Center -->
 		<ReturnInvoiceDialog
 			v-model="showReturnRequest"
 			:pos-profile="currentShift?.pos_profile"
 			:pos-opening-shift="currentShift?.name"
 			:preselected-invoice="returnRequestInvoice"
+			:currency="currentShift?.currency"
 			request-only
 			@request-sent="loadOrders"
 		/>
@@ -611,6 +626,7 @@ import { call } from "frappe-ui"
 import { useToast } from "@/composables/useToast"
 import { initSocket } from "@/socket"
 import { orderCategory } from "@/utils/orderCategory"
+import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
 
 // Order-type category (icon + colour + label) shared with KDS and the print format
@@ -782,6 +798,14 @@ function waitingUrgencyClass(order) {
 }
 function isUrgentOrder(order) {
 	return isDeliveryOrder(order) && order.kds_ready && order.kitchen_ready_at && waitingSeconds(order) >= 7 * 60
+}
+
+const showOrderView = ref(false)
+const viewedOrder = ref("")
+function viewOrder(name) {
+	if (!name) return
+	viewedOrder.value = name
+	showOrderView.value = true
 }
 
 // Print the Sales Invoice using the shared customer receipt format

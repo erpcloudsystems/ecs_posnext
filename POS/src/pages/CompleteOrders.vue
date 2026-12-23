@@ -198,7 +198,7 @@
 								<td class="px-2 py-3">
 									<div class="flex items-center justify-center gap-2">
 										<!-- View Items -->
-										<button @click="viewedOrder = order" class="p-1.5 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View Items')">
+										<button @click="viewOrder(order)" class="p-1.5 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View Items')">
 											<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -241,7 +241,7 @@
 								<td class="px-2 py-2 text-end font-semibold text-gray-900">{{ formatNumber(netTotal(sup)) }}</td>
 								<td class="px-2 py-2">
 									<div class="flex items-center justify-center gap-2">
-										<button @click="viewedOrder = sup" class="p-1.5 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View Items')">
+										<button @click="viewOrder(sup)" class="p-1.5 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View Items')">
 											<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -292,19 +292,18 @@
 			</div>
 		</div>
 
-		<OrderDetailsDialog
-			v-if="viewedOrder"
-			:order="viewedOrder"
-			:status="orderStatus(viewedOrder)"
-			:status-class="getStatusClasses(orderStatus(viewedOrder))"
-			:driver="viewedOrder.driver_name || ''"
-			@close="viewedOrder = null"
+		<InvoiceDetailDialog
+			v-model="showOrderView"
+			:invoice-name="viewedOrder?.name"
+			:status="viewedOrder ? orderStatus(viewedOrder) : ''"
+			:status-class="viewedOrder ? getStatusClasses(orderStatus(viewedOrder)) : ''"
+			@print-invoice="(inv) => printInvoice(inv.name, getSalesPrintFormat())"
 		/>
 	</div>
 </template>
 
 <script setup>
-import OrderDetailsDialog from "@/components/sale/OrderDetailsDialog.vue"
+import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import { grossTotal, netTotal, returnedTotal } from "@/utils/orderSummary"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, watch, onMounted, onUnmounted } from "vue"
@@ -327,6 +326,11 @@ const currentPage = ref(1)
 const perPage = ref(50)
 const posProfile = ref(null)
 const viewedOrder = ref(null)
+const showOrderView = ref(false)
+const viewOrder = (order) => {
+	viewedOrder.value = order
+	showOrderView.value = true
+}
 
 const isCallCenter = computed(() => {
 	const name = posProfile.value?.name || posProfile.value

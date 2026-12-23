@@ -587,13 +587,12 @@
 			</div>
 		</div>
 
-		<OrderDetailsDialog
-			v-if="viewedOrder"
-			:order="viewedOrder"
-			:status="rowStatus(viewedOrder)"
-			:status-class="getStatusClasses(rowStatus(viewedOrder))"
-			:driver="viewedOrder.driver ? getDriverDisplayName(viewedOrder.driver) : ''"
-			@close="viewedOrder = null"
+		<InvoiceDetailDialog
+			v-model="showOrderView"
+			:invoice-name="viewedOrder?.name"
+			:status="viewedOrder ? rowStatus(viewedOrder) : ''"
+			:status-class="viewedOrder ? getStatusClasses(rowStatus(viewedOrder)) : ''"
+			@print-invoice="(inv) => printInvoice(inv.name)"
 		/>
 
 		<teleport to="body">
@@ -1119,7 +1118,7 @@
 </template>
 
 <script setup>
-import OrderDetailsDialog from "@/components/sale/OrderDetailsDialog.vue"
+import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import { amountDue, grossTotal, returnedQty, returnedTotal } from "@/utils/orderSummary"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { isForThisDevice } from "@/composables/useBranchScope"
@@ -1245,6 +1244,7 @@ const sortDir = ref("desc")
 
 // Dialog state — Item details
 const viewedOrder = ref(null)
+const showOrderView = ref(false)
 
 // POS Profile & Opening Shift (needed for payment methods)
 const posProfile = ref(null)
@@ -1640,6 +1640,7 @@ async function fetchOrders({ quiet = false } = {}) {
 // Inside the POS on purpose: cashiers and branches do not work on the desk
 function viewInvoice(order) {
 	viewedOrder.value = order
+	showOrderView.value = true
 }
 
 function printInvoice(name) {

@@ -2056,3 +2056,10 @@ Alarm on Returned or Cancelled Orders,إنذار عند المرتجع أو ال
 Alarm Length (sec),مدة الإنذار (ثانية)
 Restart Timer on Addition,العداد يبدأ من وقت الإضافة
 Show Items Finished Before the Addition,إظهار الأصناف اللي اتحضرت قبل الإضافة
+Refunded to the customer,اترد للعميل
+Not fully paid,لم يكتمل دفعه
+Still to collect: {0},المتبقي للتحصيل: {0}
+Added To,إضافة على
+Table No.,رقم الطاولة
+Mobile,الموبايل
+Order Note,ملاحظة الطلب
