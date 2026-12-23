@@ -319,6 +319,25 @@ def _invoice_fully_returned(invoice):
     return sold > 0 and returned >= sold - 0.001
 
 
+def _standing_additions(root, keep=None):
+    """Additions that stay with the customer when the original order is returned whole: the
+    ones the cashier kept, and the ones partly returned before (they never follow the order)."""
+    keep = set(keep or [])
+    standing = []
+    for name in frappe.get_all(
+        "Sales Invoice",
+        filters={"custom_parent_order": root, "docstatus": 1, "is_return": 0},
+        pluck="name",
+    ):
+        if name == root or _invoice_fully_returned(name):
+            continue
+        if name in keep or frappe.db.exists(
+            "Sales Invoice", {"return_against": name, "docstatus": 1, "is_return": 1}
+        ):
+            standing.append(name)
+    return standing
+
+
 def _mark_kds_returned(original_name, source=None, reason=None, partial_items=None):
     """When an order is returned, flag its still-active KDS ticket as 'Returned' and
     stamp who returned it + why + when. The ticket stays on the kitchen screens (shown
@@ -433,19 +452,22 @@ def on_sales_invoice_submit(doc, method=None):
             root = frappe.db.get_value("Sales Invoice", target, "custom_parent_order") or target
             if root != target:
                 # An addition is cooked on the original order's ticket. Returning it takes only
-                # its own lines; the rest of the order is still to be made. When the whole order
-                # is returned, its additions follow it and the original's return alerts the kitchen.
+                # its own lines; the rest of the order is still to be made. An addition returned
+                # together with its order stays silent: the original's return alerts the kitchen.
                 status = frappe.db.get_value(
                     "KDS Order", {"sales_invoice": root, "status": ["!=", "Cancelled"]}, "status"
                 )
-                if status not in ("Pending", "Preparing", "Ready") or _invoice_fully_returned(root):
+                if status not in ("Pending", "Preparing", "Ready") or doc.flags.get("ignore_addition_return_guard"):
                     return
                 lines = _returned_items_if_partial(doc, force=True)
                 _mark_kds_returned(root, source, reason, lines)
                 _cancel_kds_rows(doc, root)
                 _notify_kds_reversal("order_partially_returned", root, source, reason, lines)
                 return
-            partial = _returned_items_if_partial(doc)
+            # The ticket also carries the additions. While one of them stays, only the original's
+            # lines are cancelled and the kitchen goes on with the addition.
+            standing = _standing_additions(target, doc.flags.get("keep_additions"))
+            partial = _returned_items_if_partial(doc, force=bool(standing))
             _mark_kds_returned(doc.get("return_against"), source, reason, partial)
             if partial:
                 _cancel_kds_rows(doc)
