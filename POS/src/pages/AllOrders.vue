@@ -962,10 +962,16 @@
 						<div class="text-sm" :class="Math.abs(changePayRemaining) < 0.01 ? 'text-green-700' : 'text-red-700'">
 							{{ __("Remaining") }}: {{ changePayRemaining.toFixed(2) }}
 						</div>
+						<!-- Asked for the same methods as on the first payment (Mode of Payment > Required Receipt) -->
+						<label v-if="changePayNeedsReceipt" class="block">
+							<span class="block text-xs font-semibold text-gray-600 mb-1">{{ __("Receipt Number") }} <span class="text-red-600">*</span></span>
+							<input v-model.trim="changePay.receipt" type="text" dir="ltr" :placeholder="__('Enter Receipt Number')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" />
+						</label>
+						<p v-if="changePay.error" role="alert" class="text-sm font-semibold text-red-700">{{ changePay.error }}</p>
 					</div>
 					<div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50">
 						<button @click="closeChangePayment" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">{{ __("Cancel") }}</button>
-						<button @click="submitChangePayment" :disabled="changePay.busy || Math.abs(changePayRemaining) >= 0.01 || changePay.rows.some(r => !r.mode_of_payment)" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+						<button @click="submitChangePayment" :disabled="changePay.busy || Math.abs(changePayRemaining) >= 0.01 || changePay.rows.some(r => !r.mode_of_payment) || (changePayNeedsReceipt && !changePay.receipt)" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
 							{{ changePay.busy ? __("Saving...") : __("Confirm") }}
 						</button>
 					</div>
@@ -2321,10 +2327,16 @@ async function confirmAssignDriver() {
 
 // ===== CHANGE PAYMENT METHOD of a paid order =====
 const passwordPurpose = ref("cancel") // "cancel" (return dialog) | "change" (payment method)
-const changePay = ref({ show: false, order: null, paid: [], total: 0, modes: [], rows: [], busy: false, manager: null })
+const changePay = ref({ show: false, order: null, paid: [], total: 0, modes: [], receiptModes: [], receipt: "", error: "", rows: [], busy: false, manager: null })
 const changePayRemaining = computed(
 	() => (changePay.value.total || 0) - changePay.value.rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0),
 )
+
+// Only for a method that receives more than it had: what stays as it was keeps its number
+const changePayNeedsReceipt = computed(() => {
+	const total = (rows, mode) => rows.reduce((s, r) => s + (r.mode_of_payment === mode ? parseFloat(r.amount) || 0 : 0), 0)
+	return changePay.value.receiptModes.some((m) => total(changePay.value.rows, m) - total(changePay.value.paid, m) >= 0.01)
+})
 
 function startChangePayment(order) {
 	// Same manager password dialog as Cancel; on success openChangePayment() runs.
@@ -2341,6 +2353,9 @@ async function openChangePayment(order, manager) {
 			paid: p.paid || [],
 			total: p.total_paid || 0,
 			modes: p.modes || [],
+			receiptModes: p.receipt_modes || [],
+			receipt: "",
+			error: "",
 			rows: [{ mode_of_payment: "", amount: p.total_paid || 0 }],
 			busy: false,
 			manager: manager || null,
@@ -2358,18 +2373,20 @@ async function submitChangePayment() {
 	const c = changePay.value
 	if (c.busy) return
 	c.busy = true
+	c.error = ""
 	try {
 		await call("ecs_posnext.api.payment_change.change_payment_method", {
 			invoice_name: c.order.name,
 			payments: JSON.stringify(c.rows.map(r => ({ mode_of_payment: r.mode_of_payment, amount: parseFloat(r.amount) || 0 }))),
 			approved_by: c.manager || "",
+			receipt_number: changePayNeedsReceipt.value ? c.receipt : "",
 		})
 		window.frappe?.show_alert?.({ message: __("Payment method changed"), indicator: "green" })
 		closeChangePayment()
 		fetchOrders()
 	} catch (error) {
 		console.error("Failed to change payment method:", error)
-		window.frappe?.show_alert?.({ message: error?.message || __("Failed to change payment method"), indicator: "red" })
+		c.error = error?.message || __("Failed to change payment method")
 		c.busy = false
 	}
 }
