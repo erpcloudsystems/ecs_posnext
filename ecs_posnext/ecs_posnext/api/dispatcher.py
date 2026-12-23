@@ -276,6 +276,28 @@ def get_unassigned_orders(from_date=None, business_day=None):
 	# It is hidden while the order it belongs to is somewhere a driver can still take it —
 	# on this board, or already out with someone. If the order is gone (delivered long ago,
 	# cancelled), the addition stays visible so it is never stranded with no way to deliver.
+	# Drop an order returned whole before its additions are matched to it: an addition the
+	# customer kept must not stay hidden behind an order that is gone. A partly returned
+	# order still has items to deliver, so it stays on the board.
+	from ecs_posnext.ecs_posnext.api.kds import _invoice_fully_returned
+
+	returned_originals = {
+		name
+		for name in set(
+			frappe.get_all(
+				"Sales Invoice",
+				filters={
+					"return_against": ["in", [inv["name"] for inv in invoices] or [""]],
+					"is_return": 1,
+					"docstatus": 1,
+				},
+				pluck="return_against",
+			)
+		)
+		if _invoice_fully_returned(name)
+	}
+	invoices = [inv for inv in invoices if inv["name"] not in returned_originals]
+
 	on_board = {inv["name"] for inv in invoices}
 	covered_parents = on_board | set(assigned_refs or [])
 	if covered_parents:
@@ -297,21 +319,6 @@ def get_unassigned_orders(from_date=None, business_day=None):
 		return []
 
 	invoice_names = [inv["name"] for inv in invoices]
-
-	# Also drop any order that HAS been returned (a submitted Return points at it) — a
-	# returned/rejected order must not be dispatched, even though it is is_return=0.
-	returned_originals = set(
-		frappe.get_all(
-			"Sales Invoice",
-			filters={"return_against": ["in", invoice_names], "is_return": 1, "docstatus": 1},
-			pluck="return_against",
-		)
-	)
-	if returned_originals:
-		invoices = [inv for inv in invoices if inv["name"] not in returned_originals]
-		if not invoices:
-			return []
-		invoice_names = [inv["name"] for inv in invoices]
 
 	# Attach the LATEST return-request state per order so the board can disable a card
 	# while a return is Pending, or re-enable it (with the reject reason) once Rejected.
