@@ -363,7 +363,16 @@
 						<!-- Amounts Breakdown -->
 						<div class="border-t border-gray-200 bg-gray-50 px-3 py-2 space-y-1">
 							<!-- Additional Discount Row -->
-							<div v-if="settingsStore.allowAdditionalDiscount || localAdditionalDiscount > 0" class="pb-1.5 mb-1 border-b border-dashed border-orange-200">
+							<button
+								v-if="settingsStore.allowAdditionalDiscount && !discountOpen && !(localAdditionalDiscount > 0)"
+								type="button"
+								@click="discountOpen = true"
+								:disabled="discountLocked"
+								class="block py-1 text-sm font-semibold text-orange-700 hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+							>
+								+ {{ __('Add discount') }}
+							</button>
+							<div v-else-if="settingsStore.allowAdditionalDiscount || localAdditionalDiscount > 0" class="pb-1.5 mb-1 border-b border-dashed border-orange-200">
 								<!-- Label with calculated amount -->
 								<div class="flex items-center justify-between gap-2 mb-1.5">
 									<div class="flex items-center gap-1.5 min-w-0">
@@ -764,7 +773,7 @@
 					<!-- Payment Methods -->
 					<div :class="isSmallMobile ? 'mb-1' : 'mb-1.5 lg:mb-3'">
 						<div :class="['flex items-center justify-between', isSmallMobile ? 'mb-0.5' : 'mb-1 lg:mb-2']">
-							<div :class="['text-start font-semibold text-gray-500 uppercase tracking-wide', isSmallMobile ? 'text-[10px]' : 'text-xs']">{{ __('Payment Method') }}</div>
+							<div :class="['text-start font-semibold text-gray-500 uppercase tracking-wide', isSmallMobile ? 'text-[10px]' : 'text-xs']">{{ quickPay ? __('How will the customer pay?') : __('Payment Method') }}</div>
 							<!-- Clear All Payments Button -->
 							<button
 								v-if="paymentEntries.length > 0"
@@ -777,13 +786,32 @@
 								</svg>
 							</button>
 						</div>
+						<!-- Call Center: collected later. Sets the Expected Payment Type by itself -->
+						<div v-if="quickPay" class="mb-3">
+							<p class="mb-1.5 text-sm font-semibold text-gray-800 text-start">{{ collectLabel }}</p>
+							<div class="grid grid-cols-2 gap-2">
+								<button
+									v-for="choice in collectChoices"
+									:key="choice.kind"
+									type="button"
+									@click="chooseCollect(choice)"
+									class="h-12 rounded-lg border-2 text-base font-bold transition-colors touch-manipulation"
+									:class="collectKind === choice.kind
+										? 'border-blue-600 bg-blue-50 text-blue-700'
+										: 'border-gray-200 bg-white text-gray-800 hover:border-blue-400 hover:bg-blue-50'"
+								>
+									{{ choice.label }}
+								</button>
+							</div>
+							<p class="mt-3 text-sm font-semibold text-gray-800 text-start">{{ __('Paid now') }}</p>
+						</div>
 						<div v-if="loadingPaymentMethods" class="flex items-center gap-2">
 							<div :class="['animate-spin rounded-full border-b-2 border-blue-500', isSmallMobile ? 'h-4 w-4' : 'h-5 w-5']"></div>
 							<span :class="['text-gray-500', isSmallMobile ? 'text-xs' : 'text-sm']">{{ __('Loading...') }}</span>
 						</div>
 						<div v-else-if="filteredPaymentMethods.length > 0" :class="['flex flex-wrap', isSmallMobile ? 'gap-1' : 'gap-1.5 lg:gap-2']">
 							<button
-								v-for="method in filteredPaymentMethods"
+								v-for="method in shownPaymentMethods"
 								:key="method.mode_of_payment"
 								@pointerdown="onPaymentMethodDown(method, $event)"
 								@pointerup="onPaymentMethodUp(method)"
@@ -845,6 +873,21 @@
 							</button>
 						</div>
 						<div v-else :class="['text-gray-500', isSmallMobile ? 'text-xs' : 'text-sm']">{{ __('No payment methods available') }}</div>
+
+						<!-- Rarely used: methods marked on the Mode of Payment, and paying part of the total -->
+						<div v-if="quickPay" class="mt-2 text-start">
+							<button
+								type="button"
+								@click="toggleMoreOptions"
+								class="py-1 text-sm font-semibold text-blue-700 hover:underline"
+							>
+								{{ moreOptions ? __('Less options') : __('More options') }}
+							</button>
+							<label v-if="moreOptions" class="mt-1 flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
+								<input v-model="splitPayment" type="checkbox" class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+								{{ __('Pay part of the amount, or use two methods') }}
+							</label>
+						</div>
 
 						<!-- Exact Amount Mode Info Banner -->
 						<div v-if="isExactAmountModeActive && paymentEntries.length > 0 && hasNonCashPayment"
@@ -917,7 +960,7 @@
 							v-model="receiptNumber"
 							type="text"
 							:placeholder="__('Enter Receipt Number')"
-							:disabled="!!cartStore.resumedInvoiceName"
+							:disabled="!!cartStore.resumedInvoiceName && !!cartStore.customReceiptNumber"
 							class="w-full h-9 px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
 						/>
 					</div>
@@ -952,7 +995,7 @@
 				<!-- Desktop Payment Input Section (hidden on mobile) -->
 				<div class="hidden lg:block mt-3">
 					<!-- Custom Amount Row -->
-					<div v-if="lastSelectedMethod && remainingAmount > 0" class="space-y-2">
+					<div v-if="amountEntryShown" class="space-y-2">
 							<div class="flex gap-2">
 								<div class="relative flex-1">
 									<span class="absolute start-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">{{ currencySymbol }}</span>
@@ -988,34 +1031,15 @@
 							</p>
 						</div>
 						<!-- No method selected prompt -->
-						<div v-else-if="!lastSelectedMethod && remainingAmount > 0" class="bg-blue-50 rounded-lg p-3 text-center">
+						<div v-else-if="!quickPay && !lastSelectedMethod && remainingAmount > 0" class="bg-blue-50 rounded-lg p-3 text-center">
 							<p class="text-sm text-blue-600">{{ __('Select a payment method above') }}</p>
 						</div>
-					</div>
-
-					<!-- Expected Payment Type for Call Center Partial/Zero Payments -->
-					<div v-if="isCallCenterInvoice && remainingAmount > 0" :class="isSmallMobile ? 'mt-1 mb-1' : 'mt-2 mb-2'">
-						<label :class="['block font-semibold text-gray-600 mb-1', isSmallMobile ? 'text-[10px]' : 'text-xs']">{{ __('Expected Payment Type') }} <span class="text-red-500">*</span></label>
-						<select
-							v-model="customPaymentType"
-							:class="[
-								'w-full border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white border-gray-200 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed',
-								isSmallMobile ? 'text-xs p-1.5 h-7' : 'text-sm p-2 h-9'
-							]"
-						>
-							<option :value="null" disabled>{{ __('Select Payment Type') }}</option>
-							<option value="Cash on delivery">{{ __('Cash on delivery') }}</option>
-							<option value="Credit Card">{{ __('Credit Card') }}</option>
-							<option value="Cash Talabat">{{ __('Cash Talabat') }}</option>
-							<option value="Credit Card on delivary">{{ __('Credit Card on delivary') }}</option>
-							<option value="Cash">{{ __('Cash') }}</option>
-						</select>
 					</div>
 
 					<!-- Mobile Payment Section - Dynamic & Responsive -->
 					<div class="lg:hidden flex flex-col" :class="isSmallMobile ? 'gap-1' : 'gap-1.5'">
 						<!-- Mobile Custom Input -->
-						<div v-if="lastSelectedMethod && remainingAmount > 0" :class="['space-y-1 flex-shrink-0', isSmallMobile ? 'mb-1' : 'mb-1.5']">
+						<div v-if="amountEntryShown" :class="['space-y-1 flex-shrink-0', isSmallMobile ? 'mb-1' : 'mb-1.5']">
 							<!-- Custom Amount Row (disabled for non-cash when exact amount mode is active) -->
 							<div :class="['flex', isSmallMobile ? 'gap-0.5' : 'gap-1']">
 								<div class="relative flex-1">
@@ -1058,7 +1082,7 @@
 						</div>
 
 						<!-- Mobile: Select payment method prompt -->
-						<div v-else-if="!lastSelectedMethod && remainingAmount > 0"
+						<div v-else-if="!quickPay && !lastSelectedMethod && remainingAmount > 0"
 							:class="['bg-blue-50 rounded text-center', isSmallMobile ? 'p-1.5 mb-1' : 'p-2 mb-1.5']">
 							<p :class="isSmallMobile ? 'text-[10px]' : 'text-xs'" class="text-blue-600">{{ __('Select a payment method') }}</p>
 						</div>
@@ -1067,7 +1091,7 @@
 						<div :class="['flex-shrink-0', isSmallMobile ? 'space-y-1' : 'space-y-1.5']">
 							<!-- Pay Full / Pay Remaining button -->
 							<button
-								v-if="lastSelectedMethod && remainingAmount > 0"
+								v-if="amountEntryShown"
 								@click="addCustomPayment(lastSelectedMethod, remainingAmount)"
 								:disabled="isSubmitting"
 								:class="[
@@ -1086,7 +1110,7 @@
 
 							<!-- Complete Payment Button (visible when any payment has been added OR method selected) -->
 							<button
-								v-if="totalPaid > 0 || (lastSelectedMethod && remainingAmount > 0) || roundCurrency(props.grandTotal) <= 0"
+								v-if="quickPay || totalPaid > 0 || (lastSelectedMethod && remainingAmount > 0) || roundCurrency(props.grandTotal) <= 0"
 								@click="completePayment"
 								:disabled="isSubmitting || !canComplete"
 								:class="[
@@ -2196,6 +2220,111 @@ const changeAmount = computed(() => {
 const customPaymentType = ref(null)
 
 // ===========================================
+// Call Center: "How will the customer pay?"
+// One tap answers it: collected later (fills the Expected Payment Type), or paid now with a
+// method (the whole amount). Entering part of the amount stays under "More options".
+// ===========================================
+const quickPay = computed(() => isCallCenterInvoice.value)
+const moreOptions = ref(false)
+const splitPayment = ref(false)
+const discountOpen = ref(false)
+const quickMethod = ref(null) // method whose entry follows the order total
+
+const shownPaymentMethods = computed(() => {
+	if (!quickPay.value || moreOptions.value) return filteredPaymentMethods.value
+	return filteredPaymentMethods.value.filter(
+		(m) => !m.custom_pos_more_options || getMethodTotal(m.mode_of_payment) > 0,
+	)
+})
+
+const amountEntryShown = computed(
+	() =>
+		!!lastSelectedMethod.value &&
+		remainingAmount.value > 0 &&
+		(!quickPay.value || splitPayment.value),
+)
+
+// The stored values are the options of Sales Invoice "Expected Payment Type"
+const collectChoices = computed(() => {
+	const type = cartStore.orderType
+	if (type === "Talabat") return [{ kind: "cash", value: "Cash Talabat", label: __("Cash") }]
+	const later = type === "Delivery"
+	return [
+		{ kind: "cash", value: later ? "Cash on delivery" : "Cash", label: __("Cash") },
+		{ kind: "card", value: later ? "Credit Card on delivary" : "Credit Card", label: __("Card") },
+	]
+})
+
+const collectLabel = computed(() =>
+	cartStore.orderType === "Pickup" ? __("When the order is picked up") : __("On delivery"),
+)
+
+function kindOfPaymentType(value) {
+	const text = (value || "").toLowerCase()
+	if (text.includes("card")) return "card"
+	return text.includes("cash") ? "cash" : null
+}
+
+const collectKind = computed(() =>
+	remainingAmount.value > 0 ? kindOfPaymentType(customPaymentType.value) : null,
+)
+
+function chooseCollect(choice) {
+	// Already paid in full: the answer changed, so the payment goes. A part paid stays.
+	if (remainingAmount.value <= 0) clearAll()
+	customPaymentType.value = choice.value
+	lastSelectedMethod.value = null
+}
+
+function payInFull(method) {
+	if (remainingAmount.value <= 0) clearAll()
+	const count = paymentEntries.value.length
+	quickAddPayment(method)
+	if (paymentEntries.value.length === count || remainingAmount.value > 0) return
+	quickMethod.value = method.mode_of_payment
+	// Paid: an old "Cash on delivery" would tell the driver to collect it again
+	customPaymentType.value = null
+}
+
+function onPaymentMethodTap(method) {
+	if (quickPay.value && !splitPayment.value) payInFull(method)
+	else selectPaymentMethod(method)
+}
+
+function toggleMoreOptions() {
+	moreOptions.value = !moreOptions.value
+	if (!moreOptions.value) {
+		splitPayment.value = false
+		if (remainingAmount.value > 0) lastSelectedMethod.value = null
+	}
+}
+
+// A discount or a delivery fee after the tap changes the total: the one-tap payment follows it
+watch(
+	() => props.grandTotal,
+	(total) => {
+		const entry =
+			quickMethod.value &&
+			paymentEntries.value.find((e) => e.mode_of_payment === quickMethod.value)
+		if (!entry) return
+		const others = totalPaid.value - entry.amount
+		const amount = roundCurrency(roundCurrency(total) - others)
+		if (amount > 0) entry.amount = amount
+		else clearAll()
+	},
+)
+
+// Pickup <-> Delivery keeps the answer (cash / card) and corrects the stored value
+watch(
+	() => cartStore.orderType,
+	() => {
+		if (!quickPay.value || !customPaymentType.value) return
+		const kind = kindOfPaymentType(customPaymentType.value)
+		customPaymentType.value = collectChoices.value.find((c) => c.kind === kind)?.value || null
+	},
+)
+
+// ===========================================
 // Write-Off Logic
 // When enabled, allows small remaining amounts to be written off
 // ===========================================
@@ -2402,6 +2531,10 @@ const canComplete = computed(() => {
 		if (!customPaymentType.value) {
 			return false
 		}
+		// A method was picked but its amount was not added: the order would go as unpaid
+		if (lastSelectedMethod.value) {
+			return false
+		}
 	}
 
 	// Allow completing payment whenever there is at least one entry with amount > 0
@@ -2429,6 +2562,11 @@ const canComplete = computed(() => {
 })
 
 const paymentButtonText = computed(() => {
+	if (quickPay.value && remainingAmount.value > 0) {
+		return totalPaid.value > 0
+			? __("Send Order ({0} to collect)", [formatCurrency(remainingAmount.value)])
+			: __("Send Order")
+	}
 	// Show "Complete Payment" if fully paid or write-off covers remaining
 	if (
 		remainingAmount.value === 0 ||
@@ -2505,6 +2643,14 @@ watch(show, (newVal) => {
 		uniqueNumber.value = cartStore.customUniqueTalbatNumber || ""
 		referenceNumber.value = cartStore.customThirdPartyReferanceNumber || ""
 		customPaymentType.value = cartStore.customPaymentType || null
+		moreOptions.value = false
+		splitPayment.value = false
+		discountOpen.value = false
+		quickMethod.value = null
+		// An old value that is neither cash nor card (e.g. Insta Pay) has to be answered again
+		if (quickPay.value && !kindOfPaymentType(customPaymentType.value)) {
+			customPaymentType.value = null
+		}
 
 		if (cartStore.payments && cartStore.payments.length > 0) {
 			paymentEntries.value = cartStore.payments.map((p) => ({
@@ -2746,8 +2892,9 @@ const {
 	onPointerCancel: handlePointerCancel,
 } = useLongPress({
 	duration: 500,
-	onTap: selectPaymentMethod,
-	onLongPress: quickAddPayment,
+	onTap: onPaymentMethodTap,
+	onLongPress: (method) =>
+		quickPay.value && !splitPayment.value ? payInFull(method) : quickAddPayment(method),
 })
 
 // Wrapper handlers to pass method to composable
@@ -2845,6 +2992,7 @@ function addCustomPayment(method, amount) {
 
 	log.debug("[PaymentDialog] Payment added, new entries:", paymentEntries.value)
 	customAmount.value = ""
+	if (quickPay.value) lastSelectedMethod.value = null
 
 	// If this was a partial wallet payment, switch to another payment method
 	if (isPartialWalletPayment) {
@@ -2921,6 +3069,7 @@ function addCreditAccountPayment() {
 function removePaymentEntry(index) {
 	if (index >= 0 && index < paymentEntries.value.length) {
 		paymentEntries.value.splice(index, 1)
+		quickMethod.value = null
 		// A resumed order comes with its saved Expected Payment Type. Once the payment is
 		// removed the order would go through unpaid on that stale type, so the cashier has
 		// to choose the unpaid option again on purpose.
@@ -2932,6 +3081,7 @@ function removePaymentEntry(index) {
 
 function clearAll() {
 	paymentEntries.value = []
+	quickMethod.value = null
 	customAmount.value = ""
 }
 
@@ -2959,17 +3109,6 @@ function completePayment() {
 	const effectivePaid = totalPaid.value + writeOffAmount.value
 	const isPartial = effectivePaid < props.grandTotal
 	const isFullyUnpaid = effectivePaid === 0 && props.grandTotal > 0
-
-	// Never submit an unpaid / partly paid order silently: the cashier confirms it, naming
-	// the amount left and the Expected Payment Type (e.g. Cash on delivery) it is left on.
-	if (isPartial && !window.confirm(
-		__("{0} of this order is still unpaid (Expected Payment Type: {1}). Submit it unpaid?", [
-			formatCurrency(props.grandTotal - effectivePaid),
-			customPaymentType.value ? __(customPaymentType.value) : "-",
-		]),
-	)) {
-		return
-	}
 
 	if (needsReceipt.value && !receiptNumber.value) {
 		showWarning({
@@ -3037,7 +3176,17 @@ function completePayment() {
 		// Write-off data
 		write_off_amount: writeOffAmount.value,
 		is_write_off: writeOffAmount.value > 0,
-		custom_payment_type: customPaymentType.value,
+		// Only an amount still to collect has an expected type
+		custom_payment_type: quickPay.value && !isPartial ? null : customPaymentType.value,
+	}
+	// Named, not asked: the cashier already chose it, and the rush hour has no time for a box
+	if (isPartial) {
+		showInfo(
+			__("{0} to collect: {1}", [
+				formatCurrency(props.grandTotal - effectivePaid),
+				customPaymentType.value ? __(customPaymentType.value) : "-",
+			]),
+		)
 	}
 
 	log.debug("[PaymentDialog] Emitting payment-completed:", paymentData)

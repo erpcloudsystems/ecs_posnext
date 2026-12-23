@@ -2023,3 +2023,16 @@ This branch sells to {0} only. Refresh the page and try again.,هذا الفرع
 Customer Not Allowed,العميل غير مسموح به
 Sell to Default Customer Only,البيع للعميل الافتراضي فقط
 The POS uses the customer above for every new order and hides the customer search.,تستخدم نقطة البيع العميل المحدد أعلاه لكل طلب جديد وتخفي البحث عن العملاء.
+How will the customer pay?,كيف سيدفع العميل؟
+Paid now,مدفوع الآن
+On delivery,عند التوصيل
+When the order is picked up,عند استلام الطلب
+More options,خيارات أخرى
+Less options,خيارات أقل
+"Pay part of the amount, or use two methods",دفع جزء من المبلغ أو استخدام طريقتين
+Send Order,إرسال الطلب
+Send Order ({0} to collect),إرسال الطلب (المتبقي للتحصيل {0})
+{0} to collect: {1},المطلوب تحصيله {0}: {1}
+Add discount,إضافة خصم
+Show Under More Options in POS,إظهار ضمن الخيارات الأخرى في نقطة البيع
+The Call Center payment screen keeps this method under More options.,تضع شاشة تحصيل مركز الاتصال هذه الطريقة ضمن الخيارات الأخرى.

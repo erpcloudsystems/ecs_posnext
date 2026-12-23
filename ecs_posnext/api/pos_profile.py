@@ -151,6 +151,13 @@ def get_payment_methods(pos_profile):
 		ModeOfPaymentAccount = DocType("Mode of Payment Account")
 		Account = DocType("Account")
 
+		# Kept under "More options" on the payment screen (no column before the migrate)
+		more_options = (
+			[ModeOfPayment.custom_pos_more_options]
+			if frappe.db.has_column("Mode of Payment", "custom_pos_more_options")
+			else []
+		)
+
 		# Single query with JOINs to get payment methods with type and account info
 		query = (
 			frappe.qb.from_(POSPaymentMethod)
@@ -169,7 +176,8 @@ def get_payment_methods(pos_profile):
 				POSPaymentMethod.allow_in_returns,
 				Coalesce(ModeOfPayment.type, "Cash").as_("type"),
 				ModeOfPayment.custom_required_receipt,
-				Coalesce(Account.account_type, "").as_("account_type")
+				Coalesce(Account.account_type, "").as_("account_type"),
+				*more_options,
 			)
 			.where(POSPaymentMethod.parent == pos_profile)
 			.orderby(POSPaymentMethod.idx)
