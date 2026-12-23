@@ -265,7 +265,7 @@ def _cancel_kds_rows(return_doc, ticket_invoice=None):
         rows = frappe.get_all(
             "KDS Order Item",
             filters={"parent": ticket, "parenttype": "KDS Order"},
-            fields=["name", "item_code", "selected_components", "is_component", "is_cancelled", "is_addition"],
+            fields=["name", "item_code", "qty", "selected_components", "is_component", "is_cancelled", "is_addition"],
             order_by="idx asc",
         )
         for r in return_doc.get("items") or []:
@@ -273,17 +273,27 @@ def _cancel_kds_rows(return_doc, ticket_invoice=None):
                 continue
             src = r.get("sales_invoice_item")
             wanted = (frappe.db.get_value("Sales Invoice Item", src, "custom_selected_components") if src else "") or ""
-            idx = _find_kds_row(rows, r.get("item_code"), wanted, prefer_addition)
-            if idx is None:
-                continue
-            targets = [rows[idx]]
-            for nxt in rows[idx + 1:]:
-                if not nxt.is_component:
+            left = abs(flt(r.get("qty")))
+            while left > 0.001:
+                idx = _find_kds_row(rows, r.get("item_code"), wanted, prefer_addition)
+                if idx is None:
                     break
-                targets.append(nxt)
-            for t in targets:
-                frappe.db.set_value("KDS Order Item", t.name, {"is_cancelled": 1, "station_status": "Ready"}, update_modified=False)
-                t.is_cancelled = 1
+                row = rows[idx]
+                if flt(row.qty) - left > 0.001:
+                    # Some pieces stay: the line goes on with what is left to prepare. Its
+                    # components are per piece, so they do not change.
+                    row.qty = flt(row.qty) - left
+                    frappe.db.set_value("KDS Order Item", row.name, "qty", row.qty, update_modified=False)
+                    break
+                left -= flt(row.qty)
+                targets = [row]
+                for nxt in rows[idx + 1:]:
+                    if not nxt.is_component:
+                        break
+                    targets.append(nxt)
+                for t in targets:
+                    frappe.db.set_value("KDS Order Item", t.name, {"is_cancelled": 1, "station_status": "Ready"}, update_modified=False)
+                    t.is_cancelled = 1
 
 
 def _find_kds_row(rows, item_code, wanted, prefer_addition=False):
