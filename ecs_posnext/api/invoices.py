@@ -924,6 +924,101 @@ def _get_bundle_for(item_code):
     return None
 
 
+def _picked_packed_rows(components, factor=1.0):
+    """[(item_code, qty, uom)] that picked components take from stock, per unit of the line.
+
+    Same walk as getPackedItemsForSubmission() in the POS: a nested combo takes its own
+    picks, a recipe item its ingredients minus the removed ones, anything else itself."""
+    rows = []
+    for comp in components if isinstance(components, list) else []:
+        if not isinstance(comp, dict) or not comp.get("item_code") or cint(comp.get("removed")):
+            continue
+        qty = flt(comp.get("quantity") or comp.get("qty") or 1) * factor
+        if comp.get("components"):
+            rows += _picked_packed_rows(comp["components"], qty)
+        elif comp.get("ingredients"):
+            removed = comp.get("removed_ingredients") or []
+            for ing in comp["ingredients"]:
+                if ing.get("item_code") and ing["item_code"] not in removed:
+                    rows.append((ing["item_code"], flt(ing.get("qty") or ing.get("quantity") or 1) * qty,
+                                 ing.get("uom") or ing.get("stock_uom")))
+        else:
+            rows.append((comp["item_code"], qty, comp.get("uom") or comp.get("stock_uom")))
+        for addon in comp.get("selected_addons") or []:
+            if isinstance(addon, dict) and addon.get("item_code"):
+                rows.append((addon["item_code"], flt(addon.get("qty") or 1) * qty,
+                             addon.get("uom") or addon.get("stock_uom")))
+    return rows
+
+
+def _complete_combo_lines(invoice_doc, saved_items=None, offline=False):
+    """A combo line must never reach stock without its contents.
+
+    Stock is deducted from packed_items only, so a combo that arrives without its picks
+    sells and deducts nothing. In order: take the picks saved on the draft being edited;
+    else, when nothing in the combo is left to choose, take its Fixed / Default Selected
+    items; else refuse the order. An offline sale already happened, so it is only logged."""
+    if invoice_doc.get("is_return"):
+        return
+    covered = {cstr(p.get("posa_row_id")) for p in invoice_doc.get("packed_items", []) if p.get("posa_row_id")}
+    for item in invoice_doc.get("items", []):
+        row_id = cstr(item.get("posa_row_id"))
+        if not item.item_code or item.get("custom_selected_components") or (row_id and row_id in covered):
+            continue
+        options = frappe.get_all(
+            "Combo Component",
+            filters={"parent": item.item_code, "parenttype": "Item"},
+            fields=["item_code", "qty", "section_name", "is_fixed", "default_selected"],
+            order_by="idx",
+        )
+        if not options:
+            continue
+
+        saved = next((
+            s for s in saved_items or []
+            if s.item_code == item.item_code and s.custom_selected_components
+            and row_id and row_id in (cstr(s.name), cstr(s.posa_row_id))
+        ), None)
+        rows = []
+        if saved:
+            item.custom_selected_components = saved.custom_selected_components
+            if not item.get("removed_ingredients"):
+                item.removed_ingredients = saved.removed_ingredients
+            try:
+                rows = _picked_packed_rows(json.loads(saved.custom_selected_components))
+            except (ValueError, TypeError):
+                rows = []
+        else:
+            own = [o for o in options if cint(o.is_fixed) or cint(o.default_selected)]
+            sections = {cstr(o.section_name) for o in options}
+            if sections == {cstr(o.section_name) for o in own}:
+                rows = [(o.item_code, flt(o.qty) or 1, None) for o in own]
+        if not rows:
+            message = _("Choose the contents of {0} again: remove it from the order and add it.").format(
+                item.get("item_name") or item.item_code
+            )
+            if not offline:
+                frappe.throw(message, title=_("Missing Choices"))
+            frappe.log_error(message, "POS Combo Without Picks")
+            continue
+
+        if not row_id:
+            item.posa_row_id = row_id = "row-srv-{0}".format(frappe.generate_hash(length=10))
+        covered.add(row_id)
+        for item_code, qty, uom in rows:
+            # Per unit of the line; multiplied by the line qty in _prepare_invoice_doc
+            invoice_doc.append("packed_items", {
+                "parent_item": item.item_code,
+                "item_code": item_code,
+                "qty": qty,
+                "posa_row_id": row_id,
+                "warehouse": item.get("warehouse"),
+                "uom": uom or frappe.get_cached_value("Item", item_code, "stock_uom"),
+                "conversion_factor": 1.0,
+                "rate": 0,
+            })
+
+
 def _add_missing_line_packed_items(invoice_doc):
     """Give every invoice line that the POS sent no packed rows for a row of its own.
 
@@ -1404,6 +1499,12 @@ def _prepare_invoice_doc(data):
         # A profile without the additional-discount permission may keep or lower an
         # existing discount, so editing an order discounted elsewhere still works.
         existing_discount = flt(invoice_doc.get("discount_amount") or 0)
+        saved_items = [
+            frappe._dict({f: row.get(f) for f in (
+                "name", "item_code", "posa_row_id", "custom_selected_components", "removed_ingredients"
+            )})
+            for row in invoice_doc.get("items", [])
+        ]
         # Clear child tables to prevent duplicating lines when updating draft invoice
         invoice_doc.set("items", [])
         invoice_doc.set("payments", [])
@@ -1412,7 +1513,9 @@ def _prepare_invoice_doc(data):
     else:
         invoice_doc = frappe.get_doc(doc_data)
         existing_discount = 0.0
+        saved_items = []
 
+    _complete_combo_lines(invoice_doc, saved_items, offline=bool(data.get("offline_id")))
     _add_missing_line_packed_items(invoice_doc)
 
     # Parity with posawesome2: Adjust packed items and handle removed ingredients

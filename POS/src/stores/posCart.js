@@ -383,33 +383,28 @@ export const usePOSCartStore = defineStore("posCart", () => {
 			// mismatched when we look the cart line back up below.
 			const rowId = item.name || `resume-${item.item_code}-${item.idx}`
 			const itemDetails = await getCachedItem(item.item_code)
+			// What was picked for this line: kept even when the item itself is not in this
+			// device's cache, else the order is submitted without it and deducts no stock.
+			const picked = {}
+			for (const [from, to] of [
+				["custom_selected_components", "components"],
+				["removed_ingredients", "removed_ingredients"],
+			]) {
+				if (!item[from]) continue
+				try {
+					picked[to] =
+						typeof item[from] === "string" ? JSON.parse(item[from]) : item[from]
+				} catch (_) {}
+			}
+			if (item.posa_notes) picked.notes = item.posa_notes
 			if (itemDetails) {
-				const detailsToUse = { ...itemDetails }
+				const detailsToUse = { ...itemDetails, ...picked }
 				detailsToUse.posa_row_id = rowId
 				if (item.uom) detailsToUse.uom = item.uom
 				if (item.warehouse) detailsToUse.warehouse = item.warehouse
 				if (item.rate !== undefined) detailsToUse.rate = item.rate
 				if (item.price_list_rate !== undefined)
 					detailsToUse.price_list_rate = item.price_list_rate
-
-				// Restore combo component selections and removed ingredients so
-				// the re-submitted invoice carries the original KDS data
-				if (item.custom_selected_components) {
-					try {
-						detailsToUse.components =
-							typeof item.custom_selected_components === "string"
-								? JSON.parse(item.custom_selected_components)
-								: item.custom_selected_components
-					} catch (_) {}
-				}
-				if (item.removed_ingredients) {
-					try {
-						detailsToUse.removed_ingredients =
-							typeof item.removed_ingredients === "string"
-								? JSON.parse(item.removed_ingredients)
-								: item.removed_ingredients
-					} catch (_) {}
-				}
 
 				addItemToInvoice(detailsToUse, item.qty)
 
@@ -426,6 +421,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				}
 			} else {
 				const fallbackItem = {
+					...picked,
 					item_code: item.item_code,
 					item_name: item.item_name || item.item_code,
 					rate: item.rate || 0,
