@@ -15,11 +15,10 @@ const routes = [
 		path: "/account/login",
 		component: () => import("@/pages/Login.vue"),
 	},
+	// The Item Manager page was replaced by the Product Editor: old links open it there
 	{
-		name: "ItemManager",
 		path: "/item-manager/:itemId?",
-		component: () => import("@/pages/ItemManager.vue"),
-		meta: { feature: "item_manager" },
+		redirect: (to) => ({ name: "NewProductEditor", params: to.params }),
 	},
 	{
 		name: "NewProductEditor",

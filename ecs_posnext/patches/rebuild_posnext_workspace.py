@@ -53,7 +53,6 @@ SECTIONS = [
         ("POS Feature Access", "DocType", "POS Feature Access"),
     ]),
     ("Products", [
-        ("Item Manager", "URL", "/pos/item-manager"),
         ("Product Editor", "URL", "/pos/product-editor"),
         ("Item", "DocType", "Item"),
     ]),

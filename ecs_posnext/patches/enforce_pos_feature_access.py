@@ -2,7 +2,7 @@ import frappe
 
 from ecs_posnext.api.feature_access import DEFAULT_FEATURES
 
-NEW_FEATURES = ("item_manager", "product_editor", "cash_difference_approval")
+NEW_FEATURES = ("product_editor", "cash_difference_approval")
 
 SETTINGS = {
     "POS Return Settings": {

@@ -24,11 +24,6 @@ DEFAULT_FEATURES = {
             "POSNext Operations Manager",
         ],
     },
-    "item_manager": {
-        "title": "Item Manager",
-        "description": "Open the Item Manager page, and add or change items and prices from it.",
-        "roles": ["Item Manager", "Mumo Item Manager", "POSNext Operations Manager"],
-    },
     "product_editor": {
         "title": "Product Editor",
         "description": "Open the Product Editor page, and add or change items and prices from it.",
@@ -76,12 +71,6 @@ def has_feature_access(feature, user=None):
 
 def require_feature(feature):
     if not has_feature_access(feature):
-        frappe.throw(_("You are not allowed to use this feature."), frappe.PermissionError)
-
-
-def require_any_feature(*features):
-    """For an action that more than one page offers."""
-    if not any(has_feature_access(feature) for feature in features):
         frappe.throw(_("You are not allowed to use this feature."), frappe.PermissionError)
 
 

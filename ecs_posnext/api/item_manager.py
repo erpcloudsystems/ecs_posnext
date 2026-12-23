@@ -1,47 +1,16 @@
-"""
-Item Manager API — Backend endpoints for the Desk Item Manager page.
-
-Provides APIs for:
-- Creating simple (quick-sell) items
-- Creating template items with variants
-- Creating combo/Product Bundle items
-- Fetching item groups, attributes, and UOMs
-"""
+"""Items, variants, prices and packaging for the Product Editor page. Mumo Item Request and Mumo
+Recipe (Client Scripts) call the variants, bundle and price methods too."""
 
 import json
 import frappe
 from frappe import _
 from frappe.utils import flt
-from ecs_posnext.api.feature_access import require_any_feature
+from ecs_posnext.api.feature_access import require_feature
 
 
 # =============================================================================
 # READ helpers
 # =============================================================================
-
-@frappe.whitelist()
-def get_item_groups():
-	"""Return all non-disabled Item Groups for the group selector."""
-	return frappe.get_all(
-		"Item Group",
-		filters={"is_group": 0},
-		fields=["name", "parent_item_group", "image"],
-		order_by="name asc",
-		limit_page_length=0,
-	)
-
-
-@frappe.whitelist()
-def get_uoms():
-	"""Return all enabled UOMs."""
-	return frappe.get_all(
-		"UOM",
-		filters={"enabled": 1},
-		fields=["name"],
-		order_by="name asc",
-		limit_page_length=0,
-	)
-
 
 @frappe.whitelist()
 def get_item_attributes():
@@ -87,7 +56,7 @@ def bulk_create_variants(template_code, variants, template_name="", template_nam
 	Each entry in `variants` may carry a `prices` list of {price_list, price} —
 	that variant's own rates. There is no template-level price list.
 	"""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 
@@ -272,7 +241,7 @@ def bulk_update_variant_rates(variants):
 	variants: JSON list of {item_code, price}
 	Returns {updated: N}
 	"""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 	if not variants:
@@ -299,7 +268,7 @@ def bulk_upsert_item_prices(entries):
 	Loads all existing prices in ONE query, then updates/inserts with minimal round trips.
 	Returns {updated: N, inserted: N}
 	"""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	if isinstance(entries, str):
 		entries = json.loads(entries)
 	if not entries:
@@ -370,31 +339,6 @@ def bulk_upsert_item_prices(entries):
 
 	frappe.db.commit()
 	return {"updated": updated, "inserted": inserted}
-
-
-@frappe.whitelist()
-def get_price_lists():
-	"""Return selling price lists for price entry."""
-	return frappe.get_all(
-		"Price List",
-		filters={"selling": 1, "enabled": 1},
-		fields=["name", "currency"],
-		order_by="name asc",
-		limit_page_length=0,
-	)
-
-
-@frappe.whitelist()
-def get_item_classifications():
-	"""Return Item Classifications when the custom DocType exists."""
-	if not frappe.db.exists("DocType", "Item Classification"):
-		return []
-	return frappe.get_all(
-		"Item Classification",
-		fields=["name"],
-		order_by="name asc",
-		limit_page_length=0,
-	)
 
 
 @frappe.whitelist()
@@ -536,7 +480,7 @@ def save_variant_packaging(template_item, variants):
 	    to packaging_delivery, which Talabat reads).
 	Only variants whose packaging actually changes are saved.
 	"""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 	frappe.has_permission("Item", "write", throw=True)
@@ -579,7 +523,7 @@ def save_variant_packaging(template_item, variants):
 @frappe.whitelist()
 def get_item_manager_items(search_term="", start=0, page_length=20, item_group=None, item_classification=None, item_type=None):
 	"""Return a paginated item list for the Desk Item Manager page."""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	start = frappe.utils.cint(start)
 	page_length = frappe.utils.cint(page_length) or 20
 
@@ -648,69 +592,6 @@ def get_item_manager_items(search_term="", start=0, page_length=20, item_group=N
 
 
 @frappe.whitelist()
-def get_item_with_details(item_code):
-	"""Return an editable Item payload with prices and Product Bundle rows."""
-	if not frappe.db.exists("Item", item_code):
-		frappe.throw(_("Item {0} not found").format(item_code))
-
-	item = frappe.get_doc("Item", item_code)
-	prices = frappe.get_all(
-		"Item Price",
-		filters={"item_code": item.name, "selling": 1},
-		fields=["name", "price_list", "price_list_rate", "uom"],
-		order_by="price_list asc",
-		limit_page_length=0,
-	)
-	bundle = get_product_bundle(item.name)
-
-	return {
-		"item": {
-			"name": item.name,
-			"item_code": item.item_code,
-			"item_name": item.item_name,
-			"item_name_arabic": getattr(item, "custom_item_name_arabic", None),
-			"item_group": item.item_group,
-			"item_classification": getattr(item, "custom_item_classification", None),
-			"stock_uom": item.stock_uom,
-			"is_stock_item": item.is_stock_item,
-			"standard_rate": item.standard_rate,
-			"has_variants": item.has_variants,
-			"variant_of": item.variant_of,
-			"image": item.image,
-			"description": item.description,
-			"enabled_item_bundle": getattr(item, "enabled_item_bundle", 0),
-			"custom_fast_sell": getattr(item, "custom_fast_sell", 0),
-		},
-		"prices": prices,
-		"bundle": bundle,
-	}
-
-
-@frappe.whitelist()
-def search_items_for_bundle(search_term=""):
-	"""Search items that can be added to a Product Bundle (non-template, non-bundle)."""
-	filters = {
-		"disabled": 0,
-		"has_variants": 0,
-		"is_stock_item": 1,
-	}
-	or_filters = {}
-	if search_term:
-		or_filters = {
-			"item_code": ["like", f"%{search_term}%"],
-			"item_name": ["like", f"%{search_term}%"],
-		}
-	return frappe.get_all(
-		"Item",
-		filters=filters,
-		or_filters=or_filters,
-		fields=["name", "item_code", "item_name", "image", "stock_uom"],
-		order_by="item_name asc",
-		limit_page_length=20,
-	)
-
-
-@frappe.whitelist()
 def get_product_bundle(item_code):
 	"""Return Product Bundle rows for an item."""
 	bundle_name = frappe.db.get_value("Product Bundle", {"new_item_code": item_code}, "name")
@@ -738,353 +619,12 @@ def get_product_bundle(item_code):
 # CREATE helpers
 # =============================================================================
 
-@frappe.whitelist()
-def create_simple_item(item_data):
-	"""
-	Create a simple (quick-sell) item — no variants.
-
-	Args:
-		item_data (str|dict): JSON with keys:
-			- item_code (str)
-			- item_name (str)
-			- item_group (str)
-			- uom (str) — stock UOM
-			- rate (float) — selling rate
-			- price_list (str) — price list to set the rate in
-			- image (str, optional)
-			- description (str, optional)
-			- is_stock_item (bool, optional, default 1)
-	"""
-	require_any_feature("item_manager", "product_editor")
-	if isinstance(item_data, str):
-		item_data = json.loads(item_data)
-
-	_validate_required(item_data, ["item_code", "item_name", "item_group", "uom"])
-
-	item = frappe.get_doc({
-		"doctype": "Item",
-		"item_code": item_data["item_code"],
-		"item_name": item_data["item_name"],
-		"item_group": item_data["item_group"],
-		"stock_uom": item_data["uom"],
-		"is_stock_item": item_data.get("is_stock_item", 1),
-		"standard_rate": item_data.get("standard_rate") or 0,
-		"has_variants": 0,
-		"image": item_data.get("image"),
-		"description": item_data.get("description", item_data["item_name"]),
-	})
-	_set_optional_item_fields(item, item_data)
-	item.insert()
-
-	_create_item_prices(
-		item.name,
-		item_data.get("price_lists"),
-		item_data.get("price_list"),
-		item_data.get("rate"),
-		item_data["uom"],
-	)
-
-	frappe.db.commit()
-	return {"item_code": item.name, "item_name": item.item_name}
-
-
-@frappe.whitelist()
-def create_template_item(item_data):
-	"""
-	Create a template item with variants.
-
-	Args:
-		item_data (str|dict): JSON with keys:
-			- item_code (str)
-			- item_name (str)
-			- item_group (str)
-			- uom (str) — stock UOM
-			- image (str, optional)
-			- description (str, optional)
-			- attributes (list): [{"attribute": "Size", "values": ["S", "M", "L"]}, ...]
-			- variants (list): [{"attributes": {"Size": "S", "Color": "Red"}, "rate": 50}, ...]
-			- price_list (str) — price list to set variant rates in
-	"""
-	require_any_feature("item_manager", "product_editor")
-	if isinstance(item_data, str):
-		item_data = json.loads(item_data)
-
-	_validate_required(item_data, ["item_code", "item_name", "item_group", "uom", "attributes"])
-
-	attributes = item_data.get("attributes", [])
-	if not attributes:
-		frappe.throw(_("At least one attribute is required for template items"))
-
-	# Create template item
-	item = frappe.get_doc({
-		"doctype": "Item",
-		"item_code": item_data["item_code"],
-		"item_name": item_data["item_name"],
-		"item_group": item_data["item_group"],
-		"stock_uom": item_data["uom"],
-		"standard_rate": item_data.get("standard_rate") or 0,
-		"has_variants": 1,
-		"image": item_data.get("image"),
-		"description": item_data.get("description", item_data["item_name"]),
-		"attributes": [
-			{"attribute": attr["attribute"]} for attr in attributes
-		],
-	})
-	_set_optional_item_fields(item, item_data)
-	item.insert()
-
-	# Create variants
-	created_variants = []
-	variants = item_data.get("variants", [])
-
-	for variant_def in variants:
-		variant_attrs = variant_def.get("attributes", {})
-		variant = frappe.get_doc({
-			"doctype": "Item",
-			"item_code": _generate_variant_code(item_data["item_code"], variant_attrs),
-			"item_name": _generate_variant_name(item_data["item_name"], variant_attrs),
-			"item_group": item_data["item_group"],
-			"stock_uom": item_data["uom"],
-			"has_variants": 0,
-			"variant_of": item.name,
-			"image": item_data.get("image"),
-			"description": item_data.get("description", item_data["item_name"]),
-			"attributes": [
-				{"attribute": attr, "attribute_value": val}
-				for attr, val in variant_attrs.items()
-			],
-		})
-		variant.insert()
-
-		_create_item_prices(
-			variant.name,
-			variant_def.get("price_lists"),
-			item_data.get("price_list"),
-			variant_def.get("rate"),
-			item_data["uom"],
-		)
-
-		created_variants.append({
-			"item_code": variant.name,
-			"item_name": variant.item_name,
-			"attributes": variant_attrs,
-		})
-
-	frappe.db.commit()
-	return {
-		"template": {"item_code": item.name, "item_name": item.item_name},
-		"variants": created_variants,
-	}
-
-
-@frappe.whitelist()
-def create_combo_item(item_data):
-	"""
-	Create a combo item (Product Bundle).
-
-	Args:
-		item_data (str|dict): JSON with keys:
-			- item_code (str)
-			- item_name (str)
-			- item_group (str)
-			- uom (str)
-			- rate (float) — combo selling rate
-			- price_list (str) — price list
-			- image (str, optional)
-			- description (str, optional)
-			- components (list): [{"item_code": "ITEM-001", "qty": 2}, ...]
-	"""
-	require_any_feature("item_manager", "product_editor")
-	if isinstance(item_data, str):
-		item_data = json.loads(item_data)
-
-	_validate_required(item_data, ["item_code", "item_name", "item_group", "uom", "components"])
-
-	components = item_data.get("components", [])
-	if not components:
-		frappe.throw(_("At least one component is required for combo items"))
-
-	# Create the parent item (non-stock, since it's a bundle)
-	item = frappe.get_doc({
-		"doctype": "Item",
-		"item_code": item_data["item_code"],
-		"item_name": item_data["item_name"],
-		"item_group": item_data["item_group"],
-		"stock_uom": item_data["uom"],
-		"is_stock_item": 0,
-		"standard_rate": item_data.get("standard_rate") or 0,
-		"image": item_data.get("image"),
-		"description": item_data.get("description", item_data["item_name"]),
-	})
-	_set_optional_item_fields(item, item_data)
-	item.insert()
-
-	# Create Product Bundle
-	bundle = frappe.get_doc({
-		"doctype": "Product Bundle",
-		"new_item_code": item.name,
-		"description": item_data.get("description", item_data["item_name"]),
-		"items": [
-			{
-				"item_code": comp["item_code"],
-				"qty": comp.get("qty", 1),
-				"description": frappe.db.get_value("Item", comp["item_code"], "item_name") or comp["item_code"],
-			}
-			for comp in components
-		],
-	})
-	bundle.insert()
-
-	_create_item_prices(
-		item.name,
-		item_data.get("price_lists"),
-		item_data.get("price_list"),
-		item_data.get("rate"),
-		item_data["uom"],
-	)
-
-	frappe.db.commit()
-	return {
-		"item_code": item.name,
-		"item_name": item.item_name,
-		"bundle": bundle.name,
-	}
-
-
-@frappe.whitelist()
-def update_item(item_code, item_data):
-	"""Update an existing Item, its selling prices, and optional Product Bundle rows."""
-	require_any_feature("item_manager", "product_editor")
-	if isinstance(item_data, str):
-		item_data = json.loads(item_data)
-
-	if not frappe.db.exists("Item", item_code):
-		frappe.throw(_("Item {0} not found").format(item_code))
-
-	_validate_required(item_data, ["item_name", "item_group", "uom"])
-
-	item = frappe.get_doc("Item", item_code)
-	item.item_name = item_data["item_name"]
-	item.item_group = item_data["item_group"]
-	item.stock_uom = item_data["uom"]
-	item.is_stock_item = item_data.get("is_stock_item", item.is_stock_item)
-	item.standard_rate = item_data.get("standard_rate") or 0
-	item.image = item_data.get("image")
-	item.description = item_data.get("description") or item_data["item_name"]
-	_set_optional_item_fields(item, item_data)
-	item.save(ignore_permissions=True)
-
-	_replace_item_prices(item.name, item_data.get("price_lists"), item.stock_uom)
-
-	if item_data.get("components") is not None:
-		_save_product_bundle(item.name, item_data.get("components") or [], item.description)
-
-	frappe.db.commit()
-	return {"item_code": item.name, "item_name": item.item_name}
-
-
 # =============================================================================
 # Private helpers
 # =============================================================================
 
-def _validate_required(data, fields):
-	"""Raise if any required field is missing."""
-	for f in fields:
-		if not data.get(f):
-			frappe.throw(_("{0} is required").format(f))
-
-
 def _has_field(doctype, fieldname):
 	return bool(frappe.get_meta(doctype).has_field(fieldname))
-
-
-def _set_optional_item_fields(item, item_data):
-	"""Set POSAwesome-style custom fields only when they exist on this site."""
-	field_map = {
-		"custom_item_name_arabic": item_data.get("item_name_arabic"),
-		"custom_item_classification": item_data.get("item_classification"),
-		"enabled_item_bundle": item_data.get("enabled_item_bundle"),
-		"custom_fast_sell": item_data.get("custom_fast_sell"),
-	}
-	for fieldname, value in field_map.items():
-		if value is not None and _has_field("Item", fieldname):
-			setattr(item, fieldname, value)
-
-
-def _create_item_price(item_code, price_list, rate, uom):
-	"""Create an Item Price entry."""
-	frappe.get_doc({
-		"doctype": "Item Price",
-		"item_code": item_code,
-		"price_list": price_list,
-		"price_list_rate": rate,
-		"uom": uom,
-	}).insert(ignore_permissions=True)
-
-
-def _create_item_prices(item_code, price_entries=None, fallback_price_list=None, fallback_rate=None, uom=None):
-	"""Create one or more Item Price entries, keeping old single-price payloads compatible."""
-	entries = price_entries or []
-	if not entries and fallback_price_list and fallback_rate is not None:
-		entries = [{"price_list": fallback_price_list, "rate": fallback_rate, "uom": uom}]
-
-	seen = set()
-	for entry in entries:
-		price_list = entry.get("price_list")
-		rate = entry.get("rate")
-		price_uom = entry.get("uom") or uom
-
-		if not price_list or rate is None:
-			continue
-
-		key = (price_list, price_uom)
-		if key in seen:
-			continue
-		seen.add(key)
-
-		_create_item_price(item_code, price_list, rate, price_uom)
-
-
-def _replace_item_prices(item_code, price_entries=None, uom=None):
-	for name in frappe.get_all("Item Price", filters={"item_code": item_code, "selling": 1}, pluck="name"):
-		frappe.delete_doc("Item Price", name, ignore_permissions=True)
-	_create_item_prices(item_code, price_entries or [], uom=uom)
-
-
-def _save_product_bundle(item_code, components, description=None):
-	bundle_name = frappe.db.get_value("Product Bundle", {"new_item_code": item_code}, "name")
-	if not components:
-		if bundle_name:
-			frappe.delete_doc("Product Bundle", bundle_name, ignore_permissions=True)
-		return
-
-	if bundle_name:
-		bundle = frappe.get_doc("Product Bundle", bundle_name)
-		bundle.items = []
-	else:
-		bundle = frappe.new_doc("Product Bundle")
-		bundle.new_item_code = item_code
-
-	bundle.description = description or item_code
-	for comp in components:
-		bundle.append("items", {
-			"item_code": comp["item_code"],
-			"qty": comp.get("qty", 1),
-			"description": frappe.db.get_value("Item", comp["item_code"], "item_name") or comp["item_code"],
-		})
-	bundle.save(ignore_permissions=True)
-
-
-def _generate_variant_code(template_code, attrs):
-	"""Generate a variant item code like TEMPLATE-S-Red."""
-	suffix = "-".join(str(v) for v in attrs.values())
-	return f"{template_code}-{suffix}"
-
-
-def _generate_variant_name(template_name, attrs):
-	"""Generate a variant item name like 'Burger (Small, Red)'."""
-	suffix = ", ".join(str(v) for v in attrs.values())
-	return f"{template_name} ({suffix})"
 
 
 @frappe.whitelist()
@@ -1096,7 +636,7 @@ def upsert_product_bundle(new_item_code, items):
 	linked Product Bundle). Updating the existing bundle's items in place avoids the
 	delete entirely, so editing ingredients works even for items that have already sold.
 	"""
-	require_any_feature("item_manager", "product_editor")
+	require_feature("product_editor")
 	items = json.loads(items) if isinstance(items, str) else (items or [])
 	rows = [
 		{

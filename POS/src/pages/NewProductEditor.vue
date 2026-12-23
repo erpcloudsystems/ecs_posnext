@@ -9,7 +9,7 @@
 					<button @click="goBack" class="p-2 rounded-lg hover:bg-gray-200 transition-colors">
 						<svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
 					</button>
-					<h1 class="text-2xl font-bold text-[#1a1a2e] tracking-tight">{{ __('Item Manager') }}</h1>
+					<h1 class="text-2xl font-bold text-[#1a1a2e] tracking-tight">{{ __('Product Editor') }}</h1>
 				</div>
 				<button @click="router.push({ name: 'NewProductEditor', params: { itemId: 'new' } })" class="px-5 py-2.5 rounded-lg bg-[#1a1a2e] text-white text-sm font-semibold hover:bg-[#2d2d4e] flex items-center gap-2 shadow-sm">
 					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
