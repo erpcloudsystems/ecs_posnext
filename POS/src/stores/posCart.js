@@ -359,7 +359,12 @@ export const usePOSCartStore = defineStore("posCart", () => {
 				is_dummy: true,
 			}
 		} else if (invoice.customer_address) {
-			await setCustomerAddress(invoice.customer_address, invoice.territory)
+			// Only a Delivery order pays the zone's fee; the server puts the customer's
+			// address on Pickup orders too.
+			await setCustomerAddress(
+				invoice.customer_address,
+				orderType.value === "Delivery" ? invoice.territory : null,
+			)
 		}
 
 		// Populate custom fields

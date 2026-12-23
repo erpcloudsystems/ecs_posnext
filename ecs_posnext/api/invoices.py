@@ -1718,6 +1718,15 @@ def _prepare_invoice_doc(data):
         if delivery_charge_name and hasattr(invoice_doc, "taxes"):
             invoice_doc.taxes = [t for t in invoice_doc.taxes if t.description != delivery_charge_name]
 
+    # Only a Delivery order pays a delivery fee, whatever the POS sent.
+    order_type = cstr(invoice_doc.get("custom_order_type")).strip().lower()
+    if order_type and order_type != "delivery" and not invoice_doc.get("is_return"):
+        delivery_charge_rate = 0
+        invoice_doc.posa_delivery_charges = None
+        invoice_doc.posa_delivery_charges_rate = 0
+        if delivery_charge_name and hasattr(invoice_doc, "taxes"):
+            invoice_doc.taxes = [t for t in invoice_doc.taxes if t.description != delivery_charge_name]
+
     if delivery_charge_name and delivery_charge_rate:
         try:
             charge_doc = frappe.get_doc("Delivery Charges", delivery_charge_name)
