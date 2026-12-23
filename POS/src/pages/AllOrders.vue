@@ -43,7 +43,7 @@
 				<span class="bg-blue-100 text-blue-700 text-xs font-bold px-1.5 py-0.5 rounded">{{ orderNumberLimit || __("∞") }}</span>
 			</button>
 			<button
-				@click="fetchOrders"
+				@click="fetchOrders()"
 				:disabled="loading"
 				class="flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
 			>
@@ -105,17 +105,17 @@
 					<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
 						<!-- Invoice No -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Invoice No.") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Invoice No.") }}</label>
 							<input v-model="filters.invoice_name" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- Customer / Mobile -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Customer / Mobile") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Customer / Mobile") }}</label>
 							<input v-model="filters.customer" type="text" :placeholder="__('Name or mobile number')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- Status -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Status") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Status") }}</label>
 							<select v-model="filters.status" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option v-for="s in statusOptions" :key="s" :value="s">{{ s }}</option>
@@ -123,7 +123,7 @@
 						</div>
 						<!-- POS Source -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Source") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Source") }}</label>
 							<select v-model="filters.pos_source" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option value="cashier">{{ __("Cashier") }}</option>
@@ -132,7 +132,7 @@
 						</div>
 						<!-- Branch -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Branch") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Branch") }}</label>
 							<select v-model="filters.branch" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option v-for="b in branchOptions" :key="b" :value="b">{{ b }}</option>
@@ -140,7 +140,7 @@
 						</div>
 						<!-- From Date (only if user has permission) -->
 						<div v-if="canSelectDates">
-							<label class="block text-xs font-medium text-gray-600 mb-1">
+							<label class="block text-sm font-medium text-gray-800 mb-1">
 								{{ __("From Date") }}
 								<span v-if="maxDays > 0" class="text-gray-400 font-normal">({{ __("last {0} days", [maxDays]) }})</span>
 							</label>
@@ -148,7 +148,7 @@
 						</div>
 						<!-- To Date (only if user has permission) -->
 						<div v-if="canSelectDates">
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("To Date") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("To Date") }}</label>
 							<input v-model="filters.date_to" @change="onDateRangeChange" type="date" :min="minAllowedDate" :max="todayStr" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- Shift date info (shown when dates are locked) -->
@@ -162,7 +162,7 @@
 						</div>
 						<!-- Order Type -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Order Type") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Order Type") }}</label>
 							<select v-model="filters.order_type" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option v-for="t in orderTypeOptions" :key="t" :value="t">{{ t }}</option>
@@ -170,7 +170,7 @@
 						</div>
 						<!-- Return filter -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Type") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Type") }}</label>
 							<select v-model="filters.invoice_type" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option value="regular">{{ __("Regular") }}</option>
@@ -179,12 +179,12 @@
 						</div>
 						<!-- Order Number -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Order No.") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Order No.") }}</label>
 							<input v-model="filters.order_number" type="text" :placeholder="__('e.g. P-5')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- Driver -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Driver") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Driver") }}</label>
 							<select v-model="filters.driver" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
 								<option value="">{{ __("All") }}</option>
 								<option v-for="d in activeDrivers" :key="d.name" :value="d.name">{{ d.full_name || d.name }}</option>
@@ -192,7 +192,7 @@
 						</div>
 						<!-- Unique Number -->
 						<div>
-							<label class="block text-xs font-medium text-gray-600 mb-1">{{ __("Unique No.") }}</label>
+							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("Unique No.") }}</label>
 							<input v-model="filters.unique_number" type="search" name="pos-filter-unique-no" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" :placeholder="__('Talabat unique no.')" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 					</div>
@@ -235,58 +235,58 @@
 			<!-- Orders Table -->
 			<div v-else class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
 				<div class="overflow-x-auto">
-					<table class="w-full text-sm">
+					<table class="w-full text-base">
 						<thead>
 							<tr class="bg-gray-50 border-b border-gray-200">
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider"></th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900" @click="sortBy('name')">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800"></th>
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800 cursor-pointer hover:text-gray-900" @click="sortBy('name')">
 									{{ __("Invoice") }}
 									<span v-if="sortField === 'name'" class="ms-1">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900" @click="sortBy('customer_name')">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800 cursor-pointer hover:text-gray-900" @click="sortBy('customer_name')">
 									{{ __("Customer") }}
 									<span v-if="sortField === 'customer_name'" class="ms-1">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th v-if="isCallCenter" class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Mobile") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900" @click="sortBy('posting_date')">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800 cursor-pointer hover:text-gray-900" @click="sortBy('posting_date')">
 									{{ __("Date") }}
 									<span v-if="sortField === 'posting_date'" class="ms-1">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("POS Profile") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900" @click="sortBy('branch')">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800 cursor-pointer hover:text-gray-900" @click="sortBy('branch')">
 									{{ __("Branch") }}
 									<span v-if="sortField === 'branch'" class="ms-1">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Created By") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Order Type") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Driver") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Status") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("KDS") }}
 								</th>
-								<th class="px-4 py-3 text-start text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-start text-sm font-semibold text-gray-800">
 									{{ __("Delivery") }}
 								</th>
-								<th class="px-4 py-3 text-end text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900" @click="sortBy('grand_total')">
+								<th class="px-1.5 py-3 text-end text-sm font-semibold text-gray-800 cursor-pointer hover:text-gray-900" @click="sortBy('grand_total')">
 									{{ __("Total") }}
 									<span v-if="sortField === 'grand_total'" class="ms-1">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
 								</th>
-								<th class="px-4 py-3 text-end text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-end text-sm font-semibold text-gray-800">
 									{{ __("Outstanding") }}
 								</th>
-								<th class="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">
+								<th class="px-1.5 py-3 text-center text-sm font-semibold text-gray-800">
 									{{ __("Actions") }}
 								</th>
 							</tr>
@@ -295,30 +295,31 @@
 							<template v-for="order in paginatedOrders" :key="order.name">
 								<tr class="hover:bg-gray-50 transition-colors">
 									<!-- Expand toggle -->
-									<td class="px-4 py-3">
-										<button @click="toggleExpand(order.name)" class="text-gray-400 hover:text-gray-600">
-											<svg :class="['w-4 h-4 transition-transform', expanded[order.name] ? 'rotate-90' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+									<td class="px-1.5 py-3">
+										<button @click="toggleExpand(order.name)" class="text-gray-600 hover:text-gray-600">
+											<svg :class="['w-5 h-5 transition-transform', expanded[order.name] ? 'rotate-90' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
 											</svg>
 										</button>
 									</td>
 									<!-- Invoice -->
-									<td class="px-4 py-3">
-										<div class="font-medium text-blue-600">
+									<td class="px-1.5 py-3">
+										<div class="font-bold text-blue-700">
 											{{ order.custom_number_order || order.name }}
-											<span v-if="order.supplements && order.supplements.length" class="ms-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">+{{ order.supplements.length }}</span>
+											<span v-if="order.supplements && order.supplements.length" class="ms-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">+{{ order.supplements.length }}</span>
+											<span v-if="order.is_addition" class="ms-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">{{ __("Addition") }}</span>
 										</div>
-										<div v-if="order.custom_number_order" class="text-xs text-gray-400 mt-0.5">{{ order.name }}</div>
+										<div v-if="order.custom_number_order" class="text-sm text-gray-600 mt-0.5">{{ order.name }}</div>
 									</td>
 									<!-- Customer -->
-									<td class="px-4 py-3 text-gray-900 font-medium">{{ order.customer_name || order.customer }}</td>
+									<td class="px-1.5 py-3 text-gray-900 font-medium">{{ order.customer_name || order.customer }}</td>
 									<!-- Mobile -->
-									<td class="px-4 py-3 text-gray-900 text-sm">
+									<td v-if="isCallCenter" class="px-1.5 py-3 text-gray-900 text-base">
 										<div class="flex items-center gap-1.5">
 											<div class="min-w-0">
 												<div v-if="order.mobile_no">{{ order.mobile_no }}</div>
-												<div v-if="order.other_mobile_no" class="text-gray-600">{{ order.other_mobile_no }}</div>
-												<span v-if="!order.mobile_no && !order.other_mobile_no" class="text-gray-300">-</span>
+												<div v-if="order.other_mobile_no" class="text-gray-800">{{ order.other_mobile_no }}</div>
+												<span v-if="!order.mobile_no && !order.other_mobile_no" class="text-gray-500">-</span>
 											</div>
 											<button v-if="order.customer" @click.stop="openMobileDialog(order)" :title="__('Add/Edit second mobile')" class="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors shrink-0">
 												<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
@@ -326,148 +327,151 @@
 										</div>
 									</td>
 									<!-- Date -->
-									<td class="px-4 py-3 text-gray-900">{{ order.posting_date }}</td>
+									<td class="px-1.5 py-3 text-gray-900">{{ order.posting_date }}</td>
 									<!-- POS Profile -->
-									<td class="px-4 py-3 text-gray-900">{{ order.pos_profile || '-' }}</td>
+									<td class="px-1.5 py-3 text-gray-900">{{ order.pos_profile || '-' }}</td>
 									<!-- Branch -->
-									<td class="px-4 py-3 text-gray-900 font-medium">{{ order.branch || '-' }}</td>
+									<td class="px-1.5 py-3 text-gray-900 font-medium">{{ order.branch || '-' }}</td>
 									<!-- Created By -->
-									<td class="px-4 py-3 text-gray-900 text-sm">{{ order.owner_name || order.owner || '-' }}</td>
+									<td class="px-1.5 py-3 text-gray-900 text-base">{{ order.owner_name || order.owner || '-' }}</td>
 									<!-- Order Type -->
-									<td class="px-4 py-3 text-gray-900 font-medium">{{ order.custom_order_type || '-' }}</td>
+									<td class="px-1.5 py-3 text-gray-900 font-medium">{{ order.custom_order_type || '-' }}</td>
 									<!-- Driver -->
-									<td class="px-4 py-3 text-gray-900">
-										<span v-if="order.driver" class="inline-flex items-center gap-1 text-sm">
+									<td class="px-1.5 py-3 text-gray-900">
+										<span v-if="order.driver" class="inline-flex items-center gap-1 text-base">
 											<svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
 											{{ getDriverDisplayName(order.driver) }}
 										</span>
-										<span v-else class="text-gray-400">-</span>
+										<span v-else class="text-gray-600">-</span>
 									</td>
 									<!-- Status -->
-									<td class="px-4 py-3">
-										<span :class="getStatusClasses(order.display_status)" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium">
-											{{ order.display_status }}
+									<td class="px-1.5 py-3">
+										<span :class="getStatusClasses(rowStatus(order))" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium">
+											{{ rowStatus(order) }}
 										</span>
 									</td>
 									<!-- KDS Status -->
-									<td class="px-4 py-3">
-										<span v-if="order.kds_status" :class="getKdsStatusClasses(order.kds_status)" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium">
+									<td class="px-1.5 py-3">
+										<span v-if="order.kds_status" :class="getKdsStatusClasses(order.kds_status)" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium">
 											{{ order.kds_status }}
 										</span>
-										<span v-else class="text-gray-300">-</span>
+										<span v-else class="text-gray-500">-</span>
 									</td>
 									<!-- Delivery Status -->
-									<td class="px-4 py-3">
-										<span v-if="order.delivery_status" :class="getDeliveryStatusClasses(order.delivery_status)" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium">
+									<td class="px-1.5 py-3">
+										<span v-if="order.delivery_status" :class="getDeliveryStatusClasses(order.delivery_status)" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium">
 											{{ order.delivery_status }}
 										</span>
-										<span v-else class="text-gray-300">-</span>
+										<span v-else class="text-gray-500">-</span>
 									</td>
 									<!-- Total (hidden once the order is Paid) -->
-									<td class="px-4 py-3 text-end font-medium text-gray-900">
-										<span v-if="order.display_status !== 'Paid'">{{ formatNumber(order._combined_total !== undefined ? order._combined_total : order.grand_total) }}</span>
-										<span v-else class="text-gray-300">-</span>
+									<td class="px-1.5 py-3 text-end font-medium text-gray-900">
+										<template v-if="rowStatus(order) !== 'Paid'">
+											<div>{{ formatNumber(grossTotal(order) - returnedTotal(order)) }}</div>
+											<div v-if="returnedTotal(order) > 0" class="text-gray-700 font-normal line-through">{{ formatNumber(grossTotal(order)) }}</div>
+										</template>
+										<span v-else class="text-gray-500">-</span>
 									</td>
 									<!-- Outstanding -->
-									<td class="px-4 py-3 text-end" :class="(order._combined_outstanding !== undefined ? order._combined_outstanding : order.outstanding_amount) > 0 ? 'text-red-600 font-medium' : 'text-gray-400'">
+									<td class="px-1.5 py-3 text-end" :class="(order._combined_outstanding !== undefined ? order._combined_outstanding : order.outstanding_amount) > 0 ? 'text-red-600 font-medium' : 'text-gray-600'">
 										{{ formatNumber(order._combined_outstanding !== undefined ? order._combined_outstanding : order.outstanding_amount) }}
 									</td>
 									<!-- Actions -->
-									<td class="px-4 py-3">
-										<div class="flex items-center justify-center gap-1">
+									<td class="px-1.5 py-3">
+										<div class="flex items-center justify-center gap-0.5">
 											<!-- Edit Order (draft) / Add to Order (submitted) -->
 											<button
 												v-if="order.docstatus === 0 || order.docstatus === 1"
 												@click="editOrder(order)"
 												:disabled="editLoading === order.name"
 												:class="order.docstatus === 1
-													? 'p-1.5 text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors disabled:opacity-50'
-													: 'p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors disabled:opacity-50'"
+													? 'p-1 text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors disabled:opacity-50'
+													: 'p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors disabled:opacity-50'"
 												:title="order.docstatus === 1 ? __('Add to Order') : __('Edit Order')"
 											>
 												<svg v-if="editLoading === order.name" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
 													<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
 													<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
 												</svg>
-												<svg v-else-if="order.docstatus === 1" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg v-else-if="order.docstatus === 1" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
 												</svg>
-												<svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+												<svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
 												</svg>
 											</button>
 											<!-- View -->
-											<button @click="viewInvoice(order.name)" class="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button @click="viewInvoice(order)" class="p-1 text-gray-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" :title="__('View')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
 												</svg>
 											</button>
 											<!-- Print -->
-											<button @click="printInvoice(order.name)" class="p-1.5 text-gray-500 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors" :title="__('Print')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button @click="printInvoice(order.name)" class="p-1 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors" :title="__('Print')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
 												</svg>
 											</button>
 											<!-- Kitchen Print -->
-											<button @click="printKitchen(order.name)" class="p-1.5 text-gray-500 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Kitchen Print')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button @click="printKitchen(order.name)" class="p-1 text-gray-700 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Kitchen Print')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
 												</svg>
 											</button>
 											<!-- Assign Driver (Delivery orders only) -->
-											<button v-if="order.custom_order_type === 'Delivery'" @click="openAssignDriverDialog(order)" class="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors" :title="order.driver ? __('Change Driver') : __('Assign Driver')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="order.custom_order_type === 'Delivery'" @click="openAssignDriverDialog(order)" class="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors" :title="order.driver ? __('Change Driver') : __('Assign Driver')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
 												</svg>
 											</button>
 											<!-- ===== Call Center: convert between Pickup and Delivery ===== -->
 											<!-- Convert to Delivery (Pickup orders only) -->
-											<button v-if="isCallCenter && order.custom_order_type === 'Pickup' && order.docstatus === 1" @click.stop="openConvertToDeliveryDialog(order)" class="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors" :title="__('Convert to Delivery')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="isCallCenter && order.custom_order_type === 'Pickup' && order.docstatus === 1" @click.stop="openConvertToDeliveryDialog(order)" class="p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors" :title="__('Convert to Delivery')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1.5 9.5A2 2 0 008.5 19h7a2 2 0 001.99-1.5L19 8" />
 												</svg>
 											</button>
 											<!-- Convert to Pickup (Delivery orders only) -->
-											<button v-if="isCallCenter && order.custom_order_type === 'Delivery' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Pickup')" class="p-1.5 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Convert to Pickup')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="isCallCenter && order.custom_order_type === 'Delivery' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Pickup')" class="p-1 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Convert to Pickup')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
 												</svg>
 											</button>
 											<!-- ===== Cashier (non-Call-Center): convert between Dine In and Takeaway ===== -->
 											<!-- Convert to Takeaway (Dine In orders only) -->
-											<button v-if="!isCallCenter && order.custom_order_type === 'Dine In' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Pickup')" class="p-1.5 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Convert to Takeaway')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="!isCallCenter && order.custom_order_type === 'Dine In' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Pickup')" class="p-1 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors" :title="__('Convert to Takeaway')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1.5 9.5A2 2 0 008.5 19h7a2 2 0 001.99-1.5L19 8" />
 												</svg>
 											</button>
 											<!-- Convert to Dine In (Takeaway/Pickup orders only) -->
-											<button v-if="!isCallCenter && order.custom_order_type === 'Pickup' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Dine In')" class="p-1.5 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg transition-colors" :title="__('Convert to Dine In')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="!isCallCenter && order.custom_order_type === 'Pickup' && order.docstatus === 1" @click.stop="convertOrderType(order, 'Dine In')" class="p-1 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg transition-colors" :title="__('Convert to Dine In')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 10l2-6h14l2 6M3 10v10a1 1 0 001 1h16a1 1 0 001-1V10" />
 												</svg>
 											</button>
 											<!-- Pay Outstanding — whole order, additions included: a paid order can still owe on an addition -->
-											<button v-if="(order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount) > 0" @click="payOrder(order)" class="p-1.5 text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors" :title="__('Pay Outstanding')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="(order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount) > 0" @click="payOrder(order)" class="p-1 text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors" :title="__('Pay Outstanding')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
 												</svg>
 											</button>
 											<!-- Change Payment Method — paid, submitted orders (manager password first) -->
-											<button v-if="order.docstatus === 1 && !order.is_return && (order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount) <= 0 && order.display_status === 'Paid'" @click.stop="startChangePayment(order)" class="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors" :title="__('Change Payment Method')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="order.docstatus === 1 && !order.is_return && (order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount) <= 0 && order.display_status === 'Paid'" @click.stop="startChangePayment(order)" class="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors" :title="__('Change Payment Method')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4-4m-4 4l4 4" />
 												</svg>
 											</button>
 											<!-- Return to Need My Action (Call Center only, rejected drafts) -->
-											<button v-if="isCallCenter && order.docstatus === 0 && order.custom_is_rejected" @click="openReturnDialog(order)" class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors" :title="__('Return to Need My Action')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button v-if="isCallCenter && order.docstatus === 0 && order.custom_is_rejected" @click="openReturnDialog(order)" class="p-1 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors" :title="__('Return to Need My Action')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a5 5 0 015 5v2m-8-7l-4-4m0 0l4-4m-4 4h4" />
 												</svg>
 											</button>
 											<!-- Cancel/Delete -->
-											<button @click="deleteOrder(order)" class="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" :title="__('Cancel')">
-												<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<button @click="deleteOrder(order)" class="p-1 text-gray-700 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" :title="__('Cancel')">
+												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
 												</svg>
 											</button>
@@ -476,15 +480,28 @@
 								</tr>
 								<!-- Expanded Items Row -->
 								<tr v-if="expanded[order.name]">
-									<td colspan="13" class="px-8 py-3 bg-gray-50">
-										<!-- Main order items -->
-										<div class="text-xs font-semibold text-gray-500 uppercase mb-2">
-											{{ __("Items") }}
-											<span v-if="order.supplements && order.supplements.length" class="text-gray-400 normal-case">— {{ order.custom_number_order || order.name }}</span>
+									<td colspan="16" class="px-8 py-3 bg-gray-50">
+										<div v-if="!isCallCenter && order.customer" class="flex items-center gap-2 mb-3 text-gray-900">
+											<span class="font-semibold">{{ __("Mobile") }}:</span>
+											<div class="flex items-center gap-1.5">
+												<div class="min-w-0">
+													<div v-if="order.mobile_no">{{ order.mobile_no }}</div>
+													<div v-if="order.other_mobile_no" class="text-gray-800">{{ order.other_mobile_no }}</div>
+													<span v-if="!order.mobile_no && !order.other_mobile_no" class="text-gray-500">-</span>
+												</div>
+												<button v-if="order.customer" @click.stop="openMobileDialog(order)" :title="__('Add/Edit second mobile')" class="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition-colors shrink-0">
+													<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+												</button>
+											</div>
 										</div>
-										<table class="w-full text-sm">
+										<!-- Main order items -->
+										<div class="text-sm font-semibold text-gray-700 uppercase mb-2">
+											{{ __("Items") }}
+											<span v-if="order.supplements && order.supplements.length" class="text-gray-600 normal-case">— {{ order.custom_number_order || order.name }}</span>
+										</div>
+										<table class="w-full text-base">
 											<thead>
-												<tr class="text-xs text-gray-500">
+												<tr class="text-sm text-gray-700">
 													<th class="text-start pb-1">{{ __("Item") }}</th>
 													<th class="text-start pb-1">{{ __("Item Name") }}</th>
 													<th class="text-center pb-1">{{ __("Qty") }}</th>
@@ -494,13 +511,14 @@
 											</thead>
 											<tbody>
 												<tr v-for="(item, idx) in order.items" :key="idx" class="border-t border-gray-100">
-													<td class="py-1 text-gray-700">{{ item.item_code }}</td>
-													<td class="py-1 text-gray-600">
+													<td class="py-1 text-gray-900">{{ item.item_code }}</td>
+													<td class="py-1 text-gray-800">
 														{{ item.item_name }}
+														<span v-if="returnedQty(order, idx)" class="ms-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">{{ __("Returned") }}: {{ returnedQty(order, idx) }}</span>
 														<ComboComponentsTree :components="item.custom_selected_components" class="mt-0.5" />
 													</td>
-													<td class="py-1 text-center text-gray-700">{{ item.qty }} {{ item.uom }}</td>
-													<td class="py-1 text-end text-gray-600">{{ formatNumber(item.rate) }}</td>
+													<td class="py-1 text-center text-gray-900">{{ item.qty }} {{ item.uom }}</td>
+													<td class="py-1 text-end text-gray-800">{{ formatNumber(item.rate) }}</td>
 													<td class="py-1 text-end text-gray-900 font-medium">{{ formatNumber(item.amount) }}</td>
 												</tr>
 											</tbody>
@@ -508,21 +526,22 @@
 										<!-- Supplement items -->
 										<template v-if="order.supplements && order.supplements.length">
 											<div v-for="sup in order.supplements" :key="sup.name" class="mt-3 pt-3 border-t border-gray-200">
-												<div class="text-xs font-semibold text-indigo-600 uppercase mb-2">
+												<div class="text-sm font-semibold text-indigo-600 uppercase mb-2">
 													{{ __("Supplement") }}: {{ sup.custom_number_order }}
-													<span class="text-gray-400 normal-case font-normal ms-2">{{ sup.name }}</span>
-													<span class="ms-2 text-gray-500 normal-case font-normal">{{ formatNumber(sup.grand_total) }}</span>
+													<span class="text-gray-600 normal-case font-normal ms-2">{{ sup.name }}</span>
+													<span class="ms-2 text-gray-700 normal-case font-normal">{{ formatNumber(sup.grand_total - (sup.returned_total || 0)) }}</span>
 												</div>
-												<table class="w-full text-sm">
+												<table class="w-full text-base">
 													<tbody>
 														<tr v-for="(item, idx) in sup.items" :key="idx" class="border-t border-gray-100">
-															<td class="py-1 text-gray-700">{{ item.item_code }}</td>
-															<td class="py-1 text-gray-600">
+															<td class="py-1 text-gray-900">{{ item.item_code }}</td>
+															<td class="py-1 text-gray-800">
 														{{ item.item_name }}
+														<span v-if="returnedQty(sup, idx)" class="ms-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">{{ __("Returned") }}: {{ returnedQty(sup, idx) }}</span>
 														<ComboComponentsTree :components="item.custom_selected_components" class="mt-0.5" />
 													</td>
-															<td class="py-1 text-center text-gray-700">{{ item.qty }} {{ item.uom }}</td>
-															<td class="py-1 text-end text-gray-600">{{ formatNumber(item.rate) }}</td>
+															<td class="py-1 text-center text-gray-900">{{ item.qty }} {{ item.uom }}</td>
+															<td class="py-1 text-end text-gray-800">{{ formatNumber(item.rate) }}</td>
 															<td class="py-1 text-end text-gray-900 font-medium">{{ formatNumber(item.amount) }}</td>
 														</tr>
 													</tbody>
@@ -537,12 +556,12 @@
 				</div>
 
 				<!-- Pagination -->
-				<div class="bg-gray-50 border-t border-gray-200 px-4 py-3 flex items-center justify-between">
-					<div class="text-sm text-gray-500">
+				<div class="bg-gray-50 border-t border-gray-200 px-1.5 py-3 flex items-center justify-between">
+					<div class="text-base text-gray-700">
 						{{ __("Showing {0} to {1} of {2}", { 0: String(paginationStart), 1: String(paginationEnd), 2: String(totalCount) }) }}
 					</div>
 					<div class="flex items-center gap-2">
-						<select v-model="perPage" class="px-2 py-1 border border-gray-300 rounded text-sm bg-white">
+						<select v-model="perPage" class="px-2 py-1 border border-gray-300 rounded text-base bg-white">
 							<option :value="10">10</option>
 							<option :value="20">20</option>
 							<option :value="50">50</option>
@@ -551,15 +570,15 @@
 						<button
 							@click="currentPage = Math.max(1, currentPage - 1)"
 							:disabled="currentPage <= 1"
-							class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+							class="px-3 py-1 border border-gray-300 rounded text-base hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
 						>
 							{{ __("Prev") }}
 						</button>
-						<span class="text-sm text-gray-600">{{ currentPage }} / {{ totalPages }}</span>
+						<span class="text-base text-gray-800">{{ currentPage }} / {{ totalPages }}</span>
 						<button
 							@click="currentPage = Math.min(totalPages, currentPage + 1)"
 							:disabled="currentPage >= totalPages"
-							class="px-3 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+							class="px-3 py-1 border border-gray-300 rounded text-base hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
 						>
 							{{ __("Next") }}
 						</button>
@@ -568,45 +587,44 @@
 			</div>
 		</div>
 
-		<!-- Item Details Dialog -->
+		<!-- Order Details Dialog -->
 		<teleport to="body">
-			<div v-if="showItemDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="showItemDialog = false">
-				<div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden">
+			<div v-if="viewedOrder" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="viewedOrder = null">
+				<div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
 					<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-						<h3 class="text-lg font-semibold text-gray-900">{{ selectedInvoiceName }}</h3>
-						<button @click="showItemDialog = false" class="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-							<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<div class="flex items-center gap-3">
+							<h3 class="text-xl font-bold text-gray-900">{{ viewedOrder.custom_number_order || viewedOrder.name }}</h3>
+							<span :class="getStatusClasses(rowStatus(viewedOrder))" class="px-2.5 py-0.5 rounded-full text-sm font-medium">{{ __(rowStatus(viewedOrder)) }}</span>
+						</div>
+						<button @click="viewedOrder = null" :aria-label="__('Close')" class="p-1 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100">
+							<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
 							</svg>
 						</button>
 					</div>
-					<div class="p-6 overflow-auto max-h-[60vh]">
-						<div v-if="dialogLoading" class="flex items-center justify-center py-8">
-							<svg class="w-8 h-8 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
-								<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-								<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-							</svg>
+					<div class="p-6 overflow-auto text-base text-gray-900">
+						<div class="font-semibold">{{ viewedOrder.customer_name || viewedOrder.customer }}</div>
+						<div v-if="viewedOrder.mobile_no || viewedOrder.other_mobile_no" dir="ltr" class="text-start">{{ [viewedOrder.mobile_no, viewedOrder.other_mobile_no].filter(Boolean).join(" / ") }}</div>
+						<div class="text-gray-700">
+							{{ [__(viewedOrder.custom_order_type || ""), viewedOrder.branch, viewedOrder.posting_date].filter(Boolean).join(" · ") }}
+							<template v-if="viewedOrder.driver"> · {{ getDriverDisplayName(viewedOrder.driver) }}</template>
 						</div>
-						<table v-else class="w-full text-sm">
-							<thead>
-								<tr class="border-b border-gray-200">
-									<th class="text-start py-2 text-xs font-semibold text-gray-600">{{ __("Item Code") }}</th>
-									<th class="text-start py-2 text-xs font-semibold text-gray-600">{{ __("Item Name") }}</th>
-									<th class="text-center py-2 text-xs font-semibold text-gray-600">{{ __("Qty") }}</th>
-									<th class="text-end py-2 text-xs font-semibold text-gray-600">{{ __("Rate") }}</th>
-									<th class="text-end py-2 text-xs font-semibold text-gray-600">{{ __("Amount") }}</th>
-								</tr>
-							</thead>
-							<tbody class="divide-y divide-gray-100">
-								<tr v-for="(item, idx) in dialogItems" :key="idx">
-									<td class="py-2 text-gray-700">{{ item.item_code }}</td>
-									<td class="py-2 text-gray-600">{{ item.item_name }}</td>
-									<td class="py-2 text-center text-gray-700">{{ item.qty }} {{ item.uom }}</td>
-									<td class="py-2 text-end text-gray-600">{{ formatNumber(item.rate) }}</td>
-									<td class="py-2 text-end text-gray-900 font-medium">{{ formatNumber(item.amount) }}</td>
-								</tr>
-							</tbody>
-						</table>
+						<div v-for="inv in [viewedOrder, ...(viewedOrder.supplements || [])]" :key="inv.name" class="mt-4 pt-3 border-t border-gray-200">
+							<div v-if="inv !== viewedOrder" class="mb-1 font-semibold text-indigo-700">{{ __("Addition") }} {{ inv.custom_number_order }}</div>
+							<div v-for="(item, idx) in inv.items" :key="idx" class="flex items-start justify-between gap-4 py-1.5">
+								<div class="min-w-0">
+									{{ item.item_name }} × {{ item.qty }}
+									<span v-if="returnedQty(inv, idx)" class="ms-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-sm font-semibold">{{ __("Returned") }}: {{ returnedQty(inv, idx) }}</span>
+									<ComboComponentsTree :components="item.custom_selected_components" class="mt-0.5" />
+								</div>
+								<div class="font-medium">{{ formatNumber(item.amount) }}</div>
+							</div>
+						</div>
+						<div class="mt-4 pt-3 border-t border-gray-200 space-y-1">
+							<div v-if="returnedTotal(viewedOrder) > 0" class="flex justify-between text-amber-800"><span>{{ __("Returned") }}</span><span>{{ formatNumber(returnedTotal(viewedOrder)) }}</span></div>
+							<div class="flex justify-between text-lg font-bold"><span>{{ __("Total") }}</span><span>{{ formatNumber(grossTotal(viewedOrder) - returnedTotal(viewedOrder)) }}</span></div>
+							<div v-if="amountDue(viewedOrder) > 0" class="flex justify-between font-semibold text-red-600"><span>{{ __("Outstanding") }}</span><span>{{ formatNumber(amountDue(viewedOrder)) }}</span></div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -1256,10 +1274,7 @@ const sortField = ref("posting_date")
 const sortDir = ref("desc")
 
 // Dialog state — Item details
-const showItemDialog = ref(false)
-const dialogLoading = ref(false)
-const dialogItems = ref([])
-const selectedInvoiceName = ref("")
+const viewedOrder = ref(null)
 
 // POS Profile & Opening Shift (needed for payment methods)
 const posProfile = ref(null)
@@ -1483,6 +1498,35 @@ const groupedOrders = computed(() => orders.value.filter((o) => !o._attached))
 const filteredOrders = groupedOrders
 const paginatedOrders = groupedOrders
 
+const sumOfOrder = (order, field) =>
+	[order, ...(order.supplements || [])].reduce((sum, inv) => sum + (parseFloat(inv[field]) || 0), 0)
+const grossTotal = (order) => sumOfOrder(order, "grand_total")
+const returnedTotal = (order) => sumOfOrder(order, "returned_total")
+
+const amountDue = (order) => order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount
+
+// A paid order whose addition is not paid must not read "Paid" while money is still due
+function rowStatus(order) {
+	return order.display_status === "Paid" && amountDue(order) > 0 ? "Partly Paid" : order.display_status
+}
+
+// How many of this row came back. The server counts per item, so equal rows share the count.
+function returnedQty(inv, idx) {
+	const code = inv.items[idx].item_code
+	let left = (inv.returned_items || []).reduce((sum, r) => sum + (r.item_code === code ? Number(r.qty) : 0), 0)
+	for (const row of inv.items.slice(0, idx)) if (row.item_code === code) left -= Number(row.qty)
+	return Math.max(0, Math.min(Number(inv.items[idx].qty), left))
+}
+
+// The list also refreshes by itself, so it never depends on the live connection alone.
+// Quiet: the open rows, the search and the page stay as they are.
+const POLL_MS = 15000
+let pollTimer = null
+function pollOrders() {
+	if (document.hidden || loading.value || !pageReady.value) return
+	fetchOrders({ quiet: true })
+}
+
 // Pagination (counts come from the server's total, not from the rows on this page)
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / perPage.value)))
 const paginationStart = computed(() =>
@@ -1592,13 +1636,13 @@ function scheduleFetch(delay = 300) {
 }
 
 // Loads the CURRENT page from the server with every filter applied there.
-async function fetchOrders() {
+async function fetchOrders({ quiet = false } = {}) {
 	if (_fetchTimer) {
 		clearTimeout(_fetchTimer)
 		_fetchTimer = null
 	}
 	const seq = ++_fetchSeq
-	loading.value = true
+	if (!quiet) loading.value = true
 	try {
 		const { date_from, date_to, ...screenFilters } = filters.value
 		const withOptions = needOptions
@@ -1630,6 +1674,7 @@ async function fetchOrders() {
 	} catch (error) {
 		if (seq !== _fetchSeq) return
 		console.error("Failed to fetch orders:", error)
+		if (quiet) return // keep the list on screen, the next poll tries again
 		orders.value = []
 		totalCount.value = 0
 	} finally {
@@ -1637,9 +1682,9 @@ async function fetchOrders() {
 	}
 }
 
-function viewInvoice(name) {
-	// Open in new tab in Frappe desk
-	window.open(`/app/sales-invoice/${name}`, "_blank")
+// Inside the POS on purpose: cashiers and branches do not work on the desk
+function viewInvoice(order) {
+	viewedOrder.value = order
 }
 
 function printInvoice(name) {
@@ -2064,6 +2109,7 @@ function getStatusClasses(status) {
 		case "Paid":
 			return "bg-green-100 text-green-800"
 		case "Unpaid":
+		case "Partly Paid":
 			return "bg-red-100 text-red-800"
 		case "Return":
 			return "bg-purple-100 text-purple-800"
@@ -2209,6 +2255,7 @@ onMounted(async () => {
 	loadActiveDrivers()
 	loadDeliveryTerritories()
 	unsubscribeOrders = onOrderChanged(scheduleRealtimeRefresh)
+	pollTimer = setInterval(pollOrders, POLL_MS)
 	const socket = initSocket()
 	if (socket) {
 		socket.connect()
@@ -2218,6 +2265,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
 	unsubscribeOrders?.()
+	clearInterval(pollTimer)
 	clearTimeout(realtimeRefreshTimer)
 	stopReturnAlarm()
 	const socket = initSocket()

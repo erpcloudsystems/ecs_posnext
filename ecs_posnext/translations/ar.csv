@@ -1981,3 +1981,19 @@ Refund delivery fee,رد رسوم التوصيل
 The delivery fee was not paid. It is cancelled when the whole order is returned.,لم تُدفع رسوم التوصيل، وتُلغى عند ارتجاع الطلب كاملًا.
 POS Return Reason,سبب مرتجع نقطة البيع
 English Text,النص الإنجليزي
+"Order number, customer or mobile",رقم الطلب أو العميل أو الجوال
+More filters,مزيد من عوامل التصفية
+Sort by,ترتيب حسب
+Preparing,قيد التحضير
+Returned,مرتجع
+Assigned,مُسند إلى سائق
+Picked Up,استلمه السائق
+Out for Delivery,في الطريق
+Delivered,تم التوصيل
+Failed,تعذر التوصيل
+Collect {0},تحصيل {0}
+Before the return: {0}. Returned: {1}. Now: {2}.,قبل المرتجع: {0}. المرتجع: {1}. الآن: {2}.
+Open the invoice,فتح الفاتورة
+Convert to Takeaway,تحويل إلى استلام
+Convert to Dine In,تحويل إلى صالة
+Orders per page,عدد الطلبات في الصفحة

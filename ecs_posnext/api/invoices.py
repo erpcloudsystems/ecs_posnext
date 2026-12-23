@@ -3328,16 +3328,7 @@ def get_all_orders(
 	# the status alone would hide an order after a partial return (and its additions with
 	# it). Hide only an order whose items have ALL been returned; a partly returned one
 	# stays, shown as "Partly Returned" (see DISPLAY_STATUS_SQL / _enrich_all_orders).
-	visibility.append(
-		"""NOT (IFNULL(si.status, '') = 'Credit Note Issued' AND (
-			SELECT IFNULL(SUM(ABS(ri.qty)), 0)
-			FROM `tabSales Invoice Item` ri
-			INNER JOIN `tabSales Invoice` rs ON rs.name = ri.parent
-			WHERE rs.return_against = si.name AND rs.is_return = 1 AND rs.docstatus = 1
-		) >= (
-			SELECT IFNULL(SUM(ABS(oi.qty)), 0) FROM `tabSales Invoice Item` oi WHERE oi.parent = si.name
-		) - 0.001)"""
-	)
+	visibility.append("NOT " + _fully_returned_sql("si"))
 
 	# ── Screen filters ───────────────────────────────────────────────────────────
 	conds = []
@@ -3443,10 +3434,16 @@ def get_all_orders(
 
 	# ── Paged: one row per ORDER ─────────────────────────────────────────────────
 	# An addition is linked by custom_parent_invoice; older ones only by order number
-	# (parent "M-62" → addition "M-62-7", same branch & day). Neither is a row of its own.
+	# (parent "M-62" → addition "M-62-7", same branch & day). Neither is a row of its own,
+	# unless its order is gone (returned whole or cancelled): an addition the customer kept
+	# would otherwise be nowhere on the screen, with no way to print, collect or return it.
 	top_level = [
-		"IFNULL(si.custom_parent_invoice, '') = ''",
+		f"""(IFNULL(si.custom_parent_invoice, '') = '' OR EXISTS (
+			SELECT 1 FROM `tabSales Invoice` pp
+			WHERE pp.name = si.custom_parent_invoice AND (pp.docstatus = 2 OR {_fully_returned_sql("pp")})
+		))""",
 		"""NOT (
+			IFNULL(si.custom_parent_invoice, '') = '' AND
 			(CHAR_LENGTH(IFNULL(si.custom_number_order, '')) - CHAR_LENGTH(REPLACE(IFNULL(si.custom_number_order, ''), '-', ''))) >= 2
 			AND EXISTS (
 				SELECT 1 FROM `tabSales Invoice` lp
@@ -3584,6 +3581,49 @@ def get_all_orders(
 	return out
 
 
+def _fully_returned_sql(alias):
+	"""True for an invoice whose items have ALL been returned. `alias` is its table alias."""
+	return f"""(IFNULL({alias}.status, '') = 'Credit Note Issued' AND (
+		SELECT IFNULL(SUM(ABS(ri.qty)), 0)
+		FROM `tabSales Invoice Item` ri
+		INNER JOIN `tabSales Invoice` rs ON rs.name = ri.parent
+		WHERE rs.return_against = {alias}.name AND rs.is_return = 1 AND rs.docstatus = 1
+	) >= (
+		SELECT IFNULL(SUM(ABS(oi.qty)), 0) FROM `tabSales Invoice Item` oi WHERE oi.parent = {alias}.name
+	) - 0.001)"""
+
+
+def _returns_by_invoice(names):
+	"""What came back on each invoice: {name: {"total": amount, "items": [...]}}."""
+	out = {}
+	if not names:
+		return out
+	params = {"names": tuple(names)}
+	for r in frappe.db.sql(
+		"""SELECT return_against, SUM(ABS(grand_total)) AS total
+		FROM `tabSales Invoice`
+		WHERE is_return = 1 AND docstatus = 1 AND return_against IN %(names)s
+		GROUP BY return_against""",
+		params,
+		as_dict=True,
+	):
+		out[r.return_against] = {"total": flt(r.total), "items": []}
+	if out:
+		for r in frappe.db.sql(
+			"""SELECT rs.return_against, ri.item_code, ri.item_name, SUM(ABS(ri.qty)) AS qty
+			FROM `tabSales Invoice Item` ri
+			INNER JOIN `tabSales Invoice` rs ON rs.name = ri.parent
+			WHERE rs.is_return = 1 AND rs.docstatus = 1 AND rs.return_against IN %(names)s
+			GROUP BY rs.return_against, ri.item_code, ri.item_name""",
+			params,
+			as_dict=True,
+		):
+			out[r.return_against]["items"].append(
+				{"item_code": r.item_code, "item_name": r.item_name, "qty": flt(r.qty)}
+			)
+	return out
+
+
 # Same rule as the display_status set in _enrich_all_orders — kept in SQL so the
 # Status filter runs on the server.
 DISPLAY_STATUS_SQL = """(CASE
@@ -3705,8 +3745,12 @@ def _enrich_all_orders(invoices):
 			""", tuple(roots), as_dict=True):
 				chain_out_map[r.root] = flt(r.due)
 
+		returns_map = _returns_by_invoice([inv.name for inv in invoices])
 		for inv in invoices:
 			inv.items = items_map.get(inv.name, [])
+			returned = returns_map.get(inv.name) or {}
+			inv.returned_total = returned.get("total", 0)
+			inv.returned_items = returned.get("items", [])
 			inv.owner_name = owner_name_map.get(inv.owner) or inv.owner
 			# Delivery status from the Delivery Assignment (empty for non-delivery orders)
 			inv.delivery_status = da_status_map.get(inv.name)
