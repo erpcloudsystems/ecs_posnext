@@ -3407,7 +3407,8 @@ def get_all_orders(
 		sort_field / sort_dir: One of name, customer_name, posting_date, branch,
 			grand_total; asc / desc.
 		with_options: Also return the dropdown options (statuses, branches, order
-			types) for the whole date window, not just the current page.
+			types) for the whole date window, not just the current page. "only" returns
+			the options alone, so the screen shows its orders without waiting for them.
 
 	Paging is over ORDERS: an addition (supplement invoice) is not a row of its own —
 	it is returned together with its parent order on the same page, so the screen can
@@ -3487,6 +3488,9 @@ def get_all_orders(
 	# it). Hide only an order whose items have ALL been returned; a partly returned one
 	# stays, shown as "Partly Returned" (see DISPLAY_STATUS_SQL / _enrich_all_orders).
 	visibility.append("NOT " + _fully_returned_sql("si"))
+
+	if with_options == "only":
+		return {"options": _all_orders_options(visibility, params)}
 
 	# ── Screen filters ───────────────────────────────────────────────────────────
 	conds = []
@@ -3616,8 +3620,9 @@ def get_all_orders(
 		)""",
 	]
 	where = " AND ".join(visibility + top_level + conds)
-	base_from = """FROM `tabSales Invoice` si
-		LEFT JOIN `tabCustomer` cust ON cust.name = si.customer"""
+	base_from = "FROM `tabSales Invoice` si"
+	if customer_term:
+		base_from += " LEFT JOIN `tabCustomer` cust ON cust.name = si.customer"
 
 	page = max(1, cint(page))
 	page_length = min(max(1, cint(page_length) or 50), 500)
@@ -3636,15 +3641,17 @@ def get_all_orders(
 	else:
 		order_by = f"si.posting_date {direction}, si.posting_time {direction}, si.creation {direction}"
 
-	total = frappe.db.sql(f"SELECT COUNT(*) {base_from} WHERE {where}", params)[0][0]
-
-	names = [
-		r[0]
-		for r in frappe.db.sql(
-			f"SELECT si.name {base_from} WHERE {where} ORDER BY {order_by} LIMIT %(page_length)s OFFSET %(offset)s",
-			params,
-		)
-	]
+	# The page and the number of orders come out of the same pass over the window
+	found = frappe.db.sql(
+		f"""SELECT si.name, COUNT(*) OVER() {base_from} WHERE {where}
+		ORDER BY {order_by} LIMIT %(page_length)s OFFSET %(offset)s""",
+		params,
+	)
+	names = [r[0] for r in found]
+	if found:
+		total = found[0][1]
+	else:
+		total = frappe.db.sql(f"SELECT COUNT(*) {base_from} WHERE {where}", params)[0][0] if page > 1 else 0
 
 	rows = []
 	if names:
@@ -3710,33 +3717,20 @@ def get_all_orders(
 	out = {"rows": rows, "total": cint(total), "page": page, "page_length": page_length}
 
 	if cint(with_options):
-		# Dropdown options for the whole window the user can see (not just this page).
-		vis = " AND ".join(visibility)
-		out["options"] = {
-			"statuses": [
-				r[0]
-				for r in frappe.db.sql(
-					f"SELECT DISTINCT {DISPLAY_STATUS_SQL} FROM `tabSales Invoice` si WHERE {vis} ORDER BY 1", params
-				)
-				if r[0]
-			],
-			"branches": [
-				r[0]
-				for r in frappe.db.sql(
-					f"SELECT DISTINCT si.branch FROM `tabSales Invoice` si WHERE {vis} AND IFNULL(si.branch, '') != '' ORDER BY 1",
-					params,
-				)
-			],
-			"order_types": [
-				r[0]
-				for r in frappe.db.sql(
-					f"SELECT DISTINCT si.custom_order_type FROM `tabSales Invoice` si WHERE {vis} AND IFNULL(si.custom_order_type, '') != '' ORDER BY 1",
-					params,
-				)
-			],
-		}
+		out["options"] = _all_orders_options(visibility, params)
 
 	return out
+
+
+def _all_orders_options(visibility, params):
+	"""Dropdown options for the whole window the user can see (not just one page)."""
+	found = frappe.db.sql(
+		f"""SELECT DISTINCT {DISPLAY_STATUS_SQL}, si.branch, si.custom_order_type
+		FROM `tabSales Invoice` si WHERE {" AND ".join(visibility)}""",
+		params,
+	)
+	statuses, branches, order_types = (sorted({r[i] for r in found if r[i]}) for i in range(3))
+	return {"statuses": statuses, "branches": branches, "order_types": order_types}
 
 
 def _fully_returned_sql(alias):
@@ -3892,15 +3886,22 @@ def _enrich_all_orders(invoices):
 		chain_out_map = {}
 		roots = {inv.get("custom_parent_order") or inv.name for inv in invoices}
 		if roots:
-			root_list = ", ".join(["%s"] * len(roots))
-			for r in frappe.db.sql(f"""
-				SELECT COALESCE(NULLIF(custom_parent_order, ''), name) AS root,
-				       SUM(outstanding_amount) AS due
-				FROM `tabSales Invoice`
-				WHERE docstatus = 1 AND IFNULL(is_return, 0) = 0
-				  AND COALESCE(NULLIF(custom_parent_order, ''), name) IN ({root_list})
+			# Two lookups by index: asking for "parent, or else name" in one condition reads
+			# every invoice in the table for each page
+			for r in frappe.db.sql("""
+				SELECT root, SUM(due) AS due FROM (
+					SELECT name AS root, outstanding_amount AS due
+					FROM `tabSales Invoice`
+					WHERE name IN %(roots)s AND IFNULL(custom_parent_order, '') = ''
+					  AND docstatus = 1 AND IFNULL(is_return, 0) = 0
+					UNION ALL
+					SELECT custom_parent_order AS root, outstanding_amount AS due
+					FROM `tabSales Invoice`
+					WHERE custom_parent_order IN %(roots)s
+					  AND docstatus = 1 AND IFNULL(is_return, 0) = 0
+				) chain
 				GROUP BY root
-			""", tuple(roots), as_dict=True):
+			""", {"roots": tuple(roots)}, as_dict=True):
 				chain_out_map[r.root] = flt(r.due)
 
 		returns_map = _returns_by_invoice([inv.name for inv in invoices])
