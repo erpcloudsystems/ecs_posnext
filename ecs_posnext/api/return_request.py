@@ -362,6 +362,7 @@ def approve_delivery_return_request(
 def _replay_branch_return(req, manager=None):
 	"""Submit the branch's stored return with the Call Center's approval (server-side flag,
 	never taken from the browser)."""
+	from ecs_posnext.api.cashier_shift import on_open_shift
 	from ecs_posnext.api.invoices import submit_invoice
 
 	data = json.loads(req.get("data_payload") or "{}")
@@ -374,7 +375,9 @@ def _replay_branch_return(req, manager=None):
 		data["return_handling"]["reason"] = reason
 	frappe.flags.call_center_return_approved = json.loads(req.invoice_payload).get("return_against")
 	try:
-		res = submit_invoice(invoice=req.invoice_payload, data=json.dumps(data))
+		res = submit_invoice(
+			invoice=json.dumps(on_open_shift(req.invoice_payload, req.requested_by)), data=json.dumps(data)
+		)
 	finally:
 		frappe.flags.call_center_return_approved = None
 	return res["name"]

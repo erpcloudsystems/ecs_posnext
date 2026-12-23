@@ -148,13 +148,16 @@ def approve_branch_return_approval(name):
 	if existing_return:
 		return_invoice = existing_return
 	else:
+		from ecs_posnext.api.cashier_shift import on_open_shift
 		from ecs_posnext.api.invoices import submit_invoice
 
 		data = json.loads(req.data_payload or "{}")
 		data["branch_approved"] = 1  # this approval IS the branch sign-off
 		data["cancelled_by_manager"] = manager or data.get("cancelled_by_manager")
 		with approval.approval_checked():
-			res = submit_invoice(invoice=req.invoice_payload, data=json.dumps(data))
+			res = submit_invoice(
+				invoice=json.dumps(on_open_shift(req.invoice_payload, req.requested_by)), data=json.dumps(data)
+			)
 		return_invoice = res["name"]
 
 	req.return_invoice = return_invoice

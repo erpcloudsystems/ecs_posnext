@@ -185,6 +185,36 @@ def open_shift_for_profile(pos_profile, prefer_user=None):
 	return rows[0].name
 
 
+def on_open_shift(invoice_payload, requested_by=None):
+	"""A return that waited for approval, on the shift that is open now.
+
+	The request keeps the shift it was sent from. When that shift is counted and closed before the
+	approval, the return belongs to whoever is on the drawer at the approval, like a collection does.
+	"""
+	payload = frappe.parse_json(invoice_payload)
+	shift = payload.get("posa_pos_opening_shift")
+	if isinstance(shift, dict):
+		shift = shift.get("name")
+	if not shift:
+		return payload
+	sent_from = frappe.db.get_value(
+		"POS Opening Shift", shift, ["pos_profile", "status", "pos_closing_shift"], as_dict=True
+	)
+	if not sent_from or (sent_from.status == "Open" and not sent_from.pos_closing_shift):
+		return payload
+
+	current = open_shift_for_profile(sent_from.pos_profile, prefer_user=requested_by)
+	if not current:
+		frappe.throw(
+			_("The shift this return was sent from is closed, and {0} has no open shift. Approve it after the branch opens a shift.").format(
+				sent_from.pos_profile
+			),
+			title=_("Shift Already Closed"),
+		)
+	payload["posa_pos_opening_shift"] = current
+	return payload
+
+
 def redirect_collection_from_closed_shift(doc, method=None):
 	"""doc_event on Payment Entry.validate — never let money land on a counted shift.
 
