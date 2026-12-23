@@ -1320,6 +1320,38 @@ def _apply_return_delivery_fee_choice(invoice_doc, refund_fee):
     })
 
 
+def _apply_profile_customer(invoice_doc, data, pos_profile):
+    """Hold a "Sell to Default Customer Only" profile to its own customer.
+
+    An order that already belongs to someone keeps its customer: a saved draft (e.g. a Call
+    Center order the branch completes), an addition, and a return.
+    """
+    if not pos_profile or invoice_doc.get("is_return"):
+        return
+    profile = frappe.get_cached_doc("POS Profile", pos_profile)
+    if not (profile.get("custom_sell_to_default_customer_only") and profile.get("customer")):
+        return
+
+    customer = invoice_doc.get("customer")
+    if not customer:
+        invoice_doc.customer = profile.customer
+        return
+    if customer == profile.customer:
+        return
+    if data.get("name") and customer == frappe.db.get_value(invoice_doc.doctype, data["name"], "customer"):
+        return
+    if data.get("parent_invoice") and customer == frappe.db.get_value(
+        "Sales Invoice", data["parent_invoice"], "customer"
+    ):
+        return
+    frappe.throw(
+        _("This branch sells to {0} only. Refresh the page and try again.").format(
+            frappe.db.get_value("Customer", profile.customer, "customer_name") or profile.customer
+        ),
+        title=_("Customer Not Allowed"),
+    )
+
+
 def _prepare_invoice_doc(data):
     """
     Build and prepare an invoice document from POS data WITHOUT saving.
@@ -1612,6 +1644,8 @@ def _prepare_invoice_doc(data):
             
         except Exception as e:
             frappe.log_error(f"Error applying delivery charge: {str(e)}", "Delivery Charge Error")
+
+    _apply_profile_customer(invoice_doc, data, pos_profile)
 
     # Ensure customer exists
     customer_name = invoice_doc.get("customer")

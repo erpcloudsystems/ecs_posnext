@@ -89,8 +89,8 @@
 								</div>
 							</div>
 
-							<!-- Action Buttons -->
-							<div class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
+							<!-- Action Buttons (none when the branch sells to its own customer only) -->
+							<div v-if="!cartStore.customerLocked" class="flex items-center gap-0.5 flex-shrink-0" @click.stop>
 								<button
 									type="button"
 									@click.stop="$emit('edit-customer', customer)"
@@ -162,6 +162,15 @@
 						</div>
 					</div>
 				</div>
+				<!-- The branch customer did not load: retry it, never search for another -->
+				<button
+					v-else-if="cartStore.customerLocked"
+					type="button"
+					@click="cartStore.setDefaultCustomer()"
+					class="w-full h-11 px-3 text-sm font-medium text-gray-800 text-start bg-white border border-gray-200 rounded-xl shadow-sm"
+				>
+					{{ __("Loading the branch customer... press to retry") }}
+				</button>
 				<div v-else>
 					<div class="flex gap-1.5">
 						<!-- Search Input -->
@@ -270,7 +279,7 @@
 
 				<!-- Customer Dropdown -->
 				<div
-					v-if="customerSearchFocused || customerSearch.trim().length >= 2"
+					v-if="!cartStore.customerLocked && (customerSearchFocused || customerSearch.trim().length >= 2)"
 					class="absolute z-50 mt-0.5 w-full bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-hidden will-change-transform"
 				>
 					<!-- Frequent Customers Header (when showing suggestions) -->
@@ -771,6 +780,7 @@
 
 					<!-- Create Customer -->
 					<button
+						v-if="!cartStore.customerLocked"
 						type="button"
 						@click="$emit('create-customer', '')"
 						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-green-300 hover:bg-green-50 active:bg-green-100 transition-colors shadow-sm hover:shadow touch-manipulation group"

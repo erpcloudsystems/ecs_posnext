@@ -2018,3 +2018,8 @@ No returns found,لا توجد مرتجعات
 Loading returns...,جارٍ تحميل المرتجعات...
 Failed to load returns,تعذر تحميل المرتجعات
 You are not allowed to use this feature.,ليس لديك صلاحية استخدام هذه الميزة.
+Loading the branch customer... press to retry,جارٍ تحميل عميل الفرع... اضغط لإعادة المحاولة
+This branch sells to {0} only. Refresh the page and try again.,هذا الفرع يبيع إلى {0} فقط. حدّث الصفحة وأعد المحاولة.
+Customer Not Allowed,العميل غير مسموح به
+Sell to Default Customer Only,البيع للعميل الافتراضي فقط
+The POS uses the customer above for every new order and hides the customer search.,تستخدم نقطة البيع العميل المحدد أعلاه لكل طلب جديد وتخفي البحث عن العملاء.

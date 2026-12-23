@@ -59,3 +59,4 @@ ecs_posnext.patches.seed_pos_return_reasons
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 return reasons
 ecs_posnext.patches.seed_pos_feature_access #2026-12-23 return orders
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 return orders
+ecs_posnext.patches.add_sell_to_default_customer_only

@@ -48,6 +48,7 @@ export function useInvoice() {
 	// State
 	const invoiceItems = ref([])
 	const customer = ref(null)
+	const customerLocked = ref(false) // The profile sells to its default customer only
 	const payments = ref([])
 	const salesTeam = ref([]) // Sales team for Sales Invoice
 	const posProfile = ref(null)
@@ -1291,6 +1292,14 @@ export function useInvoice() {
 		}) // End of submitMutex.withLock
 	}
 
+	function readJson(key) {
+		try {
+			return JSON.parse(localStorage.getItem(key))
+		} catch (error) {
+			return null
+		}
+	}
+
 	/**
 	 * Sets the default customer from POS Profile if available.
 	 * This is called when resetting/clearing the cart to auto-select
@@ -1305,10 +1314,26 @@ export function useInvoice() {
 			return
 		}
 
+		const profile = posProfile.value
+		const cacheKey = `pos_default_customer:${profile}`
+		const cached = readJson(cacheKey)
+		customerLocked.value = !!cached?.locked
+
 		try {
-			const result = await getDefaultCustomerResource.submit({
-				pos_profile: posProfile.value,
-			})
+			let result
+			try {
+				result = await getDefaultCustomerResource.submit({ pos_profile: profile })
+				localStorage.setItem(cacheKey, JSON.stringify(result || {}))
+			} catch (error) {
+				// Offline: a branch that cannot search still needs its own customer
+				if (!cached?.locked) throw error
+				result = cached
+			}
+			if (posProfile.value !== profile) return
+			customerLocked.value = !!result?.locked
+
+			// An order opened meanwhile (a draft, an addition) brought its own customer: keep it
+			if (customer.value) return
 
 			// Set the default customer if one is configured
 			if (result && result.customer) {
@@ -1442,6 +1467,7 @@ export function useInvoice() {
 		// State
 		invoiceItems,
 		customer,
+		customerLocked,
 		payments,
 		salesTeam,
 		posProfile,

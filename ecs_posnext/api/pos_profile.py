@@ -268,6 +268,10 @@ def get_default_customer(pos_profile):
 				"customer": default_customer,
 				"customer_name": customer_doc.customer_name,
 				"customer_group": customer_doc.customer_group,
+				# The POS hides the customer search for these profiles
+				"locked": 1
+				if frappe.get_cached_doc("POS Profile", pos_profile).get("custom_sell_to_default_customer_only")
+				else 0,
 			}
 
 		return {"customer": None}

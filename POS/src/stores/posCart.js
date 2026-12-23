@@ -88,6 +88,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	const {
 		invoiceItems,
 		customer,
+		customerLocked,
 		subtotal,
 		notIncludedTotal,
 		discountEligibleSubtotal,
@@ -733,6 +734,8 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	}
 
 	function setCustomer(selectedCustomer) {
+		// The branch sells to its own customer: nothing on the screen may change it
+		if (customerLocked.value) return
 		const prev = customer.value?.name || customer.value || null
 		const next = selectedCustomer?.name || selectedCustomer || null
 		// Changing the customer invalidates the previously selected delivery address
@@ -2287,6 +2290,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		// State
 		invoiceItems,
 		customer,
+		customerLocked,
 		subtotal,
 		notIncludedTotal,
 		discountEligibleSubtotal,
