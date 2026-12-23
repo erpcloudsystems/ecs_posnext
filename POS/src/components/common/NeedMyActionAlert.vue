@@ -40,6 +40,10 @@ const { actionAlert: alert, dismissActionAlert } = useRealtimeOrders()
 
 const title = computed(() => {
   const kind = alert.value?.kind
+  if (kind === "return" || kind === "branch_return") return __("A return request needs your approval")
+  if (kind === "failed") return __("A delivery failed and needs your action")
+  if (kind === "coupon") return __("A coupon request needs your approval")
+  if (kind === "customer") return __("A customer request needs your approval")
   if (kind === "reject") return __("An order was rejected and needs your action")
   if (kind === "return_to_action") return __("An order was returned to Need My Action")
   return __("A new order needs your action")
@@ -48,7 +52,8 @@ const title = computed(() => {
 const detail = computed(() => {
   const a = alert.value
   if (!a) return ""
-  const parts = [a.invoice ? __("Order {0}", [a.invoice]) : ""]
+  const isPerson = a.kind === "coupon" || a.kind === "customer"
+  const parts = [a.invoice ? (isPerson ? a.invoice : __("Order {0}", [a.invoice])) : ""]
   if (a.count > 1) parts.push(__("{0} new alerts", [a.count]))
   return parts.filter(Boolean).join(" · ")
 })

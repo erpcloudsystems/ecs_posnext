@@ -2339,3 +2339,16 @@ The price of another item was sent.,أُرسل سعر صنف آخر.
 Order of the list,الترتيب
 Value,القيمة
 Write the English name of the item.,اكتب الاسم الإنجليزي للصنف.
+A new order needs your action,طلب جديد يحتاج إجراءك
+An order was rejected and needs your action,طلب مرفوض يحتاج إجراءك
+An order was returned to Need My Action,عاد طلب إلى صفحة «يحتاج إجراء»
+A return request needs your approval,طلب مرتجع يحتاج موافقتك
+A delivery failed and needs your action,تعذّر توصيل طلب ويحتاج إجراءك
+A coupon request needs your approval,طلب كوبون يحتاج موافقتك
+A customer request needs your approval,طلب خاص بعميل يحتاج موافقتك
+Open Need My Action,فتح صفحة «يحتاج إجراء»
+{0} new alerts,{0} تنبيهات جديدة
+Order {0},الطلب {0}
+Need My Action Alerts,تنبيهات «يحتاج إجراء»
+Alert About Requests Of The Last (days),التنبيه على طلبات آخر (أيام)
+"Return requests, failed deliveries, coupon and customer requests older than this stay on the page without an alert or a number on the icon. 0: all of them.",طلبات المرتجع والتوصيل المتعذّر والكوبون والعملاء الأقدم من ذلك تبقى في الصفحة دون تنبيه أو رقم على الأيقونة. 0: كلها.

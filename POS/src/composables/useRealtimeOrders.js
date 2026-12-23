@@ -5,8 +5,9 @@
  *  - Subscribes to `pos_order_changed` socket events
  *  - Auto-retries until the socket is ready (bootstrap is async)
  *  - Calls registered handlers on any order change
- *  - Tracks "Need My Action" pending count for the sidebar badge
- *  - Plays a notification chime when a new Call Center draft arrives
+ *  - Tracks how much waits on Need My Action (orders, return requests, failed deliveries,
+ *    coupon and customer requests) for the sidebar badge
+ *  - Plays a chime and shows a message when something new waits there
  */
 
 import { ref, readonly } from "vue"
@@ -64,36 +65,38 @@ export function playNewOrderSound() {
 // ── Pending count ────────────────────────────────────────────────────────────
 
 let knownPending = null
-const alertedNames = new Set()
+const alertedKeys = new Set()
 let pollTimer = null
 
-// Safety net for the realtime socket: compare the Need My Action list with the previous
-// one and alert on any order that is new in it (first fetch only remembers, it never alerts).
-function detectNewPending(orders) {
-    const labels = new Map(orders.filter((o) => o && o.name).map((o) => [o.name, o.custom_number_order || o.name]))
-    for (const n of [...alertedNames]) {
-        if (!labels.has(n)) alertedNames.delete(n)
-    }
-    if (actionAlert.value && actionAlert.value.kind === "create" && alertedNames.size === 0 && knownPending !== null) {
-        actionAlert.value = null
-    }
-    if (knownPending !== null) {
-        const fresh = [...labels.keys()].filter((n) => !knownPending.has(n) && !alertedNames.has(n))
-        if (fresh.length) notifyFromPoll(fresh.map((n) => ({ name: n, label: labels.get(n) })))
-    }
-    knownPending = new Set(labels.keys())
+const keyOf = (item) => `${item.kind}:${item.name}`
+
+// Safety net for the realtime socket: compare what waits on Need My Action with the previous
+// answer and alert on anything new in it (first fetch only remembers, it never alerts).
+function detectNewPending(items) {
+	const waiting = new Map(items.map((item) => [keyOf(item), item]))
+	for (const key of [...alertedKeys]) {
+		if (!waiting.has(key)) alertedKeys.delete(key)
+	}
+	// Someone else acted on it: the message goes away here too
+	if (actionAlert.value?.fromList && !alertedKeys.size && knownPending !== null) actionAlert.value = null
+	if (knownPending !== null) {
+		const fresh = [...waiting].filter(([key]) => !knownPending.has(key) && !alertedKeys.has(key))
+		if (fresh.length) notifyFromPoll(fresh.map(([, item]) => item))
+	}
+	knownPending = new Set(waiting.keys())
 }
 
 function notifyFromPoll(fresh) {
-    if (!useBootstrapStore().hasFeature("need_my_action")) return
-    fresh.forEach((o) => alertedNames.add(o.name))
-    playNewOrderSound()
-    actionAlert.value = {
-        kind: "create",
-        invoice: fresh[0].label,
-        count: (actionAlert.value?.count || 0) + fresh.length,
-        at: Date.now(),
-    }
+	if (!useBootstrapStore().hasFeature("need_my_action")) return
+	fresh.forEach((item) => alertedKeys.add(keyOf(item)))
+	playNewOrderSound()
+	actionAlert.value = {
+		kind: fresh[0].kind,
+		fromList: true,
+		invoice: fresh[0].label,
+		count: (actionAlert.value?.count || 0) + fresh.length,
+		at: Date.now(),
+	}
 }
 
 function startPolling() {
@@ -107,9 +110,10 @@ function startPolling() {
 
 export async function refreshPendingCount() {
 	try {
-		const orders = await call("ecs_posnext.api.invoices.get_need_my_action_orders")
-		pendingCount.value = (orders || []).length
-		detectNewPending(orders || [])
+		if (!useBootstrapStore().hasFeature("need_my_action")) return
+		const waiting = (await call("ecs_posnext.api.need_my_action.get_waiting")) || []
+		pendingCount.value = waiting.length
+		detectNewPending(waiting)
 	} catch {
 		// Non-fatal — sidebar badge stays at last known value
 	}
@@ -137,13 +141,14 @@ function notifyNeedMyAction(data) {
 	const profile = (data.pos_profile || "").toLowerCase()
 	if (action === "create" && !profile.includes("call center")) return false
 	if (data.invoice_name) {
-	    if (action === "create" && alertedNames.has(data.invoice_name)) return true
-	    if (alertedNames.size > 500) alertedNames.clear()
-	    alertedNames.add(data.invoice_name)
+		const key = `order:${data.invoice_name}`
+		if (action === "create" && alertedKeys.has(key)) return true
+		alertedKeys.add(key)
 	}
 	playNewOrderSound()
 	actionAlert.value = {
-		kind: action,
+		kind: action === "create" ? "order" : action,
+		fromList: action === "create",
 		invoice: data.invoice_name || "",
 		count: (actionAlert.value?.count || 0) + 1,
 		at: Date.now(),
@@ -188,6 +193,10 @@ function startListening() {
 	clearTimeout(retryTimer)
 	retryTimer = null
 	window.frappe.realtime.on(EVENT_NAME, handleOrderChanged)
+	// Requests are not order changes: they have events of their own
+	for (const event of ["delivery_return_request_changed", "coupon_request_changed"]) {
+		window.frappe.realtime.on(event, refreshPendingCount)
+	}
 	isListening.value = true
 	document.addEventListener("click", unlockAudio, { once: true })
 }

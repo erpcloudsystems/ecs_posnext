@@ -12,7 +12,9 @@
   "manager_approval_minutes",
   "column_break_password",
   "password_attempts",
-  "password_lock_minutes"
+  "password_lock_minutes",
+  "section_need_my_action",
+  "alert_request_days"
  ],
  "fields": [
   {
@@ -69,11 +71,23 @@
    "fieldtype": "Int",
    "default": "10",
    "label": "Then Wait (min)"
+  },
+  {
+   "fieldname": "section_need_my_action",
+   "fieldtype": "Section Break",
+   "label": "Need My Action Alerts"
+  },
+  {
+   "fieldname": "alert_request_days",
+   "fieldtype": "Int",
+   "default": "2",
+   "label": "Alert About Requests Of The Last (days)",
+   "description": "Return requests, failed deliveries, coupon and customer requests older than this stay on the page without an alert or a number on the icon. 0: all of them."
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 14:30:00.000000",
+ "modified": "2026-12-23 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Return Settings",
