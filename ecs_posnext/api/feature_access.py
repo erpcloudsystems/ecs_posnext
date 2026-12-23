@@ -24,6 +24,30 @@ DEFAULT_FEATURES = {
             "POSNext Operations Manager",
         ],
     },
+    "item_manager": {
+        "title": "Item Manager",
+        "description": "Open the Item Manager page, and add or change items and prices from it.",
+        "roles": ["Item Manager", "Mumo Item Manager", "POSNext Operations Manager"],
+    },
+    "product_editor": {
+        "title": "Product Editor",
+        "description": "Open the Product Editor page, and add or change items and prices from it.",
+        "roles": ["Item Manager", "Mumo Item Manager", "POSNext Operations Manager"],
+    },
+    "cash_difference_approval": {
+        "title": "Cash Difference Approval",
+        "description": "Approve the cash difference of a cashier shift closing.",
+        "roles": [
+            "Bransh Manager",
+            "POSNext Branch Manager",
+            "Assistant branch manager",
+            "Branch supervisor",
+            "Call center manager",
+            "Deputy Call Center Manager",
+            "Call center supervisor",
+            "POSNext Operations Manager",
+        ],
+    },
 }
 
 ALWAYS_ALLOWED = ("System Manager", "POSNext Administrator")
@@ -55,6 +79,12 @@ def require_feature(feature):
         frappe.throw(_("You are not allowed to use this feature."), frappe.PermissionError)
 
 
+def require_any_feature(*features):
+    """For an action that more than one page offers."""
+    if not any(has_feature_access(feature) for feature in features):
+        frappe.throw(_("You are not allowed to use this feature."), frappe.PermissionError)
+
+
 def features_for_user(user=None):
     """{feature_key: bool} for every known feature, for the POS front end."""
     keys = set(DEFAULT_FEATURES) | set(frappe.get_all("POS Feature Access", pluck="name"))
@@ -78,8 +108,6 @@ _OTHER_FEATURES = [
     ("kds_stations", "Kitchen Stations"),
     ("kds_assembly", "Assembly"),
     ("kds_totals", "KDS Totals"),
-    ("item_manager", "Item Manager"),
-    ("product_editor", "Product Editor"),
     ("branch_return_approval", "Branch Return Approval"),
     ("call_center_return_approval", "Call Center Return Approval"),
     ("coupon_approval", "Coupon Approval"),

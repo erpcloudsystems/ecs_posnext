@@ -1,5 +1,6 @@
 import { shiftState } from "@/composables/useShift"
 import { userResource } from "@/data/user"
+import { useBootstrapStore } from "@/stores/bootstrap"
 import { createRouter, createWebHistory } from "vue-router"
 import { session } from "./data/session"
 
@@ -18,11 +19,13 @@ const routes = [
 		name: "ItemManager",
 		path: "/item-manager/:itemId?",
 		component: () => import("@/pages/ItemManager.vue"),
+		meta: { feature: "item_manager" },
 	},
 	{
 		name: "NewProductEditor",
 		path: "/product-editor/:itemId?",
 		component: () => import("@/pages/NewProductEditor.vue"),
+		meta: { feature: "product_editor" },
 	},
 	{
 		name: "AllOrders",
@@ -38,11 +41,13 @@ const routes = [
 		name: "ReturnOrders",
 		path: "/return-orders",
 		component: () => import("@/pages/ReturnOrders.vue"),
+		meta: { feature: "return_orders" },
 	},
 	{
 		name: "NeedMyAction",
 		path: "/need-my-action",
 		component: () => import("@/pages/NeedMyAction.vue"),
+		meta: { feature: "need_my_action" },
 	},
 	{
 		name: "Complaints",
@@ -112,19 +117,14 @@ router.beforeEach((to, from, next) => {
 	}
 })
 
-// Restrict Cashier role from accessing Need My Action page
-router.beforeEach((to, from, next) => {
-	if (to.name === "NeedMyAction") {
-		// Use bootstrap store (Pinia must be active at this point since main.js installs it before router)
-		try {
-			const { useBootstrapStore } = require("@/stores/bootstrap")
-			const bs = useBootstrapStore()
-			if (bs.hasRole("Cashier")) return next({ name: "POSSale" })
-		} catch {
-			// Store not ready yet — allow navigation; ManagementSlider already hides the link
-		}
-	}
-	next()
+// Who opens a page is set in POS Feature Access. The server checks it again on every call.
+router.beforeEach(async (to) => {
+	if (to.name === "Login" || !session.isLoggedIn) return true
+	const bootstrap = useBootstrapStore()
+	// Another user signed in without a reload: what was loaded belongs to the previous one
+	if (navigator.onLine) await bootstrap.loadForCurrentUser()
+	if (to.meta.feature && bootstrap.loaded && !bootstrap.hasFeature(to.meta.feature)) return { name: "POSSale" }
+	return true
 })
 
 export default router

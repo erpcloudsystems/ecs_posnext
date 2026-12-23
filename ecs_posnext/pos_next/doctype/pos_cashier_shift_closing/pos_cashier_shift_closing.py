@@ -282,6 +282,9 @@ class POSCashierShiftClosing(Document):
 @frappe.whitelist()
 def approve_difference(pos_cashier_shift_closing, reason=None):
 	"""Manager approval for a cashier cash difference."""
+	from ecs_posnext.api.feature_access import require_feature
+
+	require_feature("cash_difference_approval")
 	doc = frappe.get_doc("POS Cashier Shift Closing", pos_cashier_shift_closing)
 	doc.approved_by = frappe.session.user
 	doc.approval_datetime = now_datetime()

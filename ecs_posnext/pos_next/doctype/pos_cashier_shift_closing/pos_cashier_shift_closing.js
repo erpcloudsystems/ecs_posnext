@@ -16,8 +16,9 @@ frappe.ui.form.on("POS Cashier Shift Closing", {
 		frm.toggle_display("section_pos_payment_entries", counted);
 
 		if (frm.doc.docstatus === 0 && frm.doc.difference_requires_approval && !frm.doc.approved_by) {
-			const roles = frappe.user_roles || [];
-			if (roles.some((r) => ["Deputy Call Center Manager","Call center supervisor","Call center manager","POSNext Branch Manager","Assistant branch manager","Branch supervisor", "Bransh Manager", "POSNext Operations Manager", "System Manager"].includes(r))) {
+			// Who may approve is set in POS Feature Access (Cash Difference Approval)
+			frappe.xcall("ecs_posnext.api.feature_access.get_feature_access").then((features) => {
+				if (!features.cash_difference_approval) return;
 				frm.add_custom_button(__("Approve Difference"), () => {
 					frappe.prompt(
 						[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
@@ -32,7 +33,7 @@ frappe.ui.form.on("POS Cashier Shift Closing", {
 						__("Approve")
 					);
 				}).addClass("btn-warning");
-			}
+			});
 		}
 	},
 });

@@ -2063,3 +2063,17 @@ Added To,إضافة على
 Table No.,رقم الطاولة
 Mobile,الموبايل
 Order Note,ملاحظة الطلب
+Too many wrong passwords. Try again in {0} minutes.,باسورد غلط أكتر من مرة. جرّب بعد {0} دقيقة.
+The approval of {0} has expired. Enter the manager password again.,موافقة {0} انتهت. اكتب باسورد المدير تاني.
+This needs a manager password. Do it from All Orders.,العملية دي محتاجة باسورد مدير. اعملها من All Orders.
+Approval Needed,محتاجة موافقة
+Manager Password,باسورد المدير
+Returns Need a Manager Password,المرتجع محتاج باسورد مدير
+Password Stays Valid For (min),الباسورد يفضل صالح (دقيقة)
+Wrong Passwords Allowed,عدد مرات الباسورد الغلط
+Then Wait (min),وبعدها يستنى (دقيقة)
+Draft Orders,المسودات
+Delete Forgotten Carts After (hours),مسح السلات المنسية بعد (ساعة)
+Delete Waiting or Rejected Orders After (hours),مسح الأوردرات المستنية أو المرفوضة بعد (ساعة)
+Cash Difference Approval,اعتماد فرق الكاش
+Rejected by {0}: {1},رفضه {0}: {1}

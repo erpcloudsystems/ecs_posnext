@@ -64,3 +64,4 @@ ecs_posnext.patches.add_pos_more_options_to_mode_of_payment
 ecs_posnext.patches.reset_table_number_status
 ecs_posnext.patches.add_return_contents_handling
 ecs_posnext.patches.seed_kds_screen_users
+ecs_posnext.patches.enforce_pos_feature_access

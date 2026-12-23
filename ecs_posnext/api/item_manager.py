@@ -12,6 +12,7 @@ import json
 import frappe
 from frappe import _
 from frappe.utils import flt
+from ecs_posnext.api.feature_access import require_any_feature
 
 
 # =============================================================================
@@ -86,6 +87,7 @@ def bulk_create_variants(template_code, variants, template_name="", template_nam
 	Each entry in `variants` may carry a `prices` list of {price_list, price} —
 	that variant's own rates. There is no template-level price list.
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 
@@ -270,6 +272,7 @@ def bulk_update_variant_rates(variants):
 	variants: JSON list of {item_code, price}
 	Returns {updated: N}
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 	if not variants:
@@ -296,6 +299,7 @@ def bulk_upsert_item_prices(entries):
 	Loads all existing prices in ONE query, then updates/inserts with minimal round trips.
 	Returns {updated: N, inserted: N}
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(entries, str):
 		entries = json.loads(entries)
 	if not entries:
@@ -532,6 +536,7 @@ def save_variant_packaging(template_item, variants):
 	    to packaging_delivery, which Talabat reads).
 	Only variants whose packaging actually changes are saved.
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(variants, str):
 		variants = json.loads(variants)
 	frappe.has_permission("Item", "write", throw=True)
@@ -574,6 +579,7 @@ def save_variant_packaging(template_item, variants):
 @frappe.whitelist()
 def get_item_manager_items(search_term="", start=0, page_length=20, item_group=None, item_classification=None, item_type=None):
 	"""Return a paginated item list for the Desk Item Manager page."""
+	require_any_feature("item_manager", "product_editor")
 	start = frappe.utils.cint(start)
 	page_length = frappe.utils.cint(page_length) or 20
 
@@ -749,6 +755,7 @@ def create_simple_item(item_data):
 			- description (str, optional)
 			- is_stock_item (bool, optional, default 1)
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(item_data, str):
 		item_data = json.loads(item_data)
 
@@ -798,6 +805,7 @@ def create_template_item(item_data):
 			- variants (list): [{"attributes": {"Size": "S", "Color": "Red"}, "rate": 50}, ...]
 			- price_list (str) — price list to set variant rates in
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(item_data, str):
 		item_data = json.loads(item_data)
 
@@ -886,6 +894,7 @@ def create_combo_item(item_data):
 			- description (str, optional)
 			- components (list): [{"item_code": "ITEM-001", "qty": 2}, ...]
 	"""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(item_data, str):
 		item_data = json.loads(item_data)
 
@@ -945,6 +954,7 @@ def create_combo_item(item_data):
 @frappe.whitelist()
 def update_item(item_code, item_data):
 	"""Update an existing Item, its selling prices, and optional Product Bundle rows."""
+	require_any_feature("item_manager", "product_editor")
 	if isinstance(item_data, str):
 		item_data = json.loads(item_data)
 
@@ -1086,6 +1096,7 @@ def upsert_product_bundle(new_item_code, items):
 	linked Product Bundle). Updating the existing bundle's items in place avoids the
 	delete entirely, so editing ingredients works even for items that have already sold.
 	"""
+	require_any_feature("item_manager", "product_editor")
 	items = json.loads(items) if isinstance(items, str) else (items or [])
 	rows = [
 		{

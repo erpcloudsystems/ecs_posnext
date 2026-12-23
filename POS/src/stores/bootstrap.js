@@ -24,6 +24,8 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 	const loading = ref(false)
 	const data = ref(null)
 	const error = ref(null)
+	let loadedFor = null
+	const currentUser = () => new URLSearchParams(document.cookie.split("; ").join("&")).get("user_id")
 
 	/**
 	 * Load all initial data in a single API call
@@ -59,6 +61,7 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 			if (result?.success) {
 				data.value = result
 				loaded.value = true
+				loadedFor = currentUser()
 				log.success("Bootstrap data loaded", {
 					hasShift: !!result.shift,
 					locale: result.locale,
@@ -74,6 +77,12 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 		} finally {
 			loading.value = false
 		}
+	}
+
+	/** Load again when the signed-in user is not the one the data was loaded for. */
+	async function loadForCurrentUser() {
+		if (loaded.value && loadedFor !== currentUser()) reset()
+		return loadInitialData()
 	}
 
 	/**
@@ -177,6 +186,7 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 
 		// Actions
 		loadInitialData,
+		loadForCurrentUser,
 		getPreloadedLocale,
 		getPreloadedShift,
 		getPreloadedPOSProfile,

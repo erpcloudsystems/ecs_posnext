@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from ecs_posnext.api.feature_access import require_any_feature
 
 
 @frappe.whitelist()
@@ -35,6 +36,7 @@ def create_item(
     Returns:
         dict: Created item data or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item {0} already exists").format(item_code)}
@@ -116,6 +118,7 @@ def create_bundle_item(
     Returns:
         dict: Created item data or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item {0} already exists").format(item_code)}
@@ -184,6 +187,7 @@ def add_bundle_option(item_code, option):
     Returns:
         dict: Success or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item {0} not found").format(item_code)}
@@ -289,6 +293,7 @@ def update_item(item_code, updates):
         item_code: Item to update
         updates: Dict of fields to update
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item not found")}
@@ -322,6 +327,7 @@ def update_item(item_code, updates):
 @frappe.whitelist()
 def clear_bundle_options(item_code):
     """Remove all bundle options from an item."""
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item not found")}
@@ -402,6 +408,7 @@ def create_product_bundle(item_code, items):
                 ...
             ]
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if isinstance(items, str):
             import json
@@ -450,6 +457,7 @@ def create_product_bundle(item_code, items):
 @frappe.whitelist()
 def add_product_bundle_item(item_code, bundle_item):
     """Add a single item to Product Bundle."""
+    require_any_feature("item_manager", "product_editor")
     try:
         if isinstance(bundle_item, str):
             import json
@@ -491,6 +499,7 @@ def add_product_bundle_item(item_code, bundle_item):
 @frappe.whitelist()
 def delete_product_bundle(item_code):
     """Delete or clear Product Bundle for an item."""
+    require_any_feature("item_manager", "product_editor")
     try:
         # Get the bundle name first
         bundle_name = frappe.db.get_value("Product Bundle", {"new_item_code": item_code}, "name")
@@ -654,6 +663,7 @@ def create_item_variant(template_item_code, variant_name, attributes, standard_r
     Returns:
         dict: Created variant data or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", template_item_code):
             return {"success": False, "message": _("Template item not found")}
@@ -733,6 +743,7 @@ def update_item_variant(variant_item_code, updates):
     Returns:
         dict: Success status
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", variant_item_code):
             return {"success": False, "message": _("Variant not found")}
@@ -770,6 +781,7 @@ def delete_item_variant(variant_item_code):
     Returns:
         dict: Success status
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", variant_item_code):
             return {"success": False, "message": _("Variant not found")}
@@ -884,6 +896,7 @@ def add_attribute_to_template(item_code, attribute_name, values=None):
     Returns:
         dict: Success or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", item_code):
             return {"success": False, "message": _("Item not found")}
@@ -949,6 +962,7 @@ def create_variant_combination(template_item_code, attributes, price=0):
     Returns:
         dict: Created variant data or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", template_item_code):
             return {"success": False, "message": _("Template item not found")}
@@ -1056,6 +1070,7 @@ def create_simple_variant(template_item_code, variant_name, price=0):
     Returns:
         dict: Created variant data or error message
     """
+    require_any_feature("item_manager", "product_editor")
     try:
         if not frappe.db.exists("Item", template_item_code):
             return {"success": False, "message": _("Template item not found")}
