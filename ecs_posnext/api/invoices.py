@@ -1859,10 +1859,6 @@ def update_invoice(data):
         if data.get("pos_profile") == "Call Center":
             invoice_doc.add_tag("Call Center")
 
-        # Update table status to disabled for Dine In orders
-        if invoice_doc.custom_order_type == "Dine In" and invoice_doc.custom_table_number:
-            frappe.db.set_value('Table Number', invoice_doc.custom_table_number, 'status', 'Disabled')
-
         return invoice_doc.as_dict()
     except Exception as e:
         frappe.log_error(frappe.get_traceback(), "Update Invoice Error")
@@ -2708,10 +2704,6 @@ def submit_invoice(invoice=None, data=None):
                     alert=True,
                     indicator="orange"
                 )
-
-        # Update table status to disabled for Dine In orders
-        if invoice_doc.custom_order_type == "Dine In" and invoice_doc.custom_table_number:
-            frappe.db.set_value('Table Number', invoice_doc.custom_table_number, 'status', 'Disabled')
 
         # Log manual rate edits for audit trail
         if doctype == DOCTYPE_SALES_INVOICE:

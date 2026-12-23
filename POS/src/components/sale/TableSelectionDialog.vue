@@ -9,7 +9,7 @@
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
 				</svg>
 				<div class="text-center">
-					<p class="text-sm font-bold text-gray-800 mb-1">{{ pendingTable?.name }}</p>
+					<p class="text-lg font-bold text-gray-900 mb-1">{{ __('Table {0}', [pendingTable?.no || pendingTable?.name]) }}</p>
 					<p class="text-xs text-gray-500">{{ __('How many guests?') }}</p>
 				</div>
 				<!-- Quick select buttons -->
@@ -58,40 +58,41 @@
 					</svg>
 					<span class="text-sm">{{ __('No tables available') }}</span>
 				</div>
-				<div v-else class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4 overflow-y-auto content-start">
+				<p v-if="!loading && tables.length" class="px-4 pt-2 text-sm font-semibold text-gray-800 text-start">
+					{{ __('Tables: {0}', [tables.length]) }}
+				</p>
+				<div v-if="!loading && tables.length" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4 overflow-y-auto content-start">
 					<div 
 						v-for="table in tablesWithStatus" 
 						:key="table.name" 
 						@click="handleTableSelect(table)"
 						class="relative flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all cursor-pointer hover:shadow-md h-32"
 						:class="[
-							table.isOccupied 
+							table.invoice
 								? 'border-orange-200 bg-orange-50 hover:border-orange-300'
 								: 'border-green-200 bg-green-50 hover:border-green-300',
 							cartStore.selectedTable === table.name ? 'ring-2 ring-blue-500 shadow-md scale-[1.02]' : ''
 						]"
 					>
-						<div class="absolute top-2 right-2 flex">
-							<span 
-								class="px-2 py-0.5 text-[10px] font-bold rounded-full"
-								:class="table.isOccupied ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'"
-							>
-								{{ table.isOccupied ? __('Occupied') : __('Free') }}
+						<!-- Only an order still open on this shift marks a table -->
+						<div v-if="table.invoice" class="absolute top-2 right-2 flex">
+							<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-orange-100 text-orange-700">
+								{{ __('Open order') }}
 							</span>
 						</div>
 						
 						<svg 
 							class="w-10 h-10 mb-2"
-							:class="table.isOccupied ? 'text-orange-400' : 'text-green-500'"
+							:class="table.invoice ? 'text-orange-400' : 'text-green-500'"
 							fill="none" stroke="currentColor" viewBox="0 0 24 24"
 						>
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
 						</svg>
 						
-						<span class="font-bold text-gray-800 text-center truncate w-full">{{ table.no }}</span>
+						<span class="text-xl font-bold text-gray-900 text-center truncate w-full">{{ table.no }}</span>
 						
-						<div v-if="table.isOccupied" class="mt-1 flex flex-col items-center">
-							<span v-if="table.invoice" class="text-xs font-semibold text-gray-700">{{ formatCurrency(table.invoice.grand_total) }}</span>
+						<div v-if="table.invoice" class="mt-1 flex flex-col items-center">
+							<span class="text-xs font-semibold text-gray-700">{{ formatCurrency(table.invoice.grand_total) }}</span>
 							<div class="mt-1 px-3 py-1 bg-white border border-gray-200 rounded-md text-[10px] font-bold text-gray-700 hover:bg-gray-50 flex items-center gap-1 shadow-sm">
 								<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
 								{{ __('Reopen') }}
@@ -149,10 +150,10 @@ const tablesResource = createResource({
 			doctype: 'Table Number',
 			filters: {
 				branch: cartStore.selectedBranch || shiftStore.profileBranch || '',
-
+				// Disabled on the Table Number = a table that is not in use
+				status: ['!=', 'Disabled'],
 			},
-
-			fields: '["name", "status", "no"]',
+			fields: '["name", "no"]',
 			order_by: 'no asc',
 			// frappe.client.get_list uses limit_page_length (default 20); 0 = no limit / all rows
 			limit_page_length: 0
@@ -173,7 +174,6 @@ const tablesWithStatus = computed(() => {
 
 		return {
 			...table,
-			isOccupied: table.status === 'disabled' || table.status === 'Disabled' || !!invoice,
 			invoice: invoice || null
 		}
 	}).sort((a, b) =>
@@ -220,34 +220,12 @@ function formatCurrency(amount) {
 	return formatCurrencyUtil(Number.parseFloat(amount || 0), props.currency)
 }
 
-async function handleTableSelect(table) {
-	if (table.isOccupied) {
-		if (table.invoice) {
-			emit('reopen-invoice', table.invoice)
-			show.value = false
-		} else {
-			try {
-				loading.value = true
-				const unpaidInvoice = await call('ecs_posnext.api.invoices.get_unpaid_invoice_for_table', {
-					table_number: table.name
-				})
-				loading.value = false
-				if (unpaidInvoice) {
-					emit('reopen-invoice', unpaidInvoice)
-					show.value = false
-				} else {
-					// Free table that was just cleared — ask for guests
-					pendingTable.value = table
-					guestCount.value = null
-					guestStep.value = true
-				}
-			} catch (err) {
-				loading.value = false
-				console.error('Failed to fetch unpaid invoice:', err)
-			}
-		}
+function handleTableSelect(table) {
+	if (table.invoice) {
+		emit('reopen-invoice', table.invoice)
+		show.value = false
 	} else {
-		// Free table — ask for number of guests
+		// Ask for number of guests
 		pendingTable.value = table
 		guestCount.value = null
 		guestStep.value = true

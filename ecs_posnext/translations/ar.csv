@@ -2036,3 +2036,6 @@ Send Order ({0} to collect),إرسال الطلب (المتبقي للتحصيل
 Add discount,إضافة خصم
 Show Under More Options in POS,إظهار ضمن الخيارات الأخرى في نقطة البيع
 The Call Center payment screen keeps this method under More options.,تضع شاشة تحصيل مركز الاتصال هذه الطريقة ضمن الخيارات الأخرى.
+Tables: {0},عدد الطاولات: {0}
+Open order,طلب مفتوح
+Table {0},طاولة {0}
