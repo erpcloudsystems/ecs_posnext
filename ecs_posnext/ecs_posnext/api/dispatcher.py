@@ -38,6 +38,11 @@ def get_pos_profiles():
 	)
 
 
+def _profile_currency(pos_profile):
+	profile = frappe.db.get_value("POS Profile", pos_profile, ["currency", "company"], as_dict=True) or {}
+	return profile.get("currency") or frappe.get_cached_value("Company", profile.get("company"), "default_currency")
+
+
 @frappe.whitelist()
 def open_dispatcher_shift(pos_profile):
 	"""Create and submit a POS Opening Shift for the dispatcher user."""
@@ -85,6 +90,7 @@ def open_dispatcher_shift(pos_profile):
 		"branch": branch,
 		"pos_profile": pos_profile,
 		"dispatcher": user,
+		"currency": _profile_currency(pos_profile),
 		"max_driver_orders": _get_max_driver_orders(shift.name),
 	}
 
@@ -108,6 +114,7 @@ def get_open_shift():
 		"branch": branch,
 		"pos_profile": shift.pos_profile,
 		"dispatcher": user,
+		"currency": _profile_currency(shift.pos_profile),
 		"max_driver_orders": _get_max_driver_orders(shift.name),
 	}
 
