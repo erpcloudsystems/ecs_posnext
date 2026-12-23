@@ -629,6 +629,7 @@ import { initSocket } from "@/socket"
 import { orderCategory } from "@/utils/orderCategory"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
+import { elapsedSince, formatServerTime, parseServerTime } from "@/utils/serverTime"
 
 // Order-type category (icon + colour + label) shared with KDS and the print format
 function catOf(order) {
@@ -678,9 +679,7 @@ let pollInterval = null
 function __(str) { return str }
 
 function fmtTime(dt) {
-	if (!dt) return ""
-	try { return new Date(dt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
-	catch { return "" }
+	return formatServerTime(dt)
 }
 
 // ── Split unassigned orders: Talabat (platform driver) vs. our own drivers ──
@@ -765,7 +764,7 @@ function kdsLabel(order) {
 function elapsedLabel(ts) {
 	timerTick.value
 	if (!ts) return "—"
-	const elapsed = Date.now() - new Date(ts)
+	const elapsed = elapsedSince(ts)
 	const mm = String(Math.floor(elapsed / 60000)).padStart(2, "0")
 	const ss = String(Math.floor((elapsed % 60000) / 1000)).padStart(2, "0")
 	return `${mm}:${ss}`
@@ -784,7 +783,7 @@ function isDeliveryOrder(order) {
 function waitingSeconds(order) {
 	timerTick.value
 	if (!order.kitchen_ready_at) return 0
-	return Math.max(0, Math.floor((Date.now() - new Date(order.kitchen_ready_at)) / 1000))
+	return Math.floor(elapsedSince(order.kitchen_ready_at) / 1000)
 }
 function waitingLabel(order) {
 	const secs = waitingSeconds(order)
@@ -1111,7 +1110,7 @@ async function loadOrders() {
 			business_day: (fromDate.value || showAllOrders.value) ? 0 : 1,
 		}) || []
 		// Newest orders first (by placement time).
-		const placedAt = (o) => new Date(`${o.posting_date} ${o.posting_time}`).getTime() || 0
+		const placedAt = (o) => parseServerTime(`${o.posting_date} ${o.posting_time}`) || 0
 		raw.sort((a, b) => placedAt(b) - placedAt(a))
 		orders.value = raw
 		// An order that left the board or now waits for a return cannot stay selected

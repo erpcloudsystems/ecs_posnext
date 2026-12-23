@@ -1238,6 +1238,7 @@ import { useToast } from "@/composables/useToast"
 import { useLongPress } from "@/composables/useLongPress"
 import { usePaymentNumpad } from "@/composables/usePaymentNumpad"
 import { useResponsivePayment } from "@/composables/useResponsivePayment"
+import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create("PaymentDialog")
 const settingsStore = usePOSSettingsStore()
@@ -1612,7 +1613,7 @@ const walletPaymentMethods = ref(new Set()) // Set of mode_of_payment names that
 
 // Delivery date for Sales Orders
 const deliveryDate = ref("")
-const today = new Date().toISOString().split("T")[0]
+const today = serverToday()
 const isSalesOrder = computed(() => props.targetDoctype === "Sales Order")
 
 // Column refs for height matching

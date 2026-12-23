@@ -21,7 +21,10 @@ frappe.ui.form.on("POS Closing Shift", {
 		});
 
 		if (frm.doc.docstatus === 0) {
-			frm.set_value("period_end_date", frappe.datetime.now_datetime());
+			// The server's time, not the clock of this device
+			frappe
+				.xcall("ecs_posnext.api.server_time.get_server_time")
+				.then((now) => frm.set_value("period_end_date", now.slice(0, 19)));
 		}
 		if (frm.doc.docstatus === 1) {
 			set_html_data(frm);

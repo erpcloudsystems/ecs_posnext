@@ -310,6 +310,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
 import { __ } from "@/utils/translation"
+import { formatServerTime } from "@/utils/serverTime"
 
 const router = useRouter()
 
@@ -340,10 +341,7 @@ const isCallCenter = computed(() => {
 // Everything here is finished; what can differ is whether part of it came back
 const orderStatus = (order) => (returnedTotal(order) > 0 ? "Partly Returned" : "Completed")
 
-const fmtOrderTime = (order) => {
-	const at = new Date(`${order.posting_date}T${String(order.posting_time || "").split(".")[0].padStart(8, "0")}`)
-	return Number.isNaN(at.getTime()) ? "-" : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-}
+const fmtOrderTime = (order) => formatServerTime(order.posting_date, order.posting_time) || "-"
 
 // Actions
 const goBack = () => router.push("/")

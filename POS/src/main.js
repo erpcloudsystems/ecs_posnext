@@ -23,6 +23,7 @@ import {
 	onCSRFTokenRefresh,
 } from "./utils/csrf"
 import { logger } from "./utils/logger"
+import { startServerClock } from "./utils/serverTime"
 import { offlineWorker } from "./utils/offline/workerClient"
 import translationPlugin from "./utils/translation"
 import { initSocket } from "./socket"
@@ -204,6 +205,9 @@ async function initializeApp() {
 	}
 	session.user = user
 	log.info(`User authenticated: ${session.user}`)
+
+	// Every screen counts from the server's time, so have it before the first one opens
+	if (user) await startServerClock()
 
 	// -------------------------------------------------------------------------
 	// Bootstrap Preload (non-blocking, improves perceived performance)

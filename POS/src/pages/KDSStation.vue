@@ -203,6 +203,7 @@ import { useRoute } from "vue-router"
 import { initSocket } from "@/socket"
 import { useKitchenBranch } from "@/composables/useKitchenBranch"
 import { useKitchenAlert } from "@/composables/useKitchenAlert"
+import { elapsedSince, formatServerTime } from "@/utils/serverTime"
 
 const route = useRoute()
 
@@ -225,7 +226,7 @@ let socket = null
 // ── Timer ────────────────────────────────────────────────────────────
 function timerState(order) {
   timerTick.value
-  const elapsed = Date.now() - new Date(order.order_time)
+  const elapsed = elapsedSince(order.order_time)
   const targetMs = (order.target_minutes || 15) * 60000
   const pct = (elapsed / targetMs) * 100
   const mm = String(Math.floor(elapsed / 60000)).padStart(2, "0")
@@ -244,8 +245,7 @@ function timerColor(order) { return timerState(order).color }
 function timerLabel(order) { return timerState(order).label }
 
 function formatTime(dt) {
-  if (!dt) return ""
-  return new Date(dt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  return formatServerTime(dt)
 }
 
 // ── Sound ────────────────────────────────────────────────────────────

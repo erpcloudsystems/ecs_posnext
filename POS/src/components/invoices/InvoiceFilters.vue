@@ -222,6 +222,7 @@ import AutocompleteSelect from "@/components/common/AutocompleteSelect.vue"
 import { useInvoiceFiltersStore } from "@/stores/invoiceFilters"
 import { computed, ref } from "vue"
 import TranslatedHTML from "../common/TranslatedHTML.vue"
+import { serverDate } from "@/utils/serverTime"
 
 const props = defineProps({
 	uniqueCustomers: {
@@ -284,7 +285,7 @@ function toggleStatus(status) {
 }
 
 function isDatePresetActive(preset) {
-	const today = new Date()
+	const today = serverDate()
 	today.setHours(0, 0, 0, 0)
 
 	let fromDate, toDate

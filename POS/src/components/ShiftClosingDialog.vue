@@ -503,6 +503,7 @@ import { useFormatters } from "../composables/useFormatters"
 import { useShift } from "../composables/useShift"
 import { usePOSSettingsStore } from "../stores/posSettings"
 import TranslatedHTML from "./common/TranslatedHTML.vue"
+import { parseServerTime, serverNow } from "@/utils/serverTime"
 
 const props = defineProps({
   modelValue: {
@@ -752,9 +753,7 @@ function getSalesForPayment(payment) {
 function getShiftDuration() {
   if (!closingData.value || !closingData.value.period_start_date) return __("N/A")
 
-  const start = new Date(closingData.value.period_start_date)
-  const end = new Date()
-  const diff = end - start
+  const diff = serverNow() - parseServerTime(closingData.value.period_start_date)
 
   const hours = Math.floor(diff / (1000 * 60 * 60))
   const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))

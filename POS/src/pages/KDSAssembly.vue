@@ -345,6 +345,7 @@ import { useKitchenBranch } from "@/composables/useKitchenBranch"
 import { useKitchenAlert } from "@/composables/useKitchenAlert"
 import { ORDER_CATEGORY_META, orderCategoryKey } from "@/utils/orderCategory"
 import { groupKitchenItems, sumPrepLines } from "@/utils/kitchenItems"
+import { elapsedSince, formatServerTime, serverNow } from "@/utils/serverTime"
 
 const { branches, selectedBranch, canChangeBranch, noBranch, loadBranches, selectBranch, clearBranch } = useKitchenBranch()
 const { alert: reversalAlert, settings: alertSettings, show: showReversalAlert, close: closeAlert, stopAlarm: stopReturnAlarm } =
@@ -353,7 +354,7 @@ const warningThreshold = ref(70)
 
 const orders = ref([])
 const timerTick = ref(0)
-const nowTs = ref(Date.now())
+const nowTs = ref(serverNow())
 const orderColors = new Map()
 const knownOrderNames = new Set()
 
@@ -456,8 +457,7 @@ function fmtQty(q) {
   return Number.isInteger(n) ? n : n.toFixed(0)
 }
 function formatClock(dt) {
-  if (!dt) return ""
-  return new Date(dt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  return formatServerTime(dt)
 }
 const clockTime = computed(() => { nowTs.value; return new Date(nowTs.value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })
 const clockDate = computed(() => { nowTs.value; return new Date(nowTs.value).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) })
@@ -465,7 +465,7 @@ const clockDate = computed(() => { nowTs.value; return new Date(nowTs.value).toL
 // ── Timer / status ───────────────────────────────────────────────────
 function elapsedMs(order) {
   timerTick.value
-  return Date.now() - new Date(order.order_time).getTime()
+  return elapsedSince(order.order_time)
 }
 function timerState(order) {
   const elapsed = elapsedMs(order)
@@ -755,7 +755,7 @@ async function loadSettings() {
 function startLive() {
   if (tickInterval) return
   loadSettings(); loadOrders()
-  tickInterval = setInterval(() => { timerTick.value++; nowTs.value = Date.now(); checkColorChanges() }, 1000)
+  tickInterval = setInterval(() => { timerTick.value++; nowTs.value = serverNow(); checkColorChanges() }, 1000)
   pollInterval = setInterval(loadOrders, 10000)
   socket = initSocket()
   socket.connect()

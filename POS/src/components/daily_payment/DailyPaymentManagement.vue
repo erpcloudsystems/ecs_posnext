@@ -296,6 +296,7 @@ import { useFormatters } from "@/composables/useFormatters"
 import { useToast } from "@/composables/useToast"
 import { logger } from "@/utils/logger"
 import DailyPaymentForm from "@/components/daily_payment/DailyPaymentForm.vue"
+import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create("DailyPaymentManagement")
 const { showError } = useToast()
@@ -328,7 +329,7 @@ const branchBalance = ref({
 })
 
 const searchEmployee = ref("")
-const today = new Date().toISOString().split("T")[0]
+const today = serverToday()
 const fromDate = ref(today)
 const toDate = ref(today)
 

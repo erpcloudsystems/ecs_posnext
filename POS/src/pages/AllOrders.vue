@@ -144,12 +144,12 @@
 								{{ __("From Date") }}
 								<span v-if="maxDays > 0" class="text-gray-400 font-normal">({{ __("last {0} days", [maxDays]) }})</span>
 							</label>
-							<input v-model="filters.date_from" @change="onDateRangeChange" type="date" :min="minAllowedDate" :max="todayStr" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+							<input v-model="filters.date_from" @change="onDateRangeChange" type="date" :min="minAllowedDate" :max="serverToday()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- To Date (only if user has permission) -->
 						<div v-if="canSelectDates">
 							<label class="block text-sm font-medium text-gray-800 mb-1">{{ __("To Date") }}</label>
-							<input v-model="filters.date_to" @change="onDateRangeChange" type="date" :min="minAllowedDate" :max="todayStr" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+							<input v-model="filters.date_to" @change="onDateRangeChange" type="date" :min="minAllowedDate" :max="serverToday()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
 						</div>
 						<!-- Shift date info (shown when dates are locked) -->
 						<div v-if="!canSelectDates" class="sm:col-span-2 flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg">
@@ -1140,6 +1140,7 @@ import { initSocket } from "@/socket"
 import { usePOSCartStore } from "@/stores/posCart"
 import { usePOSShiftStore } from "@/stores/posShift"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
+import { serverToday } from "@/utils/serverTime"
 
 const router = useRouter()
 const cartStore = usePOSCartStore()
@@ -1230,13 +1231,10 @@ const canSelectDates = ref(false)
 const dateRangeTouched = ref(false)
 // Max past days the user may browse (0 = unlimited). Constrains the date pickers.
 const maxDays = ref(0)
-const todayStr = new Date().toISOString().slice(0, 10)
 // Earliest date the user is allowed to pick (today − maxDays); empty when unlimited.
 const minAllowedDate = computed(() => {
 	if (!maxDays.value || maxDays.value <= 0) return ""
-	const d = new Date()
-	d.setDate(d.getDate() - maxDays.value)
-	return d.toISOString().slice(0, 10)
+	return serverToday(-maxDays.value)
 })
 const shiftStart = ref("")
 const shiftEnd = ref("")
@@ -1570,9 +1568,8 @@ async function loadConfig() {
 	} catch (error) {
 		console.error("Failed to load All Orders config:", error)
 		// Fallback to today
-		const today = new Date().toISOString().slice(0, 10)
-		filters.value.date_from = today
-		filters.value.date_to = today
+		filters.value.date_from = serverToday()
+		filters.value.date_to = serverToday()
 		canSelectDates.value = false
 	} finally {
 		configLoading.value = false
@@ -1606,7 +1603,6 @@ async function fetchOrders({ quiet = false } = {}) {
 	if (!quiet) loading.value = true
 	try {
 		const { date_from, date_to, ...screenFilters } = filters.value
-		const withOptions = needOptions
 		const result = await call("ecs_posnext.api.invoices.get_all_orders", {
 			date_from: date_from || null,
 			date_to: date_to || null,
@@ -1618,16 +1614,12 @@ async function fetchOrders({ quiet = false } = {}) {
 			page_length: perPage.value,
 			sort_field: sortField.value,
 			sort_dir: sortDir.value,
-			with_options: withOptions ? 1 : 0,
 		})
 		// A newer request was sent while this one was in flight — drop this answer.
 		if (seq !== _fetchSeq) return
 		orders.value = attachSupplements(result?.rows || [])
 		totalCount.value = result?.total || 0
-		if (result?.options) {
-			serverOptions.value = result.options
-			needOptions = false
-		}
+		if (needOptions) loadFilterOptions(date_from, date_to)
 		// Rows were removed (e.g. after a return) and this page is now past the end.
 		if (!orders.value.length && totalCount.value && currentPage.value > totalPages.value) {
 			currentPage.value = totalPages.value
@@ -1640,6 +1632,23 @@ async function fetchOrders({ quiet = false } = {}) {
 		totalCount.value = 0
 	} finally {
 		if (seq === _fetchSeq) loading.value = false
+	}
+}
+
+// The choices of the filters cover the whole window, so they are read on their own: the orders
+// show first and do not wait for them.
+async function loadFilterOptions(date_from, date_to) {
+	needOptions = false
+	try {
+		const result = await call("ecs_posnext.api.invoices.get_all_orders", {
+			date_from: date_from || null,
+			date_to: date_to || null,
+			with_options: "only",
+		})
+		if (result?.options) serverOptions.value = result.options
+	} catch (error) {
+		needOptions = true
+		console.error("Failed to load the filter options:", error)
 	}
 }
 

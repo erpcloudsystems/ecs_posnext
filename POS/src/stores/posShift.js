@@ -1,7 +1,8 @@
-import { useShift, shiftState } from "@/composables/useShift"
+import { useShift } from "@/composables/useShift"
 import { DEFAULT_CURRENCY, DEFAULT_LOCALE } from "@/utils/currency"
 import { defineStore } from "pinia"
 import { computed, ref } from "vue"
+import { parseServerTime, serverDate, serverNow } from "@/utils/serverTime"
 
 export const usePOSShiftStore = defineStore("posShift", () => {
 	// Use the existing shift composable
@@ -42,12 +43,8 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 		// Freeze the counter when closing dialog is open
 		if (shiftTimerPaused.value) return
 
-		// Elapsed = initial elapsed (server_now - shift_start, computed at fetch time)
-		//         + time since we received the data (local clock only)
-		// This avoids timezone mismatch between server and browser.
-		const { _initialElapsedMs, _receivedAt } = shiftState.value
-		const diff = _initialElapsedMs + (Date.now() - (_receivedAt || Date.now()))
-		if (diff < 0) {
+		const diff = serverNow() - parseServerTime(currentShift.value.period_start_date)
+		if (!(diff >= 0)) {
 			shiftDuration.value = ""
 			return
 		}
@@ -71,8 +68,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 	}
 
 	function updateCurrentTime() {
-		const now = new Date()
-		currentTime.value = now.toLocaleTimeString(DEFAULT_LOCALE, { hour12: false })
+		currentTime.value = serverDate().toLocaleTimeString(DEFAULT_LOCALE, { hour12: false })
 	}
 
 	function startTimers() {

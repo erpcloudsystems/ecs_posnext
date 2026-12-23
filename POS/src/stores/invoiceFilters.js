@@ -1,6 +1,7 @@
 import { defineStore } from "pinia"
 import { computed, ref } from "vue"
 import { DEFAULT_LOCALE } from "@/utils/currency"
+import { serverDate } from "@/utils/serverTime"
 
 /**
  * Invoice Filters Store
@@ -76,20 +77,20 @@ export const useInvoiceFiltersStore = defineStore("invoiceFilters", () => {
 
 	// Actions: Quick date filters
 	function setToday() {
-		const today = new Date()
+		const today = serverDate()
 		dateFrom.value = formatDateForInput(today)
 		dateTo.value = formatDateForInput(today)
 	}
 
 	function setYesterday() {
-		const yesterday = new Date()
+		const yesterday = serverDate()
 		yesterday.setDate(yesterday.getDate() - 1)
 		dateFrom.value = formatDateForInput(yesterday)
 		dateTo.value = formatDateForInput(yesterday)
 	}
 
 	function setThisWeek() {
-		const today = new Date()
+		const today = serverDate()
 		const weekStart = new Date(today)
 		weekStart.setDate(today.getDate() - today.getDay())
 		dateFrom.value = formatDateForInput(weekStart)
@@ -97,14 +98,14 @@ export const useInvoiceFiltersStore = defineStore("invoiceFilters", () => {
 	}
 
 	function setThisMonth() {
-		const today = new Date()
+		const today = serverDate()
 		const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
 		dateFrom.value = formatDateForInput(monthStart)
 		dateTo.value = formatDateForInput(today)
 	}
 
 	function setLast7Days() {
-		const today = new Date()
+		const today = serverDate()
 		const weekAgo = new Date(today)
 		weekAgo.setDate(today.getDate() - 7)
 		dateFrom.value = formatDateForInput(weekAgo)
@@ -112,7 +113,7 @@ export const useInvoiceFiltersStore = defineStore("invoiceFilters", () => {
 	}
 
 	function setLast30Days() {
-		const today = new Date()
+		const today = serverDate()
 		const monthAgo = new Date(today)
 		monthAgo.setDate(today.getDate() - 30)
 		dateFrom.value = formatDateForInput(monthAgo)

@@ -6,6 +6,7 @@
 
 import { logger } from '../logger'
 import { offlineState } from './offlineState'
+import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create('OfflineWorker')
 
@@ -548,7 +549,7 @@ class OfflineWorkerClient {
 	 * @returns {Promise<Array>} Array of cached offers (excluding expired)
 	 */
 	async getCachedOffers(posProfile) {
-		return this.sendMessage("GET_CACHED_OFFERS", { posProfile })
+		return this.sendMessage("GET_CACHED_OFFERS", { posProfile, today: serverToday() })
 	}
 
 	/**

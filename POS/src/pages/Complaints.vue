@@ -794,6 +794,7 @@ import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
 import { useToast } from "@/composables/useToast"
 import { useBootstrapStore } from "@/stores/bootstrap"
+import { parseServerTime, serverNow, serverToday } from "@/utils/serverTime"
 
 const router = useRouter()
 const { showSuccess, showError } = useToast()
@@ -815,7 +816,7 @@ const activeView = ref("list")
 // Daily report state
 const report = ref(null)
 const reportLoading = ref(false)
-const reportDate = ref(new Date().toISOString().slice(0, 10))
+const reportDate = ref(serverToday())
 
 // Detail drawer state
 const drawer = ref({
@@ -880,11 +881,11 @@ const filteredComplaints = computed(() => {
 
 function isOverdue(dateStr) {
 	if (!dateStr) return false
-	return new Date(dateStr) < new Date()
+	return parseServerTime(dateStr) < serverNow()
 }
 
 function timeUntil(dateStr) {
-	const diff = new Date(dateStr) - new Date()
+	const diff = parseServerTime(dateStr) - serverNow()
 	if (diff <= 0) return ""
 	const hours = Math.floor(diff / 3600000)
 	const mins = Math.floor((diff % 3600000) / 60000)

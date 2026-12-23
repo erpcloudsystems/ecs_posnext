@@ -5,7 +5,11 @@ frappe.ui.form.on("POS Opening Shift", {
   setup(frm) {
     if (frm.doc.docstatus == 0) {
       frm.trigger("set_posting_date_read_only");
-      frm.set_value("period_start_date", frappe.datetime.now_datetime());
+      // The server's time, not the clock of this device
+      frappe.xcall("ecs_posnext.api.server_time.get_server_time").then((now) => {
+        frm.set_value("period_start_date", now.slice(0, 19));
+        if (!frm.doc.posting_date) frm.set_value("posting_date", now.slice(0, 10));
+      });
       frm.set_value("user", frappe.session.user);
     }
     frm.set_query("user", function (doc) {
@@ -25,9 +29,6 @@ frappe.ui.form.on("POS Opening Shift", {
   refresh(frm) {
     // set default posting date / time
     if (frm.doc.docstatus == 0) {
-      if (!frm.doc.posting_date) {
-        frm.set_value("posting_date", frappe.datetime.nowdate());
-      }
       frm.trigger("set_posting_date_read_only");
     }
 

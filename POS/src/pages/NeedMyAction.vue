@@ -816,6 +816,7 @@ import {
 } from "@/utils/printInvoice"
 import { parseError } from "@/utils/errorHandler"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
+import { parseServerTime, serverNow, serverToday } from "@/utils/serverTime"
 
 const router = useRouter()
 
@@ -1711,18 +1712,17 @@ watch(showPaymentDialog, (val) => {
 
 // Filters & Helpers
 // ── Dynamic filters (Branch / User / Date / Status) ────────────────────────
-const _todayStr = () => new Date().toLocaleDateString("en-CA")  // local YYYY-MM-DD
 const branchFilter = ref("")
 const statusFilter = ref("")
 const userFilter = ref("")
-const dateFrom = ref(_todayStr())  // default: today
+const dateFrom = ref(serverToday())  // default: today
 const dateTo = ref("")
 
 function clearFilters() {
 	branchFilter.value = ""
 	statusFilter.value = ""
 	userFilter.value = ""
-	dateFrom.value = _todayStr()  // reset to the default (today), not empty
+	dateFrom.value = serverToday()  // reset to the default (today), not empty
 	dateTo.value = ""
 	search.value = ""
 	orderTypeFilter.value = "all"
@@ -1824,7 +1824,7 @@ const formatNumber = (val) => {
 const formatDateTime = (val) => {
 	if (!val) return ""
 	try {
-		const d = new Date(String(val).replace(" ", "T"))
+		const d = new Date(parseServerTime(val))
 		if (isNaN(d.getTime())) return String(val)
 		return d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })
 	} catch {
@@ -1835,8 +1835,7 @@ const formatDateTime = (val) => {
 const formatTimeAgo = (dateStr, timeStr) => {
 	if (!dateStr || !timeStr) return ""
 	try {
-		const dateObj = new Date(`${dateStr}T${timeStr}`)
-		const diffMs = new Date() - dateObj
+		const diffMs = serverNow() - parseServerTime(`${dateStr} ${timeStr}`)
 		const diffMins = Math.floor(diffMs / 60000)
 
 		if (diffMins < 1) return __("Just now")

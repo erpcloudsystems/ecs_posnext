@@ -313,6 +313,7 @@ import { useRoute } from "vue-router"
 import { call } from "frappe-ui"
 import { useToast } from "@/composables/useToast"
 import { initSocket } from "@/socket"
+import { elapsedSince, formatServerTime } from "@/utils/serverTime"
 
 const { showError } = useToast()
 const route = useRoute()
@@ -484,13 +485,13 @@ function isLate(order) {
 	timerTick.value
 	const ot = order.kds_order_time || order.posting_datetime
 	if (!ot || !order.target_minutes) return false
-	return (Date.now() - new Date(ot)) / 60000 > order.target_minutes
+	return elapsedSince(ot) / 60000 > order.target_minutes
 }
 function elapsedLabel(orderOrBundle) {
 	timerTick.value
 	const ot = orderOrBundle.kds_order_time || orderOrBundle.posting_datetime || orderOrBundle.earliest_time
 	if (!ot) return "—"
-	const elapsed = Date.now() - new Date(ot)
+	const elapsed = elapsedSince(ot)
 	const target  = ((orderOrBundle.target_minutes || 0)) * 60000
 	const over = target && elapsed > target
 	const src  = over ? elapsed - target : elapsed
@@ -510,9 +511,7 @@ function fmtCurrency(val) {
 	return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val)
 }
 function fmtDateTime(dt) {
-	if (!dt) return ""
-	try { return new Date(dt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
-	catch { return "" }
+	return formatServerTime(dt)
 }
 
 // ── Data loading ──────────────────────────────────────────────────────────

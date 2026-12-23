@@ -296,6 +296,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { useRouter } from "vue-router"
 import { call } from "@/utils/apiWrapper"
 import { __ } from "@/utils/translation"
+import { formatServerTime } from "@/utils/serverTime"
 
 const router = useRouter()
 const goBack = () => router.push("/")
@@ -389,10 +390,7 @@ const refundLabel = (order) => {
 	if (order.refunds.length) return order.refunds.map((r) => `${r.mode} ${formatNumber(r.amount)}`).join(" + ")
 	return order.customer_credit ? __("Customer credit") : __("No refund")
 }
-const fmtTime = (date, time) => {
-	const at = new Date(`${date}T${String(time || "").split(".")[0].padStart(8, "0")}`)
-	return Number.isNaN(at.getTime()) ? "-" : at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-}
+const fmtTime = (date, time) => formatServerTime(date, time) || "-"
 const formatNumber = (value) =>
 	new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0)
 

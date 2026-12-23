@@ -9,6 +9,7 @@ import { roundCurrency } from "@/utils/currency"
 import { usePOSCartStore } from "@/stores/posCart"
 import { useItemSearchStore } from "@/stores/itemSearch"
 import { usePOSShiftStore } from "@/stores/posShift"
+import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create("Invoice")
 
@@ -1106,7 +1107,7 @@ export function useInvoice() {
 		}
 
 		if (targetDoctype === "Sales Order") {
-			const today = new Date().toISOString().split("T")[0]
+			const today = serverToday()
 			invoiceData.delivery_date = today
 			invoiceData.transaction_date = today
 		}

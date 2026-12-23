@@ -298,6 +298,7 @@ import { call } from "frappe-ui"
 import { computed, defineComponent, h, nextTick, reactive, ref, watch } from "vue"
 import { useToast } from "@/composables/useToast"
 import { logger } from "@/utils/logger"
+import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create("DailyPaymentForm")
 const { showSuccess, showError } = useToast()
@@ -322,12 +323,8 @@ const show = ref(props.modelValue)
 const saving = ref(false)
 const errors = reactive({})
 
-function todayStr() {
-	return new Date().toISOString().split("T")[0]
-}
-
 const form = reactive({
-	date: todayStr(),
+	date: serverToday(),
 	branch: props.branch || "",
 	mode_of_payment: "",
 	payment_to_employees: false,
@@ -362,7 +359,7 @@ watch(
 )
 
 function resetForm() {
-	form.date = todayStr()
+	form.date = serverToday()
 	form.branch = props.branch || ""
 	form.mode_of_payment = ""
 	form.payment_to_employees = false

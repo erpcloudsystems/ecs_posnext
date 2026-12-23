@@ -4,6 +4,7 @@ import { computed, reactive } from "vue"
 
 import { ensureCSRFToken } from "@/utils/csrf"
 import { completeLocalLogout, markLocalLogout } from "@/utils/logoutSync"
+import { startServerClock } from "@/utils/serverTime"
 import { userResource, userData } from "./user"
 
 export function sessionUser() {
@@ -29,6 +30,7 @@ export const session = reactive({
 			await ensureCSRFToken()
 
 			await userResource.reload()
+			await startServerClock()
 
 			// Refresh userData from cookies after login
 			// The auto-refresh interval will also pick this up, but we do it immediately for responsiveness

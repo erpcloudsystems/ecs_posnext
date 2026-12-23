@@ -1142,14 +1142,13 @@ async function cacheOffers(offers, posProfile) {
  * @param {string} posProfile - POS Profile name
  * @returns {Promise<Array>} Array of cached offers (excluding expired)
  */
-async function getCachedOffers(posProfile) {
+async function getCachedOffers(posProfile, today = new Date().toISOString().split('T')[0]) {
 	try {
 		if (!posProfile) {
 			return []
 		}
 
 		const db = await initDB()
-		const today = new Date().toISOString().split('T')[0]
 
 		// Get offers for specific profile
 		const allOffers = await db
@@ -1656,7 +1655,7 @@ self.onmessage = async (event) => {
 				break
 
 			case "GET_CACHED_OFFERS":
-				result = await getCachedOffers(payload.posProfile)
+				result = await getCachedOffers(payload.posProfile, payload.today)
 				break
 
 			case "CLEAR_OFFERS_CACHE":

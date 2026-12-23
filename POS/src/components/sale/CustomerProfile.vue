@@ -354,6 +354,7 @@
 import { ref, computed, watch, onMounted } from "vue"
 import { call } from "@/utils/apiWrapper"
 import { useToast } from "@/composables/useToast"
+import { parseServerTime, serverToday } from "@/utils/serverTime"
 
 const props = defineProps({
 	customer: {
@@ -417,7 +418,7 @@ function complaintStatusClass(status) {
 // A coupon is expired when its valid_upto date is before today.
 function isCouponExpired(coupon) {
 	if (!coupon?.valid_upto) return false
-	return new Date(coupon.valid_upto) < new Date(new Date().toDateString())
+	return parseServerTime(coupon.valid_upto) < parseServerTime(serverToday())
 }
 
 const customerName = computed(() => {
