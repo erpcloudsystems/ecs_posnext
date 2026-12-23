@@ -4,7 +4,7 @@
     <!-- Branch selector -->
     <div v-if="!selectedBranch" class="flex flex-col items-center justify-center min-h-screen gap-8 p-8">
       <h1 class="text-4xl font-bold">{{ stationName }}</h1>
-      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">اليوزر دا مش مربوط بمطبخ أي فرع. يتضاف من KDS Settings ← Screen Users.</p>
+      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">هذا المستخدم غير مرتبط بمطبخ أي فرع. يُضاف من KDS Settings ← Screen Users.</p>
       <p v-else class="text-gray-400 text-xl">Select a branch for this screen</p>
       <div class="grid gap-4 w-full max-w-md">
         <button

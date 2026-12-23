@@ -73,6 +73,6 @@ function alertText(kind, fromCallCenter) {
 	if (kind === "addition") return "➕ ITEMS ADDED"
 	if (kind === "partial") return "⚠ ITEM CANCELLED"
 	if (kind === "needs_action") return "⚠ طلب مرتجع يحتاج موافقتك"
-	if (kind === "returned") return fromCallCenter ? "↩ مرتجع من الكول سنتر" : "↩ مرتجع — وقّف التحضير"
-	return fromCallCenter ? "❌ إلغاء من الكول سنتر" : "❌ إلغاء — وقّف التحضير"
+	if (kind === "returned") return fromCallCenter ? "↩ مرتجع من الكول سنتر" : "↩ مرتجع — أوقفوا التحضير"
+	return fromCallCenter ? "❌ إلغاء من الكول سنتر" : "❌ إلغاء — أوقفوا التحضير"
 }

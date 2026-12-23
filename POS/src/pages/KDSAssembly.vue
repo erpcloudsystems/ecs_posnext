@@ -4,7 +4,7 @@
     <!-- Branch selector -->
     <div v-if="!selectedBranch" class="flex flex-col items-center justify-center min-h-screen gap-8 p-8">
       <h1 class="text-4xl font-bold">Kitchen Display — Assembly</h1>
-      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">اليوزر دا مش مربوط بمطبخ أي فرع. يتضاف من KDS Settings ← Screen Users.</p>
+      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">هذا المستخدم غير مرتبط بمطبخ أي فرع. يُضاف من KDS Settings ← Screen Users.</p>
       <p v-else class="text-gray-400 text-xl">Select a branch for this screen</p>
       <div class="grid gap-4 w-full max-w-md">
         <button
@@ -237,7 +237,7 @@
                     <svg v-if="isItemChecked(order, group)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
                   </button>
                   <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="group.is_cancelled || order.status === 'Returned' ? 'text-red-400 line-through' : { 'text-neutral-500 line-through': isItemChecked(order, group) }">
-                    <span v-if="group.done_before" class="inline-block bg-neutral-500 text-white text-xs font-black px-1.5 py-0.5 rounded ml-1 align-middle no-underline">اتحضر</span><span v-else-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span><span v-if="group.is_cancelled" class="inline-block bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">CANCELLED</span>{{ group.item_name }}
+                    <span v-if="group.done_before" class="inline-block bg-neutral-500 text-white text-xs font-black px-1.5 py-0.5 rounded ml-1 align-middle no-underline">تم تحضيره</span><span v-else-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span><span v-if="group.is_cancelled" class="inline-block bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">CANCELLED</span>{{ group.item_name }}
                   </span>
                   <span class="text-2xl font-black text-yellow-300 shrink-0">×{{ fmtQty(group.qty) }}</span>
                 </div>
