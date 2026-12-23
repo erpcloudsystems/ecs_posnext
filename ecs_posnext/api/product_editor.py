@@ -45,6 +45,19 @@ def _next_in_series(item_group):
 
 
 @frappe.whitelist()
+def get_default_uom():
+	"""The stock unit a new item opens with: what the Item form uses, when that unit is enabled."""
+	require_feature("product_editor")
+	for uom in (
+		frappe.get_meta("Item").get_field("stock_uom").default,
+		frappe.db.get_single_value("Stock Settings", "stock_uom"),
+	):
+		if uom and frappe.db.get_value("UOM", uom, "enabled"):
+			return uom
+	return ""
+
+
+@frappe.whitelist()
 def get_items_state(item_codes):
 	"""{item: {disabled, stock, recipe}} for the options of a combo. An item that is not here does
 	not exist. `recipe`: selling it takes something out of stock."""

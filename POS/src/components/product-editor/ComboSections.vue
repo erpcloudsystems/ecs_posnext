@@ -33,7 +33,7 @@
 						<button @click="require(sec, false)" :aria-pressed="!sec.is_required" class="px-3 h-9 font-semibold border-s border-gray-300" :class="!sec.is_required ? 'bg-[#1a1a2e] text-white' : 'bg-white hover:bg-gray-50'">{{ __("Optional") }}</button>
 					</div>
 					<label v-if="sec.is_required && sec.max_qty > 1" class="flex items-center gap-2">{{ __("At least") }}<input v-model.number="sec.min_qty" type="number" min="1" dir="ltr" class="num w-16"/></label>
-					<label class="flex items-center gap-2">{{ __("At most") }}<input v-model.number="sec.max_qty" type="number" min="1" dir="ltr" class="num w-16"/></label>
+					<label class="flex items-center gap-2">{{ __("At most") }}<input v-model.number="sec.max_qty" @change="keepOrder(sec)" type="number" min="1" dir="ltr" class="num w-16"/></label>
 				</div>
 
 				<div class="space-y-2">
@@ -158,6 +158,12 @@ function move(list, index, step) {
 function require(section, on) {
 	section.is_required = on
 	if (on && !(section.min_qty > 0)) section.min_qty = 1
+}
+
+// "At least" is hidden when one is the most, so it must not stay higher than what is seen
+function keepOrder(section) {
+	section.max_qty = Math.max(Math.floor(Number(section.max_qty)) || 1, 1)
+	if (section.min_qty > section.max_qty) section.min_qty = section.max_qty
 }
 
 const codesOf = (section) => section.options.map((o) => o.item_code)

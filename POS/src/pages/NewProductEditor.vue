@@ -181,7 +181,7 @@
 						<label class="block"><span class="form-lbl">{{ __("Item Code") }}<template v-if="!isEditing"> *</template></span><input v-model="product.item_code" :disabled="isEditing" type="text" class="form-input" dir="ltr"/></label>
 						<label v-if="classifications.length" class="block"><span class="form-lbl">{{ __("Classification") }}</span><select v-model="product.custom_item_classification" class="form-input"><option value=""></option><option v-for="cl in classifications" :key="cl.name" :value="cl.name">{{ cl.name }}</option></select></label>
 						<label v-if="kdsStations.length" class="block"><span class="form-lbl">{{ __("Kitchen Station") }}</span><select v-model="product.kds_station" class="form-input"><option value=""></option><option v-for="st in kdsStations" :key="st.name" :value="st.name">{{ st.name }}</option></select></label>
-						<label v-if="!isVariantTemplate" class="block"><span class="form-lbl">{{ __("Stock Unit") }}</span><select v-model="product.stock_uom" :disabled="isEditing" class="form-input"><option v-for="u in uoms" :key="u.name" :value="u.name">{{ u.name }}</option></select></label>
+						<label v-if="!isVariantTemplate" class="block"><span class="form-lbl">{{ __("Stock Unit") }}</span><select v-model="product.stock_uom" :disabled="isEditing" class="form-input"><option v-if="product.stock_uom && !uoms.some((u) => u.name === product.stock_uom)" :value="product.stock_uom">{{ product.stock_uom }}</option><option v-for="u in uoms" :key="u.name" :value="u.name">{{ u.name }}</option></select></label>
 						<div class="space-y-3 pt-1">
 							<label v-if="product.product_type==='standard' && !hasVariants" class="flex items-start gap-2.5 text-sm text-gray-900" :class="isEditing ? 'opacity-70' : 'cursor-pointer'"><input v-model="product.is_stock_item" :disabled="isEditing" type="checkbox" class="toggle-cb"/>{{ __("Stock item: counted and received in the warehouse") }}</label>
 							<label class="flex items-start gap-2.5 text-sm text-gray-900 cursor-pointer"><input v-model="product.custom_fast_sell" type="checkbox" class="toggle-cb"/>{{ __("Quick Sale") }}</label>
@@ -702,6 +702,7 @@ const rawMaterialOptions = computed(() => rawMaterials.value.map((rm) => ({
 	subtitle: rm.item_code,
 })))
 const uoms = ref([])
+let defaultUom = ""
 
 const showNewVariantDialog = ref(false)
 const newVariantSelections = reactive({})
@@ -1004,7 +1005,7 @@ function resetEditor() {
 	product.item_group = ""; product.standard_rate = 0; product.image = ""
 	product.product_type = "standard"; product.custom_fast_sell = false
 	product.custom_item_name_english = ""; product.custom_item_classification = ""; product.kds_station = ""
-	product.disabled = false; product.is_stock_item = false; product.stock_uom = "Unit"; product.ask_choices = true
+	product.disabled = false; product.is_stock_item = false; product.stock_uom = ""; product.ask_choices = true
 	recipeRows.value = []; itemInfo.value = {}; saved = false; suggestedCode = ""; codeFamilies.value = []; codeFamily.value = ""; loadedItem = null; loadedState.value = null
 	review.show = false
 	product.attributes = []; product.variants = []; product.sections = []
@@ -1295,8 +1296,9 @@ async function loadRawMaterials() {
 }
 
 async function loadUOMs() {
-	const res = await frappeCall({ method: "frappe.client.get_list", args: { doctype: "UOM", fields: ["name"], limit_page_length: 0 } })
+	const res = await frappeCall({ method: "frappe.client.get_list", args: { doctype: "UOM", fields: ["name"], filters: { enabled: 1 }, limit_page_length: 0 } })
 	uoms.value = res.message || []
+	defaultUom = (await call("ecs_posnext.api.product_editor.get_default_uom").catch(() => "")) || uoms.value[0]?.name || ""
 }
 
 async function loadExistingBundle() {
@@ -1406,7 +1408,7 @@ async function loadData() {
 				await loadProduct(route.query.copy)
 				await turnIntoCopy()
 			}
-			if (!uoms.value.some((u) => u.name === product.stock_uom)) product.stock_uom = uoms.value[0]?.name || ""
+			if (!uoms.value.some((u) => u.name === product.stock_uom)) product.stock_uom = defaultUom || ""
 			addPriceRows()
 		} else {
 			mode.value = "list"
@@ -1832,7 +1834,7 @@ async function saveStandardWithVariants() {
 			custom_item_name_arabic: product.custom_item_name_arabic, item_group: product.item_group,
 			image: product.image, custom_item_name_english: product.custom_item_name_english,
 			custom_fast_sell: product.custom_fast_sell, has_variants: 1, is_stock_item: 0,
-			stock_uom: "Unit", include_item_in_manufacturing: 0,
+			stock_uom: product.stock_uom || defaultUom, include_item_in_manufacturing: 0,
 			attributes: product.attributes.map((a) => ({ attribute: a.attribute })),
 			custom_addons: product.addons.filter((a) => a.item_code),
 			custom_addons_label: product.addons_label || "",
