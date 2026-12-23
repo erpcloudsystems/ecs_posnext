@@ -37,11 +37,17 @@ def get_waiting():
 	waiting = _orders(mine)
 	since = _since()
 	waiting += _failed_deliveries(None if oversees else branch, since)
-	waiting += _requests("return", "Delivery Return Request", None if oversees or is_call_center else branch, since)
 	all_branches = is_call_center or bool({"System Manager", "POSNext Operations Manager"} & roles)
-	waiting += _requests("branch_return", "Branch Return Approval", None if all_branches else branch, since)
-	waiting += _requests("customer", "Customer Status Request", None if is_call_center else branch, since)
-	waiting += _requests("coupon", "Compensation Coupon Request", None if is_call_center else branch, since)
+	center = None if is_call_center else branch
+	# A request counts only for a user who may approve it (POS Feature Access)
+	for feature, kind, doctype, scope in (
+		("call_center_return_approval", "return", "Delivery Return Request", None if oversees else center),
+		("branch_return_approval", "branch_return", "Branch Return Approval", None if all_branches else branch),
+		("customer_status_approval", "customer", "Customer Status Request", center),
+		("coupon_approval", "coupon", "Compensation Coupon Request", center),
+	):
+		if has_feature_access(feature):
+			waiting += _requests(kind, doctype, scope, since)
 	return waiting
 
 

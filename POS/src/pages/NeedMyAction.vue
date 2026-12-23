@@ -188,8 +188,11 @@
 							<div class="text-xs text-gray-400 mt-1">{{ __('By') }}: {{ r.requested_by }}</div>
 						</div>
 						<div class="px-4 py-3 border-t border-gray-100 flex items-center gap-2 bg-gray-50">
-							<button @click="rejectStatusRequest(r)" :disabled="statusBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
-							<button @click="approveStatusRequest(r)" :disabled="statusBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ __("Approve") }}</button>
+							<template v-if="mayApprove.customer">
+								<button @click="rejectStatusRequest(r)" :disabled="statusBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
+								<button @click="approveStatusRequest(r)" :disabled="statusBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ __("Approve") }}</button>
+							</template>
+							<span v-else class="text-xs text-gray-500">{{ __("Waiting for a user who may approve it") }}</span>
 						</div>
 					</div>
 				</div>
@@ -233,14 +236,17 @@
 							<div class="text-xs text-gray-400">{{ __('By') }}: {{ r.requested_by }}</div>
 						</div>
 						<div class="px-4 py-3 border-t border-gray-100 flex items-center gap-2 bg-gray-50">
-							<button @click="rejectCouponRequest(r)" :disabled="couponBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
-							<button @click="approveCouponRequest(r)" :disabled="couponBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ __("Approve") }}</button>
+							<template v-if="mayApprove.coupon">
+								<button @click="rejectCouponRequest(r)" :disabled="couponBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
+								<button @click="approveCouponRequest(r)" :disabled="couponBusy === r.name" class="flex-1 px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ __("Approve") }}</button>
+							</template>
+							<span v-else class="text-xs text-gray-500">{{ __("Waiting for a user who may approve it") }}</span>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			<!-- Delivery Return Requests (Call Center Manager / Deputy approval) -->
+			<!-- Delivery Return Requests -->
 			<div v-if="filteredReturnRequests.length" class="mb-8">
 				<div class="flex items-center gap-2 mb-4">
 					<span class="w-3 h-3 rounded-full bg-red-500 animate-pulse"></span>
@@ -279,8 +285,11 @@
 							<button @click="viewOrder(r.sales_invoice)" :title="__('View')" :aria-label="__('View')" class="p-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
 								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
 							</button>
-							<button @click="rejectReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
-							<button @click="approveReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ returnBusy === r.name ? __("…") : __("Approve") }}</button>
+							<template v-if="mayApprove.return">
+								<button @click="rejectReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
+								<button @click="approveReturnRequest(r)" :disabled="returnBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ returnBusy === r.name ? __("…") : __("Approve") }}</button>
+							</template>
+							<span v-else class="text-xs text-gray-500">{{ __("Waiting for a user who may approve it") }}</span>
 						</div>
 					</div>
 				</div>
@@ -317,8 +326,11 @@
 							<button @click="viewOrder(r.sales_invoice)" :title="__('View')" :aria-label="__('View')" class="p-2 text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-xl transition-colors">
 								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
 							</button>
-							<button @click="rejectBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
-							<button @click="approveBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ branchBusy === r.name ? __("…") : __("Approve Return") }}</button>
+							<template v-if="mayApprove.branchReturn">
+								<button @click="rejectBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-100 disabled:opacity-50">{{ __("Reject") }}</button>
+								<button @click="approveBranchReturn(r)" :disabled="branchBusy === r.name" class="px-3 py-2 text-sm font-bold text-white bg-green-600 rounded-xl hover:bg-green-700 disabled:opacity-50">{{ branchBusy === r.name ? __("…") : __("Approve Return") }}</button>
+							</template>
+							<span v-else class="text-xs text-gray-500">{{ __("Waiting for a user who may approve it") }}</span>
 						</div>
 					</div>
 				</div>
@@ -791,6 +803,7 @@ import { usePOSSettingsStore } from "@/stores/posSettings"
 import { usePOSSyncStore } from "@/stores/posSync"
 import { useItemSearchStore } from "@/stores/itemSearch"
 import { useStockStore } from "@/stores/stock"
+import { useBootstrapStore } from "@/stores/bootstrap"
 import { useToast } from "@/composables/useToast"
 import PaymentDialog from "@/components/sale/PaymentDialog.vue"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
@@ -885,6 +898,15 @@ const pendingCancellationArgs = ref(null)
 
 // Actions
 const goBack = () => router.push("/")
+
+// Who may approve each kind of request is set in POS Feature Access; the server checks the same.
+const bootstrapStore = useBootstrapStore()
+const mayApprove = computed(() => ({
+	return: bootstrapStore.hasFeature("call_center_return_approval"),
+	branchReturn: bootstrapStore.hasFeature("branch_return_approval"),
+	coupon: bootstrapStore.hasFeature("coupon_approval"),
+	customer: bootstrapStore.hasFeature("customer_status_approval"),
+}))
 
 const openRejectDialog = (order) => {
 	rejectDialog.value = { show: true, order, reason: "", loading: false }
@@ -1833,7 +1855,10 @@ const formatTimeAgo = (dateStr, timeStr) => {
 // Total number of items currently awaiting the cashier's action.
 const pendingCount = computed(
 	() =>
-		orders.value.length + failedDeliveries.value.length + statusRequests.value.length + returnRequests.value.length,
+		orders.value.length +
+		failedDeliveries.value.length +
+		(mayApprove.value.customer ? statusRequests.value.length : 0) +
+		(mayApprove.value.return ? returnRequests.value.length : 0),
 )
 
 function playNewActionSound() {

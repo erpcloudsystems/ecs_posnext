@@ -4,8 +4,8 @@ Delivery Return Requests.
 
 A dispatcher raises a return request against an undispatched Delivery / Talabat
 order from the dispatch board. The request is created as Pending and shown on the
-Need My Action page, where a Call Center Manager / Deputy approves it — which
-creates a Sales Return (credit note) reversing the original invoice — or rejects it.
+Need My Action page, where a user allowed by POS Feature Access
+("call_center_return_approval") approves it — which creates a Sales Return (credit note) reversing the original invoice — or rejects it.
 
 Mirrors the Customer Status Request flow (request -> Need My Action -> approve/reject).
 """
@@ -18,6 +18,7 @@ from frappe.utils import cint, flt
 
 from ecs_posnext.api.order_chain import order_chain_root
 from ecs_posnext.api import manager_approval as approval
+from ecs_posnext.api.feature_access import require_feature
 
 # The reasons POS Return Reason starts with, and the list used while it is empty
 RETURN_REASON_TYPES = (
@@ -37,9 +38,6 @@ def _publish_change():
 	frappe.publish_realtime("dispatch_desk_refresh", {"source": "return_request"}, after_commit=True)
 
 
-APPROVER_ROLES = ("System Manager", "Call center manager", "Deputy Call Center Manager")
-
-
 @frappe.whitelist()
 def get_return_reasons():
 	"""Enabled return reasons, in their order (POS Return Reason, edited from the Desk)."""
@@ -55,14 +53,7 @@ def get_return_reasons():
 
 
 def _require_approver():
-	user = frappe.session.user
-	if user == "Administrator":
-		return
-	if not set(APPROVER_ROLES) & set(frappe.get_roles(user)):
-		frappe.throw(
-			_("Only a Call Center Manager / Deputy can approve return requests."),
-			frappe.PermissionError,
-		)
+	require_feature("call_center_return_approval", _("You are not permitted to approve return requests."))
 
 
 @frappe.whitelist()

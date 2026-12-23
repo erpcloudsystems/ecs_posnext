@@ -10,15 +10,11 @@ approves it (which applies the change to the Customer) or rejects it.
 import frappe
 from frappe import _
 
-APPROVER_ROLES = ("System Manager", "Bransh Manager", "Deputy Call Center Manager")
+from ecs_posnext.api.feature_access import require_feature
 
 
 def _require_approver():
-	user = frappe.session.user
-	if user == "Administrator":
-		return
-	if not set(APPROVER_ROLES) & set(frappe.get_roles(user)):
-		frappe.throw(_("You are not permitted to approve customer status requests."), frappe.PermissionError)
+	require_feature("customer_status_approval", _("You are not permitted to approve customer status requests."))
 
 
 @frappe.whitelist()

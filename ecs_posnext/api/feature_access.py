@@ -43,6 +43,26 @@ DEFAULT_FEATURES = {
             "POSNext Operations Manager",
         ],
     },
+    "call_center_return_approval": {
+        "title": "Call Center Return Approval",
+        "description": "Approve or reject the return requests that branches send to the Call Center.",
+        "roles": ["Call center manager", "Deputy Call Center Manager"],
+    },
+    "branch_return_approval": {
+        "title": "Branch Return Approval",
+        "description": "Approve or reject a branch return made after the time the kitchen allows.",
+        "roles": ["POSNext Branch Manager", "Bransh Manager"],
+    },
+    "coupon_approval": {
+        "title": "Coupon Approval",
+        "description": "Approve or reject the compensation coupons asked for from Complaints.",
+        "roles": ["Call center manager", "Deputy Call Center Manager"],
+    },
+    "customer_status_approval": {
+        "title": "Customer Status Approval",
+        "description": "Approve or reject a request to make a customer VIP or blacklisted.",
+        "roles": ["Bransh Manager", "Deputy Call Center Manager"],
+    },
 }
 
 ALWAYS_ALLOWED = ("System Manager", "POSNext Administrator")
@@ -69,9 +89,9 @@ def has_feature_access(feature, user=None):
     return bool(roles & (_allowed_roles(feature) | set(ALWAYS_ALLOWED)))
 
 
-def require_feature(feature):
+def require_feature(feature, message=None):
     if not has_feature_access(feature):
-        frappe.throw(_("You are not allowed to use this feature."), frappe.PermissionError)
+        frappe.throw(message or _("You are not allowed to use this feature."), frappe.PermissionError)
 
 
 def features_for_user(user=None):
@@ -97,9 +117,6 @@ _OTHER_FEATURES = [
     ("kds_stations", "Kitchen Stations"),
     ("kds_assembly", "Assembly"),
     ("kds_totals", "KDS Totals"),
-    ("branch_return_approval", "Branch Return Approval"),
-    ("call_center_return_approval", "Call Center Return Approval"),
-    ("coupon_approval", "Coupon Approval"),
 ]
 
 

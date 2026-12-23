@@ -15,18 +15,11 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 from ecs_posnext.api import manager_approval as approval
-
-APPROVER_ROLES = ("System Manager", "POSNext Branch Manager", "Bransh Manager")
+from ecs_posnext.api.feature_access import require_feature
 
 
 def _require_approver():
-	user = frappe.session.user
-	if user == "Administrator":
-		return
-	if not set(APPROVER_ROLES) & set(frappe.get_roles(user)):
-		frappe.throw(
-			_("Only a Branch Manager can approve return approvals."), frappe.PermissionError
-		)
+	require_feature("branch_return_approval", _("You are not permitted to approve branch returns."))
 
 
 @frappe.whitelist()

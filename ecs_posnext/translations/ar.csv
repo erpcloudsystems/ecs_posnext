@@ -2364,3 +2364,12 @@ Payment method change,تغيير طريقة الدفع
 Payment method change of order {0},تغيير طريقة دفع الطلب {0}
 Payment method change of {0}: was {1} on {2},تغيير طريقة دفع {0}: كانت {1} في {2}
 Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الدفع: {2} ← {3}.
+"Waiting for a user who may approve it","في انتظار موافقة مستخدم مصرح له",""
+"You are not permitted to approve return requests.","ليست لديك صلاحية الموافقة على طلبات المرتجع.",""
+"You are not permitted to approve branch returns.","ليست لديك صلاحية الموافقة على مرتجعات الفرع.",""
+"You are not permitted to approve compensation coupons.","ليست لديك صلاحية الموافقة على كوبونات التعويض.",""
+"You are not permitted to approve customer status requests.","ليست لديك صلاحية الموافقة على طلبات حالة العميل.",""
+"Call Center Return Approval","الموافقة على مرتجعات الكول سنتر",""
+"Branch Return Approval","الموافقة على مرتجعات الفرع",""
+"Coupon Approval","الموافقة على الكوبونات",""
+"Customer Status Approval","الموافقة على حالة العميل",""

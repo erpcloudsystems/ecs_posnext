@@ -1349,15 +1349,10 @@ def get_daily_complaints_report(report_date=None):
 # journal entry) — or rejects it, creating nothing.
 # ---------------------------------------------------------------------------
 
-COUPON_APPROVER_ROLES = ("System Manager", "Call center manager", "Deputy Call Center Manager")
-
-
 def _require_coupon_approver():
-    user = frappe.session.user
-    if user == "Administrator":
-        return
-    if not set(COUPON_APPROVER_ROLES) & set(frappe.get_roles(user)):
-        frappe.throw(_("You are not permitted to approve compensation coupons."), frappe.PermissionError)
+    from ecs_posnext.api.feature_access import require_feature
+
+    require_feature("coupon_approval", _("You are not permitted to approve compensation coupons."))
 
 
 def _publish_coupon_request_changed(action, branch=None):
