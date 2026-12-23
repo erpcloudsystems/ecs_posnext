@@ -13,9 +13,10 @@ frappe.ui.form.on("POS Opening Shift", {
       frm.set_value("user", frappe.session.user);
     }
     frm.set_query("user", function (doc) {
+      if (!doc.pos_profile) return {};
       return {
         query:
-          "ecs_posnext.ecs_posnext.doctype.pos_closing_shift.pos_closing_shift.get_cashiers",
+          "ecs_posnext.pos_next.doctype.pos_closing_shift.pos_closing_shift.get_cashiers",
         filters: { parent: doc.pos_profile },
       };
     });
