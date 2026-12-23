@@ -12,6 +12,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from ecs_posnext.api.feature_access import require_feature
+from ecs_posnext.api.stock_units import stock_factor
 
 
 @frappe.whitelist()
@@ -247,10 +248,11 @@ def check_item(item):
 			if row.disabled or not row.is_stock_item:
 				warnings.append(_("Recipe: {0} is disabled or is not a stock item.").format(row.item_name))
 			elif row.uom and row.stock_uom and row.uom != row.stock_uom:
-				# The sale takes the number as it is out of stock, in the stock unit
+				# Show what the sale takes. A unit without a conversion is taken as the stock unit
+				out = flt(flt(row.qty) * stock_factor(row.item_code, row.uom), 6)
 				warnings.append(
 					_("Recipe: {0} is written in {1}, but {2} is what leaves the stock.").format(
-						row.item_name, row.uom, f"{flt(row.qty):g} {row.stock_uom}"
+						row.item_name, row.uom, f"{out:g} {row.stock_uom}"
 					)
 				)
 			if flt(row.qty) <= 0:

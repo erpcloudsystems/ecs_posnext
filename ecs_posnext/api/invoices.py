@@ -1559,7 +1559,10 @@ def _prepare_invoice_doc(data):
     # are expanded as well). Every occurrence is expanded, so the same bundle in
     # two lines or two combos is deducted twice; depth only guards against cycles.
     if hasattr(invoice_doc, "packed_items") and invoice_doc.packed_items:
-        _queue = [(p, 0) for p in invoice_doc.packed_items]
+        from ecs_posnext.api.stock_units import in_stock_unit
+
+        # A recipe may say 1 box of an item kept in pieces: what leaves the stock is the pieces
+        _queue = [(in_stock_unit(p), 0) for p in invoice_doc.packed_items]
         while _queue:
             p, depth = _queue.pop(0)
             if depth >= 10:
@@ -1582,7 +1585,7 @@ def _prepare_invoice_doc(data):
                     "conversion_factor": 1.0,
                     "rate": 0,
                 })
-                _queue.append((row, depth + 1))
+                _queue.append((in_stock_unit(row), depth + 1))
 
     pos_profile_doc = None
     if pos_profile:

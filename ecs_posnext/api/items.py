@@ -1244,7 +1244,8 @@ def _calculate_product_bundle_availability_bulk(bundle_codes, warehouse):
 		.select(
 			pb.new_item_code.as_("bundle_code"),
 			pbi.item_code.as_("component_code"),
-			pbi.qty.as_("required_qty")
+			pbi.qty.as_("required_qty"),
+			pbi.uom
 		)
 		.where(pb.new_item_code.isin(bundle_codes))
 		.run(as_dict=True)
@@ -1253,6 +1254,7 @@ def _calculate_product_bundle_availability_bulk(bundle_codes, warehouse):
 	if not bundle_components:
 		# No bundle definitions found - items are not configured as bundles
 		return {}
+	_required_in_stock_units(bundle_components)
 
 	# ===========================================================================
 	# STEP 2: Extract Unique Component Codes
@@ -1429,6 +1431,14 @@ def _calculate_combo_availability_bulk(item_codes, warehouse):
     return result
 
 
+def _required_in_stock_units(components):
+	"""A recipe can be written in another unit than the stock it is compared with."""
+	from ecs_posnext.api.stock_units import stock_factor
+
+	for c in components:
+		c["required_qty"] = flt(c["required_qty"]) * stock_factor(c.get("component_code") or c.get("item_code"), c.get("uom"))
+
+
 def _calculate_bundle_availability_bulk(bundle_codes, warehouse):
     """Product Bundles and POS combos (Item.combo_components) in one availability map."""
     result = _calculate_product_bundle_availability_bulk(bundle_codes, warehouse)
@@ -1468,7 +1478,8 @@ def _get_bundle_warehouse_availability_bulk(bundle_codes, warehouses):
 		.select(
 			pb.new_item_code.as_("bundle_code"),
 			pbi.item_code.as_("component_code"),
-			pbi.qty.as_("required_qty")
+			pbi.qty.as_("required_qty"),
+			pbi.uom
 		)
 		.where(pb.new_item_code.isin(bundle_codes))
 		.run(as_dict=True)
@@ -1476,6 +1487,7 @@ def _get_bundle_warehouse_availability_bulk(bundle_codes, warehouses):
 	
 	if not bundle_components:
 		return {}
+	_required_in_stock_units(bundle_components)
 
 	component_codes = list(set(c["component_code"] for c in bundle_components))
 	warehouse_resolution_map = {}
@@ -2711,6 +2723,9 @@ def get_product_bundle_availability(item_code, warehouse):
 
 		if not components:
 			return {"available_qty": 0, "components": []}
+		_required_in_stock_units(components)
+		for comp in components:
+			comp["uom"] = frappe.get_cached_value("Item", comp["item_code"], "stock_uom") or comp["uom"]
 
 		# Get warehouses (support group warehouses)
 		warehouses = [warehouse]

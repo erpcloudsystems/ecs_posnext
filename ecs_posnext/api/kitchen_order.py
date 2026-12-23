@@ -99,9 +99,12 @@ def _stock_of_content(pick, qty):
 
     The same walk as the sale (_picked_packed_rows, then each recipe down to its stock items)."""
     from ecs_posnext.api.invoices import _get_bundle_for, _picked_packed_rows
+    from ecs_posnext.api.stock_units import stock_factor
 
     out = {}
-    queue = [(code, amount, 0) for code, amount, _uom in _picked_packed_rows([pick], qty)]
+    queue = [
+        (code, amount * stock_factor(code, uom), 0) for code, amount, uom in _picked_packed_rows([pick], qty)
+    ]
     while queue:
         code, amount, depth = queue.pop()
         if frappe.get_cached_value("Item", code, "is_stock_item"):
@@ -109,7 +112,7 @@ def _stock_of_content(pick, qty):
         bundle = _get_bundle_for(code) if depth < 10 else None
         if bundle:
             for b in frappe.get_cached_doc("Product Bundle", bundle).items:
-                queue.append((b.item_code, flt(b.qty) * amount, depth + 1))
+                queue.append((b.item_code, flt(b.qty) * stock_factor(b.item_code, b.uom) * amount, depth + 1))
     return out
 
 
