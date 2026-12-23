@@ -587,48 +587,16 @@
 			</div>
 		</div>
 
-		<!-- Order Details Dialog -->
-		<teleport to="body">
-			<div v-if="viewedOrder" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="viewedOrder = null">
-				<div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-					<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-						<div class="flex items-center gap-3">
-							<h3 class="text-xl font-bold text-gray-900">{{ viewedOrder.custom_number_order || viewedOrder.name }}</h3>
-							<span :class="getStatusClasses(rowStatus(viewedOrder))" class="px-2.5 py-0.5 rounded-full text-sm font-medium">{{ __(rowStatus(viewedOrder)) }}</span>
-						</div>
-						<button @click="viewedOrder = null" :aria-label="__('Close')" class="p-1 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100">
-							<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-							</svg>
-						</button>
-					</div>
-					<div class="p-6 overflow-auto text-base text-gray-900">
-						<div class="font-semibold">{{ viewedOrder.customer_name || viewedOrder.customer }}</div>
-						<div v-if="viewedOrder.mobile_no || viewedOrder.other_mobile_no" dir="ltr" class="text-start">{{ [viewedOrder.mobile_no, viewedOrder.other_mobile_no].filter(Boolean).join(" / ") }}</div>
-						<div class="text-gray-700">
-							{{ [__(viewedOrder.custom_order_type || ""), viewedOrder.branch, viewedOrder.posting_date].filter(Boolean).join(" · ") }}
-							<template v-if="viewedOrder.driver"> · {{ getDriverDisplayName(viewedOrder.driver) }}</template>
-						</div>
-						<div v-for="inv in [viewedOrder, ...(viewedOrder.supplements || [])]" :key="inv.name" class="mt-4 pt-3 border-t border-gray-200">
-							<div v-if="inv !== viewedOrder" class="mb-1 font-semibold text-indigo-700">{{ __("Addition") }} {{ inv.custom_number_order }}</div>
-							<div v-for="(item, idx) in inv.items" :key="idx" class="flex items-start justify-between gap-4 py-1.5">
-								<div class="min-w-0">
-									{{ item.item_name }} × {{ item.qty }}
-									<span v-if="returnedQty(inv, idx)" class="ms-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-sm font-semibold">{{ __("Returned") }}: {{ returnedQty(inv, idx) }}</span>
-									<ComboComponentsTree :components="item.custom_selected_components" class="mt-0.5" />
-								</div>
-								<div class="font-medium">{{ formatNumber(item.amount) }}</div>
-							</div>
-						</div>
-						<div class="mt-4 pt-3 border-t border-gray-200 space-y-1">
-							<div v-if="returnedTotal(viewedOrder) > 0" class="flex justify-between text-amber-800"><span>{{ __("Returned") }}</span><span>{{ formatNumber(returnedTotal(viewedOrder)) }}</span></div>
-							<div class="flex justify-between text-lg font-bold"><span>{{ __("Total") }}</span><span>{{ formatNumber(grossTotal(viewedOrder) - returnedTotal(viewedOrder)) }}</span></div>
-							<div v-if="amountDue(viewedOrder) > 0" class="flex justify-between font-semibold text-red-600"><span>{{ __("Outstanding") }}</span><span>{{ formatNumber(amountDue(viewedOrder)) }}</span></div>
-						</div>
-					</div>
-				</div>
-			</div>
+		<OrderDetailsDialog
+			v-if="viewedOrder"
+			:order="viewedOrder"
+			:status="rowStatus(viewedOrder)"
+			:status-class="getStatusClasses(rowStatus(viewedOrder))"
+			:driver="viewedOrder.driver ? getDriverDisplayName(viewedOrder.driver) : ''"
+			@close="viewedOrder = null"
+		/>
 
+		<teleport to="body">
 			<!-- Payment Dialog -->
 			<div v-if="showPaymentDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="closePaymentDialog">
 				<div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
@@ -1151,6 +1119,8 @@
 </template>
 
 <script setup>
+import OrderDetailsDialog from "@/components/sale/OrderDetailsDialog.vue"
+import { amountDue, grossTotal, returnedQty, returnedTotal } from "@/utils/orderSummary"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { isForThisDevice } from "@/composables/useBranchScope"
 import ComboComponentsTree from "@/components/common/ComboComponentsTree.vue"
@@ -1498,24 +1468,9 @@ const groupedOrders = computed(() => orders.value.filter((o) => !o._attached))
 const filteredOrders = groupedOrders
 const paginatedOrders = groupedOrders
 
-const sumOfOrder = (order, field) =>
-	[order, ...(order.supplements || [])].reduce((sum, inv) => sum + (parseFloat(inv[field]) || 0), 0)
-const grossTotal = (order) => sumOfOrder(order, "grand_total")
-const returnedTotal = (order) => sumOfOrder(order, "returned_total")
-
-const amountDue = (order) => order.chain_outstanding ?? order._combined_outstanding ?? order.outstanding_amount
-
 // A paid order whose addition is not paid must not read "Paid" while money is still due
 function rowStatus(order) {
 	return order.display_status === "Paid" && amountDue(order) > 0 ? "Partly Paid" : order.display_status
-}
-
-// How many of this row came back. The server counts per item, so equal rows share the count.
-function returnedQty(inv, idx) {
-	const code = inv.items[idx].item_code
-	let left = (inv.returned_items || []).reduce((sum, r) => sum + (r.item_code === code ? Number(r.qty) : 0), 0)
-	for (const row of inv.items.slice(0, idx)) if (row.item_code === code) left -= Number(row.qty)
-	return Math.max(0, Math.min(Number(inv.items[idx].qty), left))
 }
 
 // The list also refreshes by itself, so it never depends on the live connection alone.
