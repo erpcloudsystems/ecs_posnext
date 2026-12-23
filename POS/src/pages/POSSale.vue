@@ -1323,44 +1323,7 @@ onMounted(async () => {
 			return;
 		}
 
-		if (!shiftStore.currentProfile) return;
-
-		cartStore.posProfile = shiftStore.profileName;
-		cartStore.posOpeningShift = shiftStore.currentShift?.name;
-
-		// Set warehouse context early (synchronous, no API call)
-		if (shiftStore.profileWarehouse) {
-			stockStore.setWarehouse(shiftStore.profileWarehouse);
-		}
-
-		// Fire independent operations in parallel while settings load.
-		// Settings must complete before tax rules, but the rest are independent.
-		const settingsPromise = posSettingsStore.loadSettings(shiftStore.profileName);
-
-		const backgroundOps = Promise.allSettled([
-			(cartStore.resumedInvoiceName || cartStore.parentOrderNumber) ? Promise.resolve() : cartStore.setDefaultCustomer(),
-			offlineStore.isOffline
-				? offlineStore.checkOfflineCacheAvailability()
-				: offlineStore.preloadDataForOffline(shiftStore.currentProfile),
-			draftsStore.updateDraftsCount(),
-		]);
-
-		// Wait for settings (required for tax rules) + all background ops
-		const [settingsResult] = await Promise.allSettled([settingsPromise, backgroundOps]);
-
-		if (settingsResult.status === "rejected") {
-			log.error("Failed to load POS settings:", settingsResult.reason);
-			return;
-		}
-
-		log.info("POS Settings loaded:", {
-			allowPartialPayment: posSettingsStore.allowPartialPayment,
-		});
-
-		// Load tax rules (depends on settings being loaded)
-		await cartStore.loadTaxRules(shiftStore.profileName, posSettingsStore.settings);
-
-		_initializedProfile = shiftStore.profileName;
+		if (shiftStore.currentProfile) await startSelling();
 	}
 });
 
@@ -1647,16 +1610,51 @@ onUnmounted(() => {
 });
 
 // Handlers
+// Everything the sale screen needs once there is an open shift: the same steps when the page loads with a
+// shift and when the shift is opened from the dialog. The default customer (and the lock on it) is one of them.
+async function startSelling() {
+	cartStore.posProfile = shiftStore.profileName;
+	cartStore.posOpeningShift = shiftStore.currentShift?.name;
+
+	// Set warehouse context early (synchronous, no API call)
+	if (shiftStore.profileWarehouse) {
+		stockStore.setWarehouse(shiftStore.profileWarehouse);
+	}
+
+	const settingsPromise = posSettingsStore.loadSettings(shiftStore.profileName);
+	const customerPromise =
+		cartStore.resumedInvoiceName || cartStore.parentOrderNumber ? null : cartStore.setDefaultCustomer();
+
+	// The customers, the invoice history and the draft count are for later use (offline, the drafts button):
+	// they load behind the screen and never keep it waiting.
+	Promise.allSettled([
+		offlineStore.isOffline
+			? offlineStore.checkOfflineCacheAvailability()
+			: offlineStore.preloadDataForOffline(shiftStore.currentProfile),
+		draftsStore.updateDraftsCount(),
+	]);
+
+	try {
+		await settingsPromise;
+	} catch (error) {
+		log.error("Failed to load POS settings:", error);
+		return;
+	}
+
+	log.info("POS Settings loaded:", {
+		allowPartialPayment: posSettingsStore.allowPartialPayment,
+	});
+
+	// Load tax rules (depends on settings being loaded)
+	await cartStore.loadTaxRules(shiftStore.profileName, posSettingsStore.settings);
+	await customerPromise;
+
+	_initializedProfile = shiftStore.profileName;
+}
+
 async function handleShiftOpened() {
 	uiStore.showOpenShiftDialog = false;
-	if (shiftStore.currentProfile) {
-		cartStore.posProfile = shiftStore.profileName;
-		cartStore.posOpeningShift = shiftStore.currentShift?.name;
-		// Load POS Settings first to get tax_inclusive setting
-		await posSettingsStore.loadSettings(shiftStore.profileName);
-		// Load tax rules with tax_inclusive setting
-		await cartStore.loadTaxRules(shiftStore.profileName, posSettingsStore.settings);
-	}
+	if (shiftStore.currentProfile) await startSelling();
 	showSuccess(__("You can now start making sales"));
 }
 
