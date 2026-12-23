@@ -16,6 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
+# The reasons POS Return Reason starts with, and the list used while it is empty
 RETURN_REASON_TYPES = (
 	"رغبة عميل في مرتجع مع توضيح السبب",
 	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
@@ -25,6 +26,20 @@ RETURN_REASON_TYPES = (
 RETURN_HANDLING = ("stock", "wastage")
 
 APPROVER_ROLES = ("System Manager", "Call center manager", "Deputy Call Center Manager")
+
+
+@frappe.whitelist()
+def get_return_reasons():
+	"""Enabled return reasons, in their order (POS Return Reason, edited from the Desk)."""
+	rows = []
+	if frappe.db.exists("DocType", "POS Return Reason"):
+		rows = frappe.get_all(
+			"POS Return Reason",
+			filters={"enabled": 1},
+			fields=["reason", "reason_en"],
+			order_by="sort_order asc, creation asc",
+		)
+	return rows or [{"reason": reason, "reason_en": None} for reason in RETURN_REASON_TYPES]
 
 
 def _require_approver():
@@ -45,12 +60,12 @@ def request_delivery_return(
 ):
 	"""Create (or refresh) a Pending return request for an undispatched order.
 
-	Needs a reason type (one of RETURN_REASON_TYPES), a written explanation, and the
+	Needs a reason type (one of get_return_reasons), a written explanation, and the
 	branch's handling choice (stock / wastage), applied automatically at approval.
 	"""
 	reason_type = (reason_type or "").strip()
 	reason_details = (reason_details or "").strip()
-	if reason_type not in RETURN_REASON_TYPES:
+	if reason_type not in [row["reason"] for row in get_return_reasons()]:
 		frappe.throw(_("Please choose the return reason."))
 	if not reason_details:
 		frappe.throw(_("Please write the explanation of the return reason."))

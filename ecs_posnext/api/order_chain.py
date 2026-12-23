@@ -226,6 +226,8 @@ def return_additions_with_order(doc, method=None):
 		return
 	if doc.flags.get("ignore_addition_return_guard"):
 		return
+	if doc.flags.get("additions_in_request"):
+		return  # the return screen sent its own returns for the additions (order_return)
 
 	original = frappe.get_doc("Sales Invoice", doc.return_against)
 	root = order_chain_root(original.name)

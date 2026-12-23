@@ -1962,3 +1962,22 @@ Payment Method Not Allowed for Talabat,طريقة الدفع غير مسموحة
 "Order {0} was placed by the Call Center, so its return must be approved by the Call Center.","الطلب {0} من الكول سنتر، لذلك يحتاج المرتجع موافقة الكول سنتر.",
 "Call Center Approval Needed","مطلوب موافقة الكول سنتر",
 "The prepared return does not belong to order {0}.","المرتجع المُجهَّز لا يخص الطلب {0}.",
+Loading the order...,جارٍ تحميل الطلب...
+Return order {0},مرتجع الطلب {0}
+Addition,إضافة
+Where do the items go?,إلى أين تذهب الأصناف؟
+Refund to the customer:,يُرد إلى العميل:
+Change,تغيير
+The way it was paid,بطريقة الدفع نفسها
+Customer credit,رصيد للعميل
+"The order is not paid, so nothing is refunded.",الطلب غير مدفوع، لذلك لا يُرد أي مبلغ.
+Items returned: {0}. Only the paid part is refunded.,قيمة الأصناف المرتجعة: {0}. يُرد الجزء المدفوع فقط.
+Returning...,جارٍ الارتجاع...
+Return {0},ارتجاع {0}
+Return without a refund,ارتجاع دون رد مبلغ
+Choose at least one item.,اختر صنفًا واحدًا على الأقل.
+Choose how to refund the customer.,اختر طريقة رد المبلغ إلى العميل.
+Refund delivery fee,رد رسوم التوصيل
+The delivery fee was not paid. It is cancelled when the whole order is returned.,لم تُدفع رسوم التوصيل، وتُلغى عند ارتجاع الطلب كاملًا.
+POS Return Reason,سبب مرتجع نقطة البيع
+English Text,النص الإنجليزي

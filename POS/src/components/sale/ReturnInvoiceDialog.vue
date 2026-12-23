@@ -197,547 +197,87 @@
 		</template>
 	</Dialog>
 
-	<!-- Return Process Modal -->
+	<!-- Return screen: what comes back, where it goes, why, one button with the amount.
+	     The order and its additions are one list; each invoice still gets its own return. -->
 	<Dialog
 		v-model="returnModal.visible"
-		:options="{ title: __('Process Return'), size: '5xl' }"
+		:options="{ title: orderTitle, size: 'xl' }"
 	>
 		<template #body-content>
-			<div class="flex flex-col gap-4">
-				<!-- Invoice Details -->
-				<div v-if="originalInvoice" class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 sm:p-5 border border-blue-100 shadow-sm">
-					<!-- Mobile Layout -->
-					<div class="sm:hidden flex flex-col gap-3">
-						<div class="flex items-start gap-2">
-							<FeatherIcon name="file-text" class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-							<div class="flex-1 min-w-0">
-								<h3 class="text-base font-bold text-gray-900">
-									{{ originalInvoice.name }}
-								</h3>
-								<span :class="['inline-block mt-1 px-2 py-0.5 text-xs font-semibold rounded-full', getInvoiceStatusColor(originalInvoice)]">
-									{{ __(originalInvoice.status) }}
-								</span>
-							</div>
-						</div>
-						<div class="flex flex-col gap-2">
-							<div class="text-start">
-								<p class="text-xs text-gray-500">{{ __('Customer') }}</p>
-								<p class="text-sm font-semibold text-gray-900">{{ originalInvoice.customer_name }}</p>
-							</div>
-							<div class="flex items-center justify-between">
-								<div class="text-start">
-									<p class="text-xs text-gray-500">{{ __('Date') }}</p>
-									<p class="text-sm font-semibold text-gray-900">{{ formatDate(originalInvoice.posting_date) }}</p>
-								</div>
-								<div class="text-end">
-									<p class="text-xs text-gray-500 mb-1">{{ __('Total') }}</p>
-									<p class="text-xl font-bold text-gray-900">
-										{{ formatCurrency(originalInvoice.grand_total) }}
-									</p>
-								</div>
-							</div>
-						</div>
+			<p v-if="loadingOrder" class="py-10 text-center text-sm text-gray-500">{{ __('Loading the order...') }}</p>
+			<div v-else-if="groups.length" class="flex flex-col gap-4 text-start">
+				<!-- 1. What comes back -->
+				<div>
+					<div class="flex items-center justify-between mb-1">
+						<span class="text-sm text-gray-600">{{ groups[0].customer_name }}</span>
+						<Button size="sm" variant="subtle" @click="toggleSelectAll">
+							{{ allSelected ? __('Clear All') : __('Select All') }}
+						</Button>
 					</div>
-
-					<!-- Desktop Layout -->
-					<div class="hidden sm:flex items-start justify-between">
-						<div class="flex-1">
-							<div class="flex items-center gap-2">
-								<FeatherIcon name="file-text" class="w-5 h-5 text-blue-600" />
-								<h3 class="text-base font-bold text-gray-900">
-									{{ originalInvoice.name }}
-								</h3>
-								<span :class="['px-2 py-0.5 text-xs font-semibold rounded-full', getInvoiceStatusColor(originalInvoice)]">
-									{{ __(originalInvoice.status) }}
-								</span>
-							</div>
-							<div class="mt-3 grid grid-cols-2 gap-6">
-								<div class="text-start">
-									<p class="text-xs text-gray-500 mb-1">{{ __('Customer') }}</p>
-									<p class="text-sm font-semibold text-gray-900">{{ originalInvoice.customer_name }}</p>
-								</div>
-								<div class="text-start">
-									<p class="text-xs text-gray-500 mb-1">{{ __('Date') }}</p>
-									<p class="text-sm font-semibold text-gray-900">{{ formatDate(originalInvoice.posting_date) }}</p>
-								</div>
-							</div>
-						</div>
-						<div class="text-end ms-4">
-							<p class="text-xs text-gray-500 mb-1">{{ __('Total Amount') }}</p>
-							<p class="text-2xl font-bold text-gray-900">
-								{{ formatCurrency(originalInvoice.grand_total) }}
-							</p>
-						</div>
-					</div>
-				</div>
-
-				<!-- The order and its additions: each one is returned on its own invoice -->
-				<div v-if="chainInvoices.length" class="mb-4">
-					<p class="text-sm font-medium text-gray-700 mb-2 text-start">{{ __('This order has additions. Choose the invoice to return:') }}</p>
-					<div class="flex flex-wrap gap-2">
-						<button v-for="inv in chainInvoices" :key="inv.name" type="button" :disabled="inv.fully_returned" @click="switchChainInvoice(inv.name)" class="px-3 py-2 rounded-lg border text-sm font-semibold" :class="inv.fully_returned ? 'bg-gray-100 text-gray-400 line-through border-gray-200 cursor-not-allowed' : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'" :style="preparedReturnDoc?.return_against === inv.name ? 'background-color: #2563eb; color: #ffffff; border-color: #2563eb' : ''">
-							{{ inv.custom_number_order || inv.name }}
-							<span class="font-normal">({{ inv.is_addition ? __('Addition') : __('Original') }} - {{ formatCurrency(inv.grand_total) }})</span>
-						</button>
-					</div>
-				</div>
-				<!-- Return Items -->
-				<div v-if="originalInvoice">
-					<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-2">
-						<label class="text-sm font-medium text-gray-700 text-start">
-							{{ __('Select Items to Return') }}
-						</label>
-						<div class="flex gap-2 self-end sm:self-auto">
-							<Button size="sm" variant="subtle" @click="selectAllFilteredItems">
-								<span class="text-xs whitespace-nowrap">{{ __('Select All') }}</span>
-							</Button>
-							<Button size="sm" variant="subtle" @click="deselectAllItems">
-								<span class="text-xs whitespace-nowrap">{{ __('Clear All') }}</span>
-							</Button>
-						</div>
-					</div>
-
-					<!-- Search bar for items (shown when more than 7 items) -->
-					<div v-if="returnItems.length > 7" class="mb-3 relative">
-						<input
-							v-model="itemSearchFilter"
-							type="text"
-							:placeholder="__('Search items by name or code...')"
-							class="w-full px-4 py-2.5 ps-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-						/>
-						<FeatherIcon name="search" class="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-					</div>
-
-					<div class="flex flex-col gap-2 max-h-96 overflow-y-auto pe-2">
+					<template v-for="group in groups" :key="group.name">
 						<div
-							v-for="(item, index) in filteredReturnItems"
-							:key="index"
-							@click="toggleItemSelection(item)"
-							:class="[
-								'bg-white border rounded-lg p-3 transition-all duration-200 cursor-pointer',
-								item.selected
-									? 'border-blue-400 shadow-md bg-blue-50/30'
-									: 'border-gray-200 hover:border-gray-300 hover:shadow-sm'
-							]"
+							v-for="item in group.items"
+							:key="item.name"
+							class="flex items-center gap-3 py-2.5 border-b border-gray-100"
 						>
-							<!-- Desktop Layout -->
-							<div class="hidden sm:flex items-center gap-3">
-								<!-- Checkbox -->
+							<label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
 								<input
 									type="checkbox"
 									v-model="item.selected"
-									@click.stop
-									class="h-4 w-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-500 cursor-pointer"
+									class="h-6 w-6 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
 								/>
-
-								<!-- Item Info -->
-								<div class="flex-1 min-w-0 text-start">
-									<h4 class="text-sm font-bold text-gray-900 truncate">
+								<span class="min-w-0">
+									<span class="block text-base font-semibold text-gray-900">
 										{{ item.item_name }}
-									</h4>
-									<p class="text-xs text-gray-500 mt-0.5">
-										{{ item.item_code }}
-									</p>
-									<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-0.5">
-										{{ __('⚠️ {0} already returned', [item.already_returned]) }}
-									</p>
-								</div>
-
-								<!-- Quantity Controls -->
-								<div class="flex items-center gap-2 bg-gray-50 rounded-lg px-3 py-1.5 border border-gray-200" @click.stop>
-									<span class="text-xs font-medium text-gray-600">{{ __('Return Qty:') }}</span>
-									<div class="flex items-center gap-1.5">
-										<button
-											type="button"
-											@click.stop="decrementReturnQuantity(item)"
-											:disabled="!item.selected || item.return_qty <= 1"
-											class="flex-shrink-0 w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-										>−</button>
-										<input
-											v-model.number="item.return_qty"
-											:max="item.quantity"
-											:disabled="!item.selected"
-											type="number"
-											min="1"
-											step="1"
-											@change="normalizeItemQuantity(item)"
-											@blur="normalizeItemQuantity(item)"
-											class="w-12 px-1 py-1 border border-gray-300 rounded-lg text-sm text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-										/>
-										<button
-											type="button"
-											@click.stop="incrementReturnQuantity(item)"
-											:disabled="!item.selected || item.return_qty >= item.quantity"
-											class="flex-shrink-0 w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-lg transition-colors flex items-center justify-center border border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
-										>+</button>
-									</div>
-									<span class="text-xs font-semibold text-gray-700">{{ __('of {0}', [item.quantity], "item qty") }}</span>
-								</div>
-
-								<!-- Rate & Amount -->
-								<div class="text-center min-w-[100px]">
-									<p class="text-sm font-bold text-gray-900">
-										{{ formatCurrency((item.rate_with_tax || item.rate) * item.return_qty) }}
-									</p>
-									<p class="text-xs text-gray-500 mt-0.5 flex items-center gap-1 flex-wrap justify-center">
-										<span>@ {{ formatCurrency(item.price_list_rate || item.rate) }}/{{ item.uom }}</span>
-										<span v-if="item.discount_per_unit > 0" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">−{{ formatCurrency(item.discount_per_unit) }}</span>
-										<span v-if="item.tax_per_unit > 0 && item.tax_included_in_rate" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">{{ __('incl. {0} tax', [formatCurrency(item.tax_per_unit)]) }}</span>
-										<span v-else-if="item.tax_per_unit > 0" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">+{{ formatCurrency(item.tax_per_unit) }}</span>
-									</p>
-								</div>
-							</div>
-
-							<!-- Mobile Layout -->
-							<div class="sm:hidden flex flex-col gap-3">
-								<!-- Item Header with Checkbox and Name -->
-								<div class="flex items-start gap-3">
-									<input
-										type="checkbox"
-										v-model="item.selected"
-										@click.stop
-										class="h-5 w-5 mt-1 text-blue-600 rounded-md focus:ring-2 focus:ring-blue-500 cursor-pointer flex-shrink-0"
-									/>
-									<div class="flex-1 min-w-0 text-start">
-										<h4 class="text-sm font-semibold text-gray-900 leading-tight">
-											{{ item.item_name }}
-										</h4>
-										<p class="text-xs text-gray-500 mt-1">
-											{{ item.item_code }}
-										</p>
-										<p v-if="item.already_returned > 0" class="text-xs text-amber-600 mt-1">
-											{{ __('⚠️ {0} already returned', [item.already_returned]) }}
-										</p>
-									</div>
-								</div>
-
-								<!-- Quantity Controls -->
-								<div class="flex flex-col gap-2" @click.stop>
-									<div class="flex items-center justify-between">
-										<span class="text-xs font-medium text-gray-600 text-start">{{ __('Return Qty:') }}</span>
-										<span class="text-xs text-gray-500 text-end">{{ __('of {0}', [item.quantity], "item qty") }}</span>
-									</div>
-									<div class="flex items-center gap-2">
-										<button
-											@click.stop="decrementReturnQuantity(item)"
-											:disabled="!item.selected || item.return_qty <= 1"
-											class="flex-1 h-10 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
-										>
-											−
-										</button>
-										<input
-											v-model.number="item.return_qty"
-											:max="item.quantity"
-											:disabled="!item.selected"
-											type="number"
-											min="1"
-											step="1"
-											@change="normalizeItemQuantity(item)"
-											@blur="normalizeItemQuantity(item)"
-											class="w-16 h-10 px-2 border-2 border-gray-300 rounded-lg text-lg text-center font-bold focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-										/>
-										<button
-											@click.stop="incrementReturnQuantity(item)"
-											:disabled="!item.selected || item.return_qty >= item.quantity"
-											class="flex-1 h-10 rounded-lg bg-white border-2 border-gray-300 flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl"
-										>
-											+
-										</button>
-									</div>
-								</div>
-
-								<!-- Price -->
-								<div class="flex items-center justify-between px-1 pt-2 border-t border-gray-100">
-									<span class="text-xs text-gray-600 text-start">{{ __('Amount:') }}</span>
-									<div class="text-end">
-										<p class="text-base font-bold text-gray-900">
-											{{ formatCurrency((item.rate_with_tax || item.rate) * item.return_qty) }}
-										</p>
-										<p class="text-xs text-gray-500 flex items-center gap-1 flex-wrap justify-end">
-											<span>@ {{ formatCurrency(item.price_list_rate || item.rate) }}/{{ item.uom }}</span>
-											<span v-if="item.discount_per_unit > 0" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">−{{ formatCurrency(item.discount_per_unit) }}</span>
-											<span v-if="item.tax_per_unit > 0 && item.tax_included_in_rate" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">{{ __('incl. {0} tax', [formatCurrency(item.tax_per_unit)]) }}</span>
-											<span v-else-if="item.tax_per_unit > 0" class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">+{{ formatCurrency(item.tax_per_unit) }}</span>
-										</p>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-					<p v-if="returnItems.length === 0" class="text-center py-8 text-gray-500">
-						{{ __('No items available for return') }}
-					</p>
-				</div>
-
-				<!-- Payment Methods Selection -->
-				<div v-if="selectedItems.length > 0">
-					<!-- Credit Sale Return Notice -->
-					<div v-if="isOriginalCreditSale" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4 text-start">
-						<h4 class="text-sm font-bold text-amber-900 mb-1">{{ __('Credit Sale Return') }}</h4>
-						<p class="text-xs text-amber-800">
-							{{ __('This invoice was paid on account (credit sale). The return will reverse the accounts receivable balance. No cash refund will be processed.') }}
-						</p>
-					</div>
-
-					<!-- Delivery fee nobody paid: cancelled with the return, nothing to choose -->
-					<div v-if="feeNotCollected" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4">
-						<p class="text-sm font-bold text-amber-900">
-							{{ __('The delivery fee was not paid. It is cancelled when the whole order is returned.') }}
-							({{ formatCurrency(deliveryFee.amount) }})
-						</p>
-					</div>
-
-					<!-- Delivery fee: refunded only when the user chooses to -->
-					<div v-if="canRefundDeliveryFee" class="bg-amber-50 rounded-xl p-4 border border-amber-200 mb-4">
-						<label class="flex items-start gap-3 cursor-pointer">
-							<input
-								type="checkbox"
-								v-model="refundDeliveryFee"
-								class="mt-0.5 w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-							/>
-							<div class="flex-1 text-start">
-								<span class="text-sm font-bold text-amber-900">
-									{{ __('Refund delivery fee') }} ({{ formatCurrency(deliveryFee.amount) }})
+										<span v-if="group.is_addition" class="text-xs font-normal text-gray-500">{{ __('Addition') }}</span>
+									</span>
+									<span class="block text-sm text-gray-500">{{ formatCurrency(lineTotal(item)) }}</span>
 								</span>
-								<p class="text-xs text-amber-700 mt-1">
-									{{ __('Not ticked: the delivery fee is kept and only the items are returned and refunded.') }}
-								</p>
-							</div>
-						</label>
-					</div>
-
-					<!-- Add to Customer Credit Option (only for non-credit sales) -->
-					<div v-if="!isOriginalCreditSale" class="bg-emerald-50 rounded-xl p-4 border border-emerald-200 mb-4">
-						<label class="flex items-start gap-3 cursor-pointer">
-							<input
-								type="checkbox"
-								v-model="addToCustomerCredit"
-								class="mt-0.5 w-5 h-5 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-							/>
-							<div class="flex-1 text-start">
-								<span class="text-sm font-bold text-emerald-900">{{ __('Add to Customer Credit Balance') }}</span>
-								<p class="text-xs text-emerald-700 mt-1">
-									{{ __('Instead of cash refund, add the return amount to customer credit balance for future purchases.') }}
-								</p>
-							</div>
-						</label>
-					</div>
-
-					<!-- Customer Credit Confirmation Notice -->
-					<div v-if="addToCustomerCredit && !isOriginalCreditSale" class="bg-emerald-100 rounded-xl p-4 border border-emerald-300 mb-4 text-start">
-						<div class="flex items-center gap-2 mb-2">
-							<FeatherIcon name="credit-card" class="w-5 h-5 text-emerald-600" />
-							<h4 class="text-sm font-bold text-emerald-900">{{ __('Credit Balance') }}</h4>
-						</div>
-						<p class="text-xs text-emerald-800 mb-2">
-							{{ __('The return amount will be added to the customer credit balance. No cash refund will be given.') }}
-						</p>
-						<div class="flex justify-between items-center text-sm">
-							<span class="text-emerald-700">{{ __('Amount to Credit:') }}</span>
-							<span class="font-bold text-emerald-900">{{ formatCurrency(returnTotal) }}</span>
-						</div>
-					</div>
-
-					<!-- Partially Paid Invoice Notice -->
-					<div v-if="isPartiallyPaid && !isOriginalCreditSale && !addToCustomerCredit" class="bg-blue-50 rounded-xl p-4 border border-blue-200 mb-4 text-start">
-						<h4 class="text-sm font-bold text-blue-900 mb-1">{{ __('Partially Paid Invoice') }}</h4>
-						<p class="text-xs text-blue-800 mb-2">
-							{{ __('This invoice was partially paid. The refund will be split proportionally.') }}
-						</p>
-						<div class="flex flex-col gap-1 text-xs">
-							<div class="flex justify-between items-center">
-								<span class="text-blue-700">{{ __('Cash Refund:') }}</span>
-								<span class="font-bold text-blue-900">{{ formatCurrency(maxRefundableAmount) }}</span>
-							</div>
-							<div v-if="creditAdjustmentAmount > 0" class="flex justify-between items-center">
-								<span class="text-blue-700">{{ __('Credit Adjustment:') }}</span>
-								<span class="font-bold text-blue-900">{{ formatCurrency(creditAdjustmentAmount) }}</span>
-							</div>
-						</div>
-					</div>
-
-					<!-- Regular Payment Methods (only for non-credit sales and not adding to customer credit) -->
-					<div v-if="!isOriginalCreditSale && !addToCustomerCredit">
-						<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-2">
-							<label class="text-sm font-medium text-gray-700 text-start">
-								{{ __('Refund Payment Methods') }}
 							</label>
-							<Button size="sm" variant="subtle" @click="addPaymentRow" class="self-end sm:self-auto">
-								<span class="text-xs">{{ __('+ Add Payment') }}</span>
-							</Button>
-						</div>
-
-						<div class="flex flex-col gap-3">
-							<div
-								v-for="(payment, index) in refundPayments"
-								:key="index"
-								class="bg-white border border-gray-200 rounded-xl p-3 shadow-sm"
-							>
-								<!-- Desktop: Single Row | Mobile: Two Rows -->
-								<div class="flex flex-col sm:flex-row sm:items-center gap-3">
-									<!-- Payment Method -->
-									<div class="flex items-center gap-2 flex-1">
-										<div class="flex-shrink-0 w-10 h-10 rounded-lg bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center text-xl border border-blue-200">
-											{{ payment.mode_of_payment ? getPaymentIcon(payment.mode_of_payment) : '💰' }}
-										</div>
-										<select
-											v-model="payment.mode_of_payment"
-											:style="paymentSelectStyle"
-											class="payment-select flex-1 py-2.5 border border-gray-300 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white appearance-none cursor-pointer hover:border-gray-400 transition-colors ps-3 pe-10"
-										>
-											<option value="">{{ __('Select method...') }}</option>
-											<option v-for="method in paymentMethods" :key="method.mode_of_payment" :value="method.mode_of_payment">
-												{{ method.mode_of_payment }}
-											</option>
-										</select>
-									</div>
-									<!-- Amount with Counter -->
-									<div class="flex items-center gap-2 flex-1">
-										<button
-											@click="payment.amount = Math.max(0, (payment.amount || 0) - 1)"
-											type="button"
-											class="flex-shrink-0 w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
-										>−</button>
-										<input
-											:value="payment.amount"
-											@input="payment.amount = parseFloat($event.target.value) || 0"
-											@focus="$event.target.select()"
-											type="text"
-											inputmode="decimal"
-											:placeholder="__('Amount')"
-											class="flex-1 min-w-0 px-3 py-2.5 text-base font-bold text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 hover:border-gray-400 transition-colors"
-										/>
-										<button
-											@click="payment.amount = (payment.amount || 0) + 1"
-											type="button"
-											class="flex-shrink-0 w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 font-bold text-xl transition-colors flex items-center justify-center border border-gray-300"
-										>+</button>
-									</div>
-									<!-- Delete Button -->
-									<button
-										v-if="refundPayments.length > 1"
-										@click="removePaymentRow(index)"
-										class="hidden sm:flex flex-shrink-0 w-9 h-9 items-center justify-center text-red-500 hover:text-red-700 hover:bg-red-50 active:bg-red-100 rounded-lg transition-colors"
-										:title="__('Remove')"
-									>
-										<FeatherIcon name="trash-2" class="w-4 h-4" />
-									</button>
-								</div>
-								<!-- Mobile Delete Button -->
-								<button
-									v-if="refundPayments.length > 1"
-									@click="removePaymentRow(index)"
-									class="sm:hidden mt-2 w-full py-2 text-sm text-red-600 hover:bg-red-50 active:bg-red-100 rounded-lg transition-colors flex items-center justify-center gap-1"
-								>
-									<FeatherIcon name="trash-2" class="w-4 h-4" />
-									{{ __('Remove') }}
-								</button>
+							<div v-if="item.quantity > 1 && item.selected" class="flex items-center gap-1 flex-shrink-0">
+								<button type="button" :aria-label="__('Less')" :disabled="item.return_qty <= 1" @click="changeQuantity(item, -1)" class="w-9 h-9 rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-700 disabled:opacity-40">−</button>
+								<span class="min-w-[3rem] text-center text-sm font-bold text-gray-900" dir="ltr">{{ item.return_qty }} / {{ item.quantity }}</span>
+								<button type="button" :aria-label="__('More')" :disabled="item.return_qty >= item.quantity" @click="changeQuantity(item, 1)" class="w-9 h-9 rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-700 disabled:opacity-40">+</button>
 							</div>
+							<button
+								v-if="item.selected && handling !== 'loaded'"
+								type="button"
+								@click="toggleDestination(group, item)"
+								class="flex-shrink-0 px-3 py-2 rounded-lg border text-xs font-bold"
+								:class="destinationOf(item) === 'stock' ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-amber-500 bg-amber-50 text-amber-800'"
+							>{{ destinationOf(item) === 'stock' ? __('Stock') : __('Wastage') }}</button>
 						</div>
-
-						<!-- Payment Summary -->
-						<div class="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
-							<div class="flex items-center justify-between text-sm">
-								<span class="text-gray-600">{{ isPartiallyPaid ? __('Refundable Amount:') : __('Total Refund:') }}</span>
-								<span class="font-bold text-gray-900">{{ formatCurrency(isPartiallyPaid ? maxRefundableAmount : returnTotal) }}</span>
-							</div>
-							<div class="flex items-center justify-between text-sm mt-1">
-								<span class="text-gray-600">{{ __('Payment Total:') }}</span>
-								<span :class="[
-									'font-bold',
-									Math.abs(totalPaymentAmount - (isPartiallyPaid ? maxRefundableAmount : returnTotal)) < 0.01 ? 'text-green-600' : 'text-red-600'
-								]">
-									{{ formatCurrency(totalPaymentAmount) }}
-								</span>
-							</div>
-							<p v-if="Math.abs(totalPaymentAmount - (isPartiallyPaid ? maxRefundableAmount : returnTotal)) >= 0.01" class="mt-2 text-xs text-amber-600 text-start">
-								{{ isPartiallyPaid ? __('⚠️ Payment total must equal refundable amount') : __('⚠️ Payment total must equal refund amount') }}
-							</p>
-						</div>
-					</div>
+						<label v-if="canRefundFee(group) && selectedOf(group).length" class="flex items-center gap-3 py-2.5 border-b border-gray-100 cursor-pointer">
+							<input type="checkbox" v-model="group.refund_fee" class="h-6 w-6 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+							<span class="text-base text-gray-900">{{ __('Refund delivery fee') }} ({{ formatCurrency(group.fee.amount) }})</span>
+						</label>
+						<p v-if="feeCancelled(group)" class="py-2 text-sm text-amber-800">
+							{{ __('The delivery fee was not paid. It is cancelled when the whole order is returned.') }} ({{ formatCurrency(group.fee.amount) }})
+						</p>
+					</template>
 				</div>
 
-				<!-- Return Summary -->
-				<div v-if="selectedItems.length > 0" class="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl p-4 sm:p-5 border border-red-200 shadow-sm">
-					<div class="flex items-center gap-2 mb-3">
-						<FeatherIcon name="corner-down-left" class="w-5 h-5 text-red-600 flex-shrink-0" />
-						<h3 class="text-sm font-bold text-gray-900">{{ __('Return Summary') }}</h3>
-					</div>
-					<div class="flex flex-col gap-2">
-						<div class="flex justify-between items-center">
-							<span class="text-sm text-gray-600">{{ __('Items to Return:') }}</span>
-							<span class="px-2 py-1 bg-white rounded-lg text-sm font-bold text-gray-900 border border-red-200">{{ selectedItems.length }}</span>
-						</div>
-						<!-- Breakdown for partially paid invoices -->
-						<template v-if="showPartialBreakdown">
-							<div class="flex justify-between items-center text-sm pt-2 border-t border-red-200">
-								<span class="text-gray-600">{{ __('Return Value:') }}</span>
-								<span class="font-medium text-gray-700">{{ formatCurrency(returnTotal) }}</span>
-							</div>
-							<div class="flex justify-between items-center text-sm">
-								<span class="text-gray-600">{{ __('Credit Adjustment:') }}</span>
-								<span class="font-medium text-gray-700">-{{ formatCurrency(creditAdjustmentAmount) }}</span>
-							</div>
-						</template>
-						<!-- Final refund amount -->
-						<div class="flex justify-between items-center pt-2 border-t border-red-200">
-							<span class="text-sm sm:text-base font-semibold text-gray-700">{{ __(summaryRefundLabel) }}</span>
-							<span class="text-xl sm:text-2xl font-bold text-red-600">{{ formatCurrency(summaryRefundAmount) }}</span>
-						</div>
-					</div>
-				</div>
-
-				<!-- Return handling: what happens to the returned items' stock. The Stock Entry
-				     (wastage / charged to an employee) is posted with the return itself. -->
-				<div v-if="selectedItems.length > 0">
-					<label class="block text-sm font-medium text-gray-700 mb-2 text-start">{{ __('Returned Items') }}</label>
-					<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+				<!-- 2. Where it goes -->
+				<div>
+					<p class="text-sm font-medium text-gray-700 mb-2">{{ __('Where do the items go?') }}</p>
+					<div class="grid grid-cols-3 gap-2">
 						<button
-							v-for="opt in returnHandlingOptions"
+							v-for="opt in handlingOptions"
 							:key="opt.value"
 							type="button"
-							@click="returnHandling = opt.value"
-							class="px-3 py-2.5 rounded-xl border-2 text-sm font-bold text-start transition-colors"
-							:class="returnHandling === opt.value ? opt.activeClass : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'"
-						>
-							{{ opt.label }}
-							<span class="block text-[11px] font-normal opacity-80">{{ opt.hint }}</span>
-						</button>
+							:aria-pressed="handling === opt.value"
+							@click="setHandling(opt.value)"
+							class="min-h-[48px] px-2 rounded-xl border-2 text-sm font-bold"
+							:class="handling === opt.value ? opt.activeClass : 'border-gray-200 bg-white text-gray-700'"
+						>{{ opt.label }}</button>
 					</div>
-					<!-- Wastage: choose per item — e.g. drinks / sauces back to stock, cooked food wasted -->
-					<div v-if="returnHandling === 'wastage'" class="mt-2 border border-amber-200 rounded-xl divide-y divide-amber-100 bg-white">
-						<p class="px-3 py-2 text-xs text-amber-800 bg-amber-50 rounded-t-xl text-start">
-							{{ __('Choose for each item: Wastage or Back to Stock.') }}
-						</p>
-						<div
-							v-for="item in selectedItems"
-							:key="'h-' + item.name"
-							class="flex items-center justify-between gap-2 px-3 py-2"
-						>
-							<span class="text-sm font-medium text-gray-900 truncate text-start">{{ item.item_name }} × {{ item.return_qty }}</span>
-							<div class="flex gap-1 flex-shrink-0">
-								<button
-									type="button"
-									@click="item.item_handling = 'wastage'"
-									class="px-2.5 py-1 rounded-lg border text-xs font-bold"
-									:class="item.item_handling !== 'stock' ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-600'"
-								>{{ __('Wastage') }}</button>
-								<button
-									type="button"
-									@click="item.item_handling = 'stock'"
-									class="px-2.5 py-1 rounded-lg border text-xs font-bold"
-									:class="item.item_handling === 'stock' ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-gray-200 text-gray-600'"
-								>{{ __('Back to Stock') }}</button>
-							</div>
-						</div>
-					</div>
-					<div v-if="returnHandling === 'loaded'" class="relative mt-2">
+					<div v-if="handling === 'loaded'" class="relative mt-2">
 						<input
 							v-model="handlingEmployeeSearch"
 							type="text"
 							:placeholder="__('Search employee...')"
-							class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-							:class="handlingEmployee ? 'border-green-400' : 'border-red-300'"
+							class="w-full px-3 py-2.5 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+							:class="handlingEmployee ? 'border-green-400' : 'border-gray-300'"
 							@input="searchHandlingEmployees"
 						/>
 						<div v-if="handlingEmployees.length" class="absolute z-[60] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-auto">
@@ -755,58 +295,64 @@
 					</div>
 				</div>
 
-				<!-- Return Reason -->
-				<div v-if="selectedItems.length > 0">
-					<label class="block text-sm font-medium text-gray-700 mb-2 text-start">
-						{{ __('Return Reason') }} <span class="text-red-500">*</span>
-					</label>
-					<!-- Step 1: the reason type (mandatory) -->
-					<select
-						v-model="returnReasonType"
-						class="w-full px-4 py-2.5 border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-						:class="returnReasonType ? 'border-gray-300' : 'border-red-300'"
-					>
-						<option value="" disabled>{{ __('Choose the return reason') }}</option>
-						<option v-for="opt in RETURN_REASON_TYPES" :key="opt" :value="opt">{{ opt }}</option>
-					</select>
-					<!-- Step 2: the explanation (mandatory once a type is chosen) -->
-					<textarea
-						v-if="returnReasonType"
+				<!-- 3. Why -->
+				<div>
+					<p class="text-sm font-medium text-gray-700 mb-2">{{ __('Return Reason') }}</p>
+					<div class="grid grid-cols-2 gap-2">
+						<button
+							v-for="opt in reasonOptions"
+							:key="opt.reason"
+							type="button"
+							:aria-pressed="returnReasonType === opt.reason"
+							@click="returnReasonType = opt.reason"
+							class="min-h-[48px] px-2 rounded-xl border-2 text-sm font-bold"
+							:class="returnReasonType === opt.reason ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-gray-200 bg-white text-gray-700'"
+						>{{ opt.label }}</button>
+					</div>
+					<input
 						v-model="returnReasonDetails"
-						rows="3"
+						type="text"
+						:aria-label="__('Explain the reason (required)...')"
 						:placeholder="__('Explain the reason (required)...')"
-						class="mt-2 w-full px-4 py-3 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
-						:class="returnReasonDetails.trim() ? 'border-gray-300' : 'border-red-300'"
-					></textarea>
-					<p v-if="returnReasonType && !returnReasonDetails.trim()" class="mt-1 text-xs text-red-600 text-start">
-						{{ __('The explanation is required.') }}
-					</p>
+						class="mt-2 w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+					/>
+				</div>
+
+				<!-- 4. The money: worked out, never typed -->
+				<div v-if="hasSelection" class="text-sm text-gray-700">
+					<p v-if="refundableTotal <= 0">{{ __('The order is not paid, so nothing is refunded.') }}</p>
+					<template v-else>
+						<div class="flex items-center justify-between gap-3">
+							<span>{{ __('Refund to the customer:') }} <b>{{ refundSummary }}</b></span>
+							<button type="button" :aria-expanded="showRefundOptions" @click="showRefundOptions = !showRefundOptions" class="flex-shrink-0 px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-700">{{ __('Change') }}</button>
+						</div>
+						<select
+							v-if="showRefundOptions"
+							v-model="refundMethod"
+							:aria-label="__('Refund to the customer:')"
+							:style="paymentSelectStyle"
+							class="payment-select mt-2 w-full py-2.5 ps-3 pe-10 border border-gray-300 rounded-lg text-sm bg-white appearance-none"
+						>
+							<option value="same">{{ __('The way it was paid') }}</option>
+							<option v-for="method in paymentMethods" :key="method.mode_of_payment" :value="method.mode_of_payment">{{ method.mode_of_payment }}</option>
+							<option value="credit">{{ __('Customer credit') }}</option>
+						</select>
+						<p v-if="refundableTotal < returnTotal - 0.009" class="mt-1 text-amber-800">
+							{{ __('Items returned: {0}. Only the paid part is refunded.', [formatCurrency(returnTotal)]) }}
+						</p>
+					</template>
 				</div>
 			</div>
 		</template>
 		<template #actions>
 			<div class="flex flex-col w-full gap-2">
-				<p v-if="submitError" class="text-xs text-red-600">{{ submitError }}</p>
-				<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between w-full gap-2 sm:gap-3">
-					<p v-if="selectedItems.length > 0" class="text-xs text-gray-500 flex-shrink-0 order-2 sm:order-1">
-						{{ __('{0} item(s) selected', [selectedItems.length]) }}
-					</p>
-					<div class="flex gap-2 w-full sm:w-auto sm:ms-auto flex-shrink-0 order-1 sm:order-2">
-						<Button variant="subtle" @click="closeReturnModal" class="flex-1 sm:flex-initial">
-							<span class="text-sm">{{ __('Cancel') }}</span>
-						</Button>
-						<Button
-							variant="solid"
-							theme="red"
-							@click="handleCreateReturn"
-							:disabled="!canCreateReturn || isSubmitting"
-							:loading="isSubmitting"
-							class="flex-1 sm:flex-initial"
-						>
-							<span class="text-sm whitespace-nowrap">{{ __('Create Return') }}</span>
-						</Button>
-					</div>
-				</div>
+				<p aria-live="polite" class="min-h-[1.25rem] text-sm font-semibold text-red-600 text-start">{{ submitError }}</p>
+				<button
+					type="button"
+					:disabled="loadingOrder || isSubmitting"
+					@click="handleCreateReturn"
+					class="w-full min-h-[52px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-lg font-bold disabled:opacity-50"
+				>{{ isSubmitting ? __('Returning...') : submitLabel }}</button>
 			</div>
 		</template>
 	</Dialog>
@@ -888,6 +434,7 @@ import {
 	roundCurrency,
 } from "@/utils/currency"
 import { getInvoiceStatusColor } from "@/utils/invoice"
+import { fetchReturnReasons, returnReasonLabel } from "@/utils/returnReasons"
 import { pickServerMessage } from "@/utils/errorHandler"
 import { sanitizeHtml } from "@/utils/sanitizeHtml"
 import { Button, Dialog, FeatherIcon, call, createResource } from "frappe-ui"
@@ -935,39 +482,42 @@ const showDialog = computed({
 })
 
 // State
-const originalInvoice = ref(null)
+// The invoices of the order that still have something to return: the original, then its
+// additions. One list on the screen, but each one is returned on its own invoice.
+const groups = ref([])
+const loadingOrder = ref(false)
+let loadRequest = 0
 // Last {invoice, data} payload built by the return resource — reused to send the return
 // to branch-manager approval when the KDS grace window has passed.
 let lastReturnParams = null
-// Stores the return document created by ERPNext's make_sales_return().
-// Contains sales_team, taxes, and other child tables copied from the original invoice.
-const preparedReturnDoc = ref(null)
-const returnItems = ref([])
-const returnReason = ref("")
-// Return reason in two mandatory steps: a type from this list, then the explanation.
-// Same list as ecs_posnext.api.return_request.RETURN_REASON_TYPES (checked on the server).
-const RETURN_REASON_TYPES = [
-	"رغبة عميل في مرتجع مع توضيح السبب",
-	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
-	"المرتجع تلف المنتج مع توضيح السبب",
-	"المرتجع من الكول سنتر مع توضيح السبب",
-]
+// Return reason in two mandatory steps: a type from the POS Return Reason list, then the
+// explanation. The server checks the same list for return requests.
+const returnReasons = ref([])
 const returnReasonType = ref("")
 const returnReasonDetails = ref("")
-watch([returnReasonType, returnReasonDetails], ([type, details]) => {
-	returnReason.value = type && (details || "").trim() ? `${type}: ${details.trim()}` : ""
+const returnReason = computed(() =>
+	returnReasonType.value && returnReasonDetails.value.trim()
+		? `${returnReasonType.value}: ${returnReasonDetails.value.trim()}`
+		: "",
+)
+const reasonOptions = computed(() => {
+	const rows = [...returnReasons.value]
+	// A request keeps the reason it was made with, even if it was switched off since
+	if (props.defaultReasonType && !rows.some((r) => r.reason === props.defaultReasonType)) {
+		rows.push({ reason: props.defaultReasonType })
+	}
+	return rows.map((r) => ({ reason: r.reason, label: returnReasonLabel(r) }))
 })
-// What happens to the returned items' stock: back to stock, written off as wastage
-// (هالك), or charged to an employee (Loaded). Sent with the return; the server posts
-// the matching Stock Entry in the same request.
-const returnHandling = ref("stock")
+// What happens to the returned items' stock. One choice for the whole return; an item can
+// differ (item.destination). Wastage first: cooked food rarely goes back to the shelf.
+const handling = ref("wastage")
 const handlingEmployee = ref(null)
 const handlingEmployeeSearch = ref("")
 const handlingEmployees = ref([])
-const returnHandlingOptions = [
-	{ value: "stock", label: __("Back to Stock"), hint: __("Items return to the shelf"), activeClass: "border-blue-500 bg-blue-50 text-blue-800" },
-	{ value: "wastage", label: __("Wastage (هالك)"), hint: __("Written off — removed from stock"), activeClass: "border-amber-500 bg-amber-50 text-amber-800" },
-	{ value: "loaded", label: __("Charge to Employee"), hint: __("Removed from stock, charged to an employee"), activeClass: "border-red-500 bg-red-50 text-red-800" },
+const handlingOptions = [
+	{ value: "wastage", label: __("Wastage"), activeClass: "border-amber-500 bg-amber-50 text-amber-800" },
+	{ value: "stock", label: __("Back to Stock"), activeClass: "border-blue-500 bg-blue-50 text-blue-800" },
+	{ value: "loaded", label: __("Charge to Employee"), activeClass: "border-red-500 bg-red-50 text-red-800" },
 ]
 
 async function searchHandlingEmployees() {
@@ -987,48 +537,18 @@ async function searchHandlingEmployees() {
 	}
 }
 const paymentMethods = ref([])
-const refundPayments = ref([])
-// How the original was ACTUALLY collected, per mode — includes Call Center / COD
-// Payment Entries, which never appear in the invoice's own payment rows.
-const originalCollection = ref({ total_collected: 0, payments: [] })
+// same = back the way each invoice was paid | a mode of payment | credit = customer credit
+const refundMethod = ref("same")
+const showRefundOptions = ref(false)
 const invoiceList = ref([])
 const invoiceListFilter = ref("")
-const itemSearchFilter = ref("")
 const submitError = ref("")
 const isSubmitting = ref(false)
-// When true, return amount is added to customer credit balance instead of cash refund
-const addToCustomerCredit = ref(false)
-// Delivery fee of the original order ({description, amount, already_refunded}) - null when it
-// had none. It is a tax row, not an item, so the user chooses whether to refund it (default:
-// the fee is kept and the return is for the goods only).
-const deliveryFee = ref(null)
-const refundDeliveryFee = ref(false)
-const canRefundDeliveryFee = computed(
-	() =>
-		!!deliveryFee.value &&
-		!deliveryFee.value.already_refunded &&
-		deliveryFee.value.collected !== false,
-)
-const refundDeliveryFeeActive = computed(
-	() => canRefundDeliveryFee.value && refundDeliveryFee.value,
-)
-const feeNotCollected = computed(
-	() =>
-		!!deliveryFee.value &&
-		!deliveryFee.value.already_refunded &&
-		deliveryFee.value.collected === false,
-)
 
 // Autocomplete state
 const invoiceSearchInput = ref(null)
 const showSuggestions = ref(false)
 const selectedSuggestionIndex = ref(-1)
-
-// Invoice payment tracking
-const isOriginalCreditSale = ref(false)
-const isPartiallyPaid = ref(false)
-const originalPaidAmount = ref(0)
-const originalOutstandingAmount = ref(0)
 
 // UI state
 const errorDialog = reactive({
@@ -1107,250 +627,115 @@ const loadPaymentMethodsResource = createResource({
 	},
 })
 
-// The original order and its additions, so the cashier can switch between them.
-const chainInvoices = ref([])
-const orderChainResource = createResource({
-	url: "ecs_posnext.api.order_chain.get_order_chain_for_return",
-	auto: false,
-	onSuccess(data) {
-		chainInvoices.value = Array.isArray(data) && data.length > 1 ? data : []
-	},
-	onError() {
-		chainInvoices.value = []
-	},
-})
-function switchChainInvoice(name) {
-	if (!name || name === preparedReturnDoc.value?.return_against) return
+// Load the order: every invoice of it that still has something to return, each prepared by
+// ERPNext's make_sales_return() (taxes and sales team copied from its own invoice).
+async function loadOrder(invoiceName) {
+	const request = ++loadRequest
 	submitError.value = ""
-	fetchInvoiceResource.fetch({ invoice_name: name, pos_opening_shift: props.posOpeningShift })
+	groups.value = []
+	loadingOrder.value = true
+	returnModal.visible = true
+	try {
+		const chain = (await call("ecs_posnext.api.order_chain.get_order_chain_for_return", { invoice: invoiceName })) || []
+		const open = chain.length ? chain.filter((inv) => !inv.fully_returned) : [{ name: invoiceName }]
+		const loaded = []
+		for (const inv of open) {
+			const doc = await call("ecs_posnext.api.invoices.prepare_return_invoice", {
+				invoice_name: inv.name,
+				pos_opening_shift: props.posOpeningShift,
+			})
+			loaded.push(buildGroup(inv, doc))
+		}
+		if (request !== loadRequest) return
+		groups.value = loaded.filter((g) => g.items.length)
+		if (!groups.value.length) {
+			showWarning(__("All items from this invoice have already been returned"))
+			closeReturnModal()
+			return
+		}
+		if (["stock", "wastage"].includes(props.defaultHandling)) handling.value = props.defaultHandling
+		if (props.defaultReasonType) {
+			returnReasonType.value = props.defaultReasonType
+			returnReasonDetails.value = props.defaultReasonDetails || ""
+		}
+		if (!paymentMethods.value.length && props.posProfile) loadPaymentMethodsResource.reload()
+	} catch (error) {
+		if (request !== loadRequest) return
+		console.error("Error loading the order to return:", error)
+		returnModal.visible = false
+		showError(extractErrorMessage(error, __("Failed to load invoice details")))
+	} finally {
+		if (request === loadRequest) loadingOrder.value = false
+	}
 }
 
-// Resource for fetching a prepared return invoice.
-// Uses ERPNext's make_sales_return() which creates a properly structured return document
-// with all child tables (sales_team, taxes, etc.) copied from the original invoice.
-// This ensures sales commissions are correctly reversed when processing returns.
-const fetchInvoiceResource = createResource({
-	url: "ecs_posnext.api.invoices.prepare_return_invoice",
-	auto: false,
-	onSuccess(data) {
-		if (data) {
-			// Store the complete return document from make_sales_return.
-			// This includes sales_team entries needed for commission reversal.
-			preparedReturnDoc.value = data
-			orderChainResource.fetch({ invoice: data.return_against })
-
-			// The API returns original invoice data in _original_invoice for reference
-			const origInvoice = data._original_invoice || {}
-			// Real inflow per mode (invoice rows + COD / Call Center Payment Entries).
-			originalCollection.value = data._original_collection || {
-				total_collected: 0,
-				payments: [],
-			}
-
-			deliveryFee.value = data._delivery_fee || null
-			refundDeliveryFee.value = false
-
-			// Filter items that still have quantity available for return.
-			// The API calculates remaining_qty by subtracting previously returned quantities.
-			const availableItems = data.items.filter((item) => item.remaining_qty > 0)
-
-			if (availableItems.length === 0) {
-				showWarning(
-					__("All items from this invoice have already been returned"),
-				)
-				originalInvoice.value = null
-				preparedReturnDoc.value = null
-				returnItems.value = []
-				return
-			}
-
-			// Store original invoice data for display in the UI
-			originalInvoice.value = {
-				name: data.return_against,
-				customer: data.customer,
-				customer_name: origInvoice.customer_name || data.customer_name,
-				company: data.company,
-				posting_date: origInvoice.posting_date,
-				grand_total: origInvoice.grand_total,
-				paid_amount: origInvoice.paid_amount,
-				outstanding_amount: origInvoice.outstanding_amount,
-				payments: origInvoice.payments || [],
-				docstatus: 1, // Already validated by backend
-				is_return: 0,
-			}
-
-			// Map items for UI display and selection.
-			// - sales_invoice_item: links to original item row for accurate return tracking
-			// - remaining_qty: maximum quantity user can return for this item
-			returnItems.value = availableItems.map((item) => ({
+function buildGroup(inv, doc) {
+	const original = doc._original_invoice || {}
+	// Real inflow per mode: invoice rows plus COD / Call Center Payment Entries
+	const collection = doc._original_collection || { total_collected: 0, payments: [] }
+	return {
+		name: doc.return_against || inv.name,
+		number: inv.custom_number_order || inv.name,
+		is_addition: !!inv.is_addition,
+		doc,
+		customer_name: original.customer_name || doc.customer_name,
+		grand_total: Math.abs(Number(original.grand_total) || 0),
+		outstanding: Number(original.outstanding_amount) || 0,
+		collected: Number(collection.total_collected) || 0,
+		collection: collection.payments || [],
+		// Tax row, not an item: refunded only when the user chooses to
+		fee: doc._delivery_fee || null,
+		refund_fee: false,
+		items: (doc.items || [])
+			.filter((item) => item.remaining_qty > 0)
+			.map((item) => ({
 				...item,
 				name: item.sales_invoice_item,
 				quantity: item.remaining_qty,
-				selected: false,
 				return_qty: item.remaining_qty,
-				original_qty: item.original_qty,
-				// Per-item handling when the return is Wastage: wastage | stock
-				item_handling: "wastage",
-			}))
-			returnItems.value.forEach(normalizeItemQuantity)
-			if (["stock", "wastage"].includes(props.defaultHandling)) {
-				returnHandling.value = props.defaultHandling
-			}
-			if (props.defaultReasonType && RETURN_REASON_TYPES.includes(props.defaultReasonType)) {
-				returnReasonType.value = props.defaultReasonType
-				returnReasonDetails.value = props.defaultReasonDetails || ""
-			}
-
-			// Calculate payment totals from original invoice for refund handling
-			const totalPaidFromPayments =
-				origInvoice.payments?.reduce(
-					(sum, p) => sum + Math.abs(p.amount || 0),
-					0,
-				) || 0
-			originalPaidAmount.value =
-				Number(originalCollection.value.total_collected || 0) ||
-				origInvoice.paid_amount ||
-				totalPaidFromPayments ||
-				0
-			originalOutstandingAmount.value = origInvoice.outstanding_amount || 0
-
-			// Detect credit sale (Pay on Account): no payments recorded OR full amount outstanding.
-			// Credit sales don't require cash refund - they reverse the accounts receivable.
-			// A credit sale is one that collected NOTHING. Absence of payment rows is
-			// not that test: COD / Call Center orders collect through Payment Entries
-			// and carry no rows, yet the customer is owed a real refund.
-			const totalCollected = Number(
-				originalCollection.value?.total_collected || 0,
-			)
-			isOriginalCreditSale.value = totalCollected < 0.01
-
-			// Detect partial payment: some amount paid but still has outstanding balance.
-			// Partial payments require proportional refund calculation.
-			isPartiallyPaid.value =
-				originalPaidAmount.value > 0 && originalOutstandingAmount.value > 0
-
-			// Load payment methods if not already loaded
-			if (paymentMethods.value.length === 0 && props.posProfile) {
-				loadPaymentMethodsResource.reload()
-			}
-
-			// Set up refund payment rows based on original invoice payments
-			initializePaymentsFromInvoice()
-		}
-	},
-	onError(error) {
-		console.error("Error fetching invoice:", error)
-		// Close the return modal since we can't proceed
-		returnModal.visible = false
-		// Extract and show the actual error message (e.g., return period expired)
-		const errorMsg = extractErrorMessage(
-			error,
-			__("Failed to load invoice details"),
-		)
-		showError(errorMsg)
-	},
-})
-
-// Resource for the new cancel-and-recreate return flow
-const cancelAndRecreateResource = createResource({
-	url: "ecs_posnext.api.invoices.process_return_by_cancel",
-	auto: false,
-	makeParams() {
-		return {
-			invoice_name: originalInvoice.value.name,
-			returned_items: JSON.stringify(
-				selectedItems.value.map((item) => ({
-					sales_invoice_item: item.name,
-					item_code: item.item_code,
-					return_qty: item.return_qty,
-				})),
-			),
-			pos_opening_shift: props.posOpeningShift,
-			pos_profile: props.posProfile,
-			return_reason: returnReason.value,
-		}
-	},
-	onSuccess(data) {
-		isSubmitting.value = false
-		if (data.new_invoice) {
-			showSuccess(
-				__("Invoice cancelled and recreated as {0}", [data.new_invoice]),
-			)
-		} else {
-			showSuccess(
-				__("Invoice {0} cancelled successfully", [data.cancelled_invoice]),
-			)
-		}
-		emit("return-created", data)
-		loadInvoicesResource.reload()
-		closeReturnModal()
-	},
-	onError(error) {
-		isSubmitting.value = false
-		const errorMsg = extractErrorMessage(
-			error,
-			__("Failed to process return"),
-		)
-		submitError.value = errorMsg
-		openErrorDialog(errorMsg)
-	},
-})
-
-// Resource for submitting the return invoice to the server
-const createReturnResource = createResource({
-	url: "ecs_posnext.api.invoices.submit_invoice",
-	makeParams() {
-		// Use the prepared return document as the base.
-		// This document was created by ERPNext's make_sales_return() and contains
-		// the sales_team entries from the original invoice.
-		const baseDoc = preparedReturnDoc.value || {}
-
-		const invoiceData = {
-			doctype: "Sales Invoice",
-			pos_profile: props.posProfile,
-			posa_pos_opening_shift: props.posOpeningShift,
-			customer: baseDoc.customer || originalInvoice.value.customer,
-			company: baseDoc.company || originalInvoice.value.company,
-			is_return: 1,
-			return_against: baseDoc.return_against || originalInvoice.value.name,
-			// Setting to 0 ensures GL entries point to original invoice,
-			// which reduces its outstanding amount and updates its status
-			update_outstanding_for_self: 0,
-			is_pos: 1,
-			update_stock: 1,
-			// Include sales_team from the prepared document.
-			// This ensures sales commission is reversed for the returned items.
-			sales_team:
-				baseDoc.sales_team?.map((member) => ({
-					sales_person: member.sales_person,
-					allocated_percentage: member.allocated_percentage || 0,
-				})) || [],
-			// Build items array from user's selection with negative quantities for return
-			items: selectedItems.value.map((item) => ({
-				item_code: item.item_code,
-				item_name: item.item_name,
-				qty: -Math.abs(item.return_qty),
-				rate: item.rate,
-				warehouse: item.warehouse,
-				uom: item.uom,
-				conversion_factor: item.conversion_factor || 1,
-				// Link to original invoice item row for accurate return tracking in ERPNext
-				sales_invoice_item: item.name,
+				selected: false,
+				destination: null,
 			})),
-			// Carry the tax structure from the original (copied + negated by make_sales_return).
-			// Without this the credit note is created with NO taxes and under-reverses the
-			// original by the whole tax amount. submit_invoice runs calculate_taxes_and_totals,
-			// so percentage charges (On Net Total, …) are recomputed against the actually
-			// selected items (correct for partial returns); Actual fixed fees keep their amount.
-			refund_delivery_fee: refundDeliveryFeeActive.value ? 1 : 0,
-			taxes: (baseDoc.taxes || [])
-				.filter(
-					(t) =>
-						refundDeliveryFeeActive.value ||
-						!deliveryFee.value ||
-						t.description !== deliveryFee.value.description,
-				)
-				.map((t) => ({
+	}
+}
+
+// The return of one invoice, with the items picked from it
+function invoicePayload(group) {
+	const doc = group.doc
+	const refundFee = canRefundFee(group) && group.refund_fee
+	return {
+		doctype: "Sales Invoice",
+		pos_profile: props.posProfile,
+		posa_pos_opening_shift: props.posOpeningShift,
+		customer: doc.customer,
+		company: doc.company,
+		is_return: 1,
+		return_against: group.name,
+		// 0: the return settles on the original invoice, not on itself
+		update_outstanding_for_self: 0,
+		is_pos: 1,
+		update_stock: 1,
+		sales_team: (doc.sales_team || []).map((member) => ({
+			sales_person: member.sales_person,
+			allocated_percentage: member.allocated_percentage || 0,
+		})),
+		items: selectedOf(group).map((item) => ({
+			item_code: item.item_code,
+			item_name: item.item_name,
+			qty: -Math.abs(item.return_qty),
+			rate: item.rate,
+			warehouse: item.warehouse,
+			uom: item.uom,
+			conversion_factor: item.conversion_factor || 1,
+			// The original row, so ERPNext tracks what is left to return
+			sales_invoice_item: item.name,
+		})),
+		refund_delivery_fee: refundFee ? 1 : 0,
+		// The original's taxes (negated by make_sales_return); the server recomputes the
+		// percentage ones on the items actually returned. The fee row goes only if refunded.
+		taxes: (doc.taxes || [])
+			.filter((t) => refundFee || !group.fee || t.description !== group.fee.description)
+			.map((t) => ({
 				charge_type: t.charge_type,
 				account_head: t.account_head,
 				description: t.description,
@@ -1360,45 +745,54 @@ const createReturnResource = createResource({
 				row_id: t.row_id,
 				tax_amount: t.tax_amount,
 			})),
-			// Payment amounts are negative for refunds.
-			// Send NO refund payment when either the user chose "add to customer credit"
-			// OR the original was never paid (credit / unpaid sale) — you cannot refund
-			// cash that was never collected. With update_outstanding_for_self=0 the
-			// credit note then simply clears the original invoice's outstanding.
-			payments: (addToCustomerCredit.value || isOriginalCreditSale.value)
-				? []
-				: refundPayments.value
-						.filter((payment) => Number(payment.amount) > 0)
-						.map((payment) => ({
-						mode_of_payment: payment.mode_of_payment,
-						amount: -Math.abs(payment.amount),
-				  })),
-			remarks:
-				returnReason.value ||
-				__("Return against {0}", [originalInvoice.value.name]),
-		}
+		payments: groupPayments(group).map((p) => ({
+			mode_of_payment: p.mode_of_payment,
+			amount: -Math.abs(p.amount),
+		})),
+		remarks: returnReason.value,
+	}
+}
 
-		// Return in the correct format: invoice as JSON string
+function handlingPayload(group) {
+	const items = selectedOf(group)
+	if (handling.value === "loaded") {
+		return { method: "loaded", employee: handlingEmployee.value, reason: returnReason.value, item_methods: null }
+	}
+	const wasted = items.some((item) => destinationOf(item) === "wastage")
+	return {
+		method: wasted ? "wastage" : "stock",
+		employee: null,
+		reason: returnReason.value,
+		item_methods: wasted
+			? Object.fromEntries(items.map((item) => [item.item_code, destinationOf(item)]))
+			: null,
+	}
+}
+
+// Resource for submitting the return to the server. The first invoice is the return itself;
+// the others travel with it and are submitted in the same request: all of them, or none.
+const createReturnResource = createResource({
+	url: "ecs_posnext.api.invoices.submit_invoice",
+	makeParams() {
+		const [main, ...others] = groups.value.filter((g) => selectedOf(g).length)
 		const params = {
-			invoice: JSON.stringify(invoiceData),
+			invoice: JSON.stringify(invoicePayload(main)),
 			data: JSON.stringify({
-				return_handling: {
-					method: returnHandling.value,
-					employee: returnHandling.value === "loaded" ? handlingEmployee.value : null,
-					reason: returnReason.value || "",
-					// Wastage: each item's own choice (item_code -> wastage | stock)
-					item_methods: returnHandling.value === "wastage"
-						? Object.fromEntries(
-								selectedItems.value.map((i) => [i.item_code, i.item_handling === "stock" ? "stock" : "wastage"]),
-							)
-						: null,
-				},
+				return_handling: handlingPayload(main),
+				addition_returns: others.map((g) => ({
+					invoice: invoicePayload(g),
+					return_handling: handlingPayload(g),
+				})),
+				// Additions the customer keeps, in whole or in part: the kitchen goes on with them
+				keep_additions: groups.value
+					.filter((g) => g.is_addition && !isWhole(g))
+					.map((g) => g.name),
 				return_source: props.returnSource || "User",
-				branch_approved: branchApproved.value ? 1 : 0,
+				branch_approved: 0, // the real sign-off happens server-side on approval
 				cancelled_by_manager: props.approvedManager || null,
 			}),
 		}
-		lastReturnParams = params
+		lastReturnParams = { ...params, sales_invoice: main.name }
 		return params
 	},
 	auto: false,
@@ -1440,12 +834,6 @@ const createReturnResource = createResource({
 	},
 })
 
-// Page-based branch-manager approval when the KDS grace window has passed.
-const branchApproved = ref(false)  // payload flag; the real sign-off happens server-side on approval
-const showBranchApprovalDialog = ref(false)  // legacy (unused) — kept to avoid template churn
-const branchApprovalPassword = ref("")
-const branchApprovalError = ref("")
-
 const requestBranchApprovalResource = createResource({
 	url: "ecs_posnext.api.branch_return_approval.request_branch_return_approval",
 	auto: false,
@@ -1460,10 +848,10 @@ async function sendCallCenterReturnRequest() {
 	}
 	try {
 		await call("ecs_posnext.api.return_request.request_delivery_return", {
-			sales_invoice: originalInvoice.value?.name,
+			sales_invoice: lastReturnParams.sales_invoice,
 			reason_type: returnReasonType.value,
 			reason_details: returnReasonDetails.value.trim(),
-			return_handling: returnHandling.value,
+			return_handling: handling.value,
 			invoice_payload: lastReturnParams.invoice,
 			data_payload: lastReturnParams.data,
 		})
@@ -1488,7 +876,7 @@ async function sendBranchApprovalRequest() {
 	}
 	try {
 		await requestBranchApprovalResource.submit({
-			sales_invoice: originalInvoice.value?.name,
+			sales_invoice: lastReturnParams.sales_invoice,
 			invoice_payload: lastReturnParams.invoice,
 			data_payload: lastReturnParams.data,
 			reason: returnReason.value || "",
@@ -1515,6 +903,9 @@ onMounted(() => {
 	if (props.posProfile) {
 		loadPaymentMethodsResource.reload()
 	}
+	fetchReturnReasons().then((rows) => {
+		returnReasons.value = rows
+	})
 	document.addEventListener("keydown", handleKeyboardShortcuts)
 })
 
@@ -1575,73 +966,92 @@ watch(
 	},
 )
 
-// Computed properties
-const selectedItems = computed(() =>
-	returnItems.value.filter((item) => item.selected && item.return_qty > 0),
+// What is picked, per invoice
+function selectedOf(group) {
+	return group.items.filter((item) => item.selected && item.return_qty > 0)
+}
+function isWhole(group) {
+	return group.items.every((item) => item.selected && item.return_qty >= item.quantity)
+}
+const hasSelection = computed(() => groups.value.some((g) => selectedOf(g).length))
+const allSelected = computed(() => groups.value.length > 0 && groups.value.every(isWhole))
+const orderTitle = computed(() =>
+	groups.value.length ? __("Return order {0}", [groups.value[0].number]) : __("Process Return"),
 )
 
-const filteredReturnItems = computed(() => {
-	if (!itemSearchFilter.value) return returnItems.value
-	const searchTerm = itemSearchFilter.value.toLowerCase()
-	return returnItems.value.filter(
-		(item) =>
-			item.item_name?.toLowerCase().includes(searchTerm) ||
-			item.item_code?.toLowerCase().includes(searchTerm),
+// Delivery fee
+function canRefundFee(group) {
+	return !!group.fee && !group.fee.already_refunded && group.fee.collected !== false
+}
+function feeCancelled(group) {
+	return (
+		!!group.fee && !group.fee.already_refunded && group.fee.collected === false && isWhole(group)
 	)
+}
+
+// Money: worked out per invoice. rate_with_tax includes the tax.
+function lineTotal(item) {
+	return roundCurrency(item.return_qty * (item.rate_with_tax || item.rate))
+}
+function groupTotal(group) {
+	const items = selectedOf(group)
+	if (!items.length) return 0
+	const fee = canRefundFee(group) && group.refund_fee ? Number(group.fee.amount) || 0 : 0
+	return roundCurrency(items.reduce((sum, item) => sum + lineTotal(item), 0) + fee)
+}
+// Never more than was collected. An invoice paid in part is refunded in proportion.
+function groupRefundable(group) {
+	const total = groupTotal(group)
+	if (group.collected < 0.01) return 0
+	if (group.outstanding > 0) {
+		return roundCurrency(Math.min(total, group.collected * (total / (group.grand_total || 1))))
+	}
+	return roundCurrency(Math.min(total, group.collected))
+}
+// The refund rows of one invoice, spread over the modes it was paid with, in order
+function groupPayments(group) {
+	let remaining = groupRefundable(group)
+	if (remaining <= 0 || refundMethod.value === "credit") return []
+	const paid = group.collection.filter((p) => Math.abs(Number(p.amount) || 0) > 0)
+	if (refundMethod.value !== "same" || !paid.length) {
+		const mode = refundMethod.value !== "same" ? refundMethod.value : paymentMethods.value[0]?.mode_of_payment
+		return [{ mode_of_payment: mode || "", amount: remaining }]
+	}
+	const rows = []
+	paid.forEach((p, index) => {
+		const isLast = index === paid.length - 1
+		const amount = roundCurrency(isLast ? remaining : Math.min(remaining, Math.abs(Number(p.amount))))
+		remaining = roundCurrency(remaining - amount)
+		if (amount > 0) rows.push({ mode_of_payment: p.mode_of_payment, amount })
+	})
+	return rows
+}
+const returnTotal = computed(() =>
+	roundCurrency(groups.value.reduce((sum, g) => sum + groupTotal(g), 0)),
+)
+const refundableTotal = computed(() =>
+	roundCurrency(groups.value.reduce((sum, g) => sum + groupRefundable(g), 0)),
+)
+const refundSummary = computed(() => {
+	if (refundMethod.value === "credit") {
+		return `${__("Customer credit")} ${formatCurrency(refundableTotal.value)}`
+	}
+	const byMode = {}
+	groups.value.flatMap(groupPayments).forEach((p) => {
+		byMode[p.mode_of_payment] = (byMode[p.mode_of_payment] || 0) + p.amount
+	})
+	return Object.entries(byMode)
+		.map(([mode, amount]) => `${mode} ${formatCurrency(amount)}`)
+		.join(" + ")
+})
+const submitLabel = computed(() => {
+	if (!hasSelection.value) return __("Return")
+	return refundableTotal.value > 0
+		? __("Return {0}", [formatCurrency(refundableTotal.value)])
+		: __("Return without a refund")
 })
 
 const hasOpenShift = computed(() => Boolean(props.posOpeningShift))
-
-// Use rate_with_tax (includes tax) for accurate refund calculation
-const returnTotal = computed(() =>
-	roundCurrency(
-		selectedItems.value.reduce(
-			(sum, item) =>
-				sum +
-				roundCurrency(item.return_qty * (item.rate_with_tax || item.rate)),
-			0,
-		) + (refundDeliveryFeeActive.value ? Number(deliveryFee.value.amount) || 0 : 0),
-	),
-)
-
-const totalPaymentAmount = computed(() =>
-	roundCurrency(
-		refundPayments.value.reduce(
-			(sum, payment) => sum + (Number(payment.amount) || 0),
-			0,
-		),
-	),
-)
-
-const maxRefundableAmount = computed(() => {
-	if (!originalInvoice.value) return 0
-	if (!isPartiallyPaid.value && !isOriginalCreditSale.value)
-		return returnTotal.value
-
-	const grandTotal = Math.abs(originalInvoice.value.grand_total) || 1
-	const returnRatio = returnTotal.value / grandTotal
-	return roundCurrency(
-		Math.min(returnTotal.value, originalPaidAmount.value * returnRatio),
-	)
-})
-
-// Amount that goes toward credit balance (for partially paid invoices)
-const creditAdjustmentAmount = computed(() =>
-	isPartiallyPaid.value
-		? roundCurrency(Math.max(0, returnTotal.value - maxRefundableAmount.value))
-		: 0,
-)
-
-// Summary display helpers for the Return Summary section
-const showPartialBreakdown = computed(
-	() => isPartiallyPaid.value && !isOriginalCreditSale.value,
-)
-const summaryRefundLabel = computed(() =>
-	showPartialBreakdown.value ? "Cash Refund:" : "Refund Amount:",
-)
-const summaryRefundAmount = computed(() =>
-	showPartialBreakdown.value ? maxRefundableAmount.value : returnTotal.value,
-)
 
 // Cache RTL direction check (only needs to run once per session)
 const isRTL = document.documentElement.dir === "rtl"
@@ -1649,43 +1059,23 @@ const paymentSelectStyle = {
 	backgroundPosition: isRTL ? "left 12px center" : "right 12px center",
 }
 
-const canCreateReturn = computed(() => {
-	const hasSelectedItems = selectedItems.value.length > 0
-	if (!hasSelectedItems || !hasOpenShift.value) return false
-	// Both steps of the return reason are mandatory
-	if (!returnReasonType.value || !returnReasonDetails.value.trim()) return false
-	// Credit sale returns and "add to customer credit" returns don't need payment validation
-	if (isOriginalCreditSale.value || addToCustomerCredit.value) return true
-
-	const payments = refundPayments.value
-	if (isPartiallyPaid.value) {
-		if (!payments.length) return true
-		const hasValidPayments = payments.every(
-			(payment) => payment.mode_of_payment && payment.amount >= 0,
-		)
-		return (
-			hasValidPayments &&
-			Math.abs(totalPaymentAmount.value - maxRefundableAmount.value) < 0.01
-		)
+// The first thing missing, said next to the button
+function missingStep() {
+	if (!hasSelection.value) return __("Choose at least one item.")
+	if (handling.value === "loaded" && !handlingEmployee.value) {
+		return __("Please select the employee the returned items are charged to.")
 	}
-
-	if (!payments.length) return false
-	const hasValidPayments = payments.every(
-		(payment) => payment.mode_of_payment && payment.amount >= 0,
-	)
-	return (
-		hasValidPayments &&
-		Math.abs(totalPaymentAmount.value - returnTotal.value) < 0.01
-	)
-})
-
-// New flow: cancel original invoice and recreate with remaining items.
-// Only requires items to be selected and a POS shift to be open.
-const canProcessReturn = computed(() => {
-	// Charging to an employee needs the employee
-	if (returnHandling.value === "loaded" && !handlingEmployee.value) return false
-	return selectedItems.value.length > 0 && hasOpenShift.value
-})
+	if (!returnReasonType.value) return __("Choose the return reason")
+	if (!returnReasonDetails.value.trim()) return __("The explanation is required.")
+	if (groups.value.flatMap(groupPayments).some((p) => !p.mode_of_payment)) {
+		return __("Choose how to refund the customer.")
+	}
+	if (!hasOpenShift.value) return __("Open a shift before creating a return invoice.")
+	return ""
+}
+watch([groups, handling, handlingEmployee, returnReasonType, returnReasonDetails, refundMethod], () => {
+	submitError.value = ""
+}, { deep: true })
 
 // Shared filter function to avoid duplicate code
 const filterInvoicesByTerm = (invoices, searchTerm) => {
@@ -1747,39 +1137,6 @@ watch(normalizedSearchTerm, (searchTerm) => {
 	}, SEARCH_DEBOUNCE_MS)
 })
 
-// Auto-populate payment amount when return total changes (single payment only)
-// The refund is the value of the selected items (plus the delivery fee only when its box is
-// ticked), never the whole amount paid, and never more than was collected. With several
-// payment rows it is spread over them in order, each capped at what was collected in that mode.
-function autoFillRefundAmounts() {
-	if (isOriginalCreditSale.value || addToCustomerCredit.value) return
-	const rows = refundPayments.value
-	if (!rows.length) return
-	const paid = Number(originalPaidAmount.value) || 0
-	let remaining = isPartiallyPaid.value
-		? roundCurrency(maxRefundableAmount.value)
-		: roundCurrency(
-				paid > 0 ? Math.min(returnTotal.value, paid) : returnTotal.value,
-			)
-	const collected = {}
-	;(originalCollection.value?.payments || []).forEach((p) => {
-		collected[p.mode_of_payment] = Math.abs(Number(p.amount) || 0)
-	})
-	rows.forEach((row, index) => {
-		const cap =
-			row.mode_of_payment in collected ? collected[row.mode_of_payment] : Infinity
-		const isLast = index === rows.length - 1
-		const take = isLast ? remaining : Math.min(remaining, cap)
-		row.amount = roundCurrency(Math.max(0, take))
-		remaining = roundCurrency(remaining - row.amount)
-	})
-}
-
-watch([returnTotal, addToCustomerCredit], () => {
-	if (!returnModal.visible || !showDialog.value) return
-	autoFillRefundAmounts()
-})
-
 // Methods
 function extractErrorMessage(
 	error,
@@ -1819,72 +1176,6 @@ function closeErrorDialog() {
 	errorDialog.visible = false
 }
 
-function normalizeItemQuantity(item) {
-	const maxQuantity = Number(item.quantity) || 0
-	const currentQuantity = Number(item.return_qty)
-	const validQuantity = Number.isFinite(currentQuantity) ? currentQuantity : 1
-	item.return_qty = Math.max(
-		1,
-		Math.min(validQuantity, maxQuantity || validQuantity),
-	)
-}
-
-function validateSelectedItems() {
-	const invalidItems = selectedItems.value.filter(
-		(item) => item.return_qty > item.quantity,
-	)
-	if (!invalidItems.length) return true
-
-	invalidItems.forEach(normalizeItemQuantity)
-	const errorDetails = invalidItems
-		.map((item) =>
-			__("{0}: maximum {1}", [item.item_name || item.item_code, item.quantity]),
-		)
-		.join("\n")
-	const errorMessage = __(
-		"Adjust return quantities before submitting.\n\n{0}",
-		[errorDetails],
-	)
-	submitError.value = errorMessage
-	openErrorDialog(errorMessage)
-	return false
-}
-
-function addPaymentRow() {
-	refundPayments.value.push({ mode_of_payment: "", amount: 0 })
-}
-
-function removePaymentRow(paymentIndex) {
-	refundPayments.value.splice(paymentIndex, 1)
-}
-
-function initializePaymentsFromInvoice() {
-	if (isOriginalCreditSale.value) {
-		refundPayments.value = []
-		return
-	}
-
-	// Refund goes back the way the money came in. Seed from the real collection —
-	// a COD order has no invoice payment rows, only Payment Entries, and reading
-	// only the rows seeds the refund at 0 while real cash leaves the drawer.
-	const collected = originalCollection.value?.payments
-	if (collected?.length) {
-		refundPayments.value = collected.map((payment) => ({
-			mode_of_payment: payment.mode_of_payment,
-			// Filled by autoFillRefundAmounts() from the returned items - never the
-			// whole amount paid.
-			amount: 0,
-		}))
-	} else {
-		refundPayments.value = [
-			{
-				mode_of_payment: paymentMethods.value[0]?.mode_of_payment || "",
-				amount: 0,
-			},
-		]
-	}
-}
-
 // Resource for checking invoice return validity (defined early for use in helpers)
 const checkInvoiceValidityResource = createResource({
 	url: "ecs_posnext.api.invoices.check_invoice_return_validity",
@@ -1915,15 +1206,10 @@ function handleValidityResponse(validity) {
 }
 
 /**
- * Opens return modal after fetching invoice details
+ * Opens the return screen on an order
  */
 function openReturnModal(invoice) {
-	submitError.value = ""
-	fetchInvoiceResource.fetch({
-		invoice_name: invoice.name,
-		pos_opening_shift: props.posOpeningShift,
-	})
-	returnModal.visible = true
+	loadOrder(invoice.name)
 }
 
 /**
@@ -1936,13 +1222,7 @@ async function checkValidityAndOpenModal(invoiceName, fallbackOnError = false) {
 		const validity = await checkInvoiceValidityResource.fetch({
 			invoice_name: invoiceName,
 		})
-		if (handleValidityResponse(validity)) {
-			fetchInvoiceResource.fetch({
-				invoice_name: invoiceName,
-				pos_opening_shift: props.posOpeningShift,
-			})
-			returnModal.visible = true
-		}
+		if (handleValidityResponse(validity)) loadOrder(invoiceName)
 	} catch (error) {
 		console.error("Error checking invoice validity:", error)
 		if (fallbackOnError) {
@@ -1970,117 +1250,68 @@ function closeReturnModal() {
 	emit("update:modelValue", false)
 }
 
-function selectAllFilteredItems() {
-	filteredReturnItems.value.forEach((item) => {
-		item.selected = true
-		item.return_qty = item.quantity
+function toggleSelectAll() {
+	const select = !allSelected.value
+	groups.value.forEach((group) =>
+		group.items.forEach((item) => {
+			item.selected = select
+			if (select) item.return_qty = item.quantity
+		}),
+	)
+}
+
+function changeQuantity(item, step) {
+	item.return_qty = Math.min(item.quantity, Math.max(1, item.return_qty + step))
+}
+
+function destinationOf(item) {
+	return item.destination || (handling.value === "stock" ? "stock" : "wastage")
+}
+
+// The server keeps one choice per item code in an invoice, so equal items change together
+function toggleDestination(group, item) {
+	const next = destinationOf(item) === "stock" ? "wastage" : "stock"
+	group.items.forEach((row) => {
+		if (row.item_code === item.item_code) row.destination = next
 	})
 }
 
-function deselectAllItems() {
-	returnItems.value.forEach((item) => {
-		item.selected = false
-	})
-}
-
-function toggleItemSelection(item) {
-	item.selected = !item.selected
-	if (item.selected && item.return_qty === 0) {
-		item.return_qty = item.quantity
-	}
+function setHandling(value) {
+	handling.value = value
+	groups.value.forEach((group) => group.items.forEach((item) => { item.destination = null }))
 }
 
 function handleKeyboardShortcuts(event) {
 	if (!returnModal.visible) return
-
 	const isModifierPressed = event.ctrlKey || event.metaKey
-
-	// Ctrl/Cmd+A selects all filtered items (respects search filter)
-	if (isModifierPressed && event.key === "a") {
-		event.preventDefault()
-		selectAllFilteredItems()
-	}
-	if (
-		isModifierPressed &&
-		event.key === "Enter" &&
-		canCreateReturn.value &&
-		!isSubmitting.value
-	) {
+	if (isModifierPressed && event.key === "Enter") {
 		event.preventDefault()
 		handleCreateReturn()
 	}
 	if (event.key === "Escape") closeReturnModal()
 }
 
-function incrementReturnQuantity(item) {
-	if (item.return_qty < item.quantity) {
-		item.return_qty++
-	}
-}
-
-function decrementReturnQuantity(item) {
-	if (item.return_qty > 1) {
-		item.return_qty--
-	}
-}
-
 async function handleCreateReturn() {
-	if (!canCreateReturn.value || isSubmitting.value) return
-	if (!hasOpenShift.value) {
-		const message = __("Open a shift before creating a return invoice.")
-		submitError.value = message
-		openErrorDialog(message)
+	if (isSubmitting.value || loadingOrder.value) return
+	const missing = missingStep()
+	if (missing) {
+		submitError.value = missing
 		return
 	}
-
-	if (!validateSelectedItems()) {
-		return
-	}
-
 	submitError.value = ""
 	isSubmitting.value = true
-
 	try {
 		const result = await createReturnResource.submit()
-
 		// Check if result contains an error (HTTP 417 might return error in response body)
 		if (result && result.exc) {
 			throw result
 		}
 	} catch (error) {
 		console.error("Caught error in handleCreateReturn:", error)
+		const errorMsg = String(extractErrorMessage(error))
+		// Sent for approval instead (createReturnResource.onError)
+		if (errorMsg.includes("RETURN_NEEDS_")) return
 		if (!submitError.value) {
-			const errorMsg = extractErrorMessage(error)
-			submitError.value = errorMsg
-			openErrorDialog(errorMsg)
-		}
-	} finally {
-		isSubmitting.value = false
-	}
-}
-
-async function handleCancelAndRecreate() {
-	if (!canProcessReturn.value || isSubmitting.value) return
-	if (!hasOpenShift.value) {
-		const message = __("Open a shift before processing a return.")
-		submitError.value = message
-		openErrorDialog(message)
-		return
-	}
-
-	if (!validateSelectedItems()) {
-		return
-	}
-
-	submitError.value = ""
-	isSubmitting.value = true
-
-	try {
-		await cancelAndRecreateResource.submit()
-	} catch (error) {
-		console.error("Caught error in handleCancelAndRecreate:", error)
-		if (!submitError.value) {
-			const errorMsg = extractErrorMessage(error)
 			submitError.value = errorMsg
 			openErrorDialog(errorMsg)
 		}
@@ -2090,27 +1321,21 @@ async function handleCancelAndRecreate() {
 }
 
 function resetForm() {
-	// Reset invoice and return document state
-	originalInvoice.value = null
-	preparedReturnDoc.value = null
-	returnItems.value = []
-	returnReason.value = ""
+	loadRequest++
+	loadingOrder.value = false
+	groups.value = []
 	returnReasonType.value = ""
 	returnReasonDetails.value = ""
-	returnHandling.value = "stock"
+	handling.value = "wastage"
 	handlingEmployee.value = null
 	handlingEmployeeSearch.value = ""
 	handlingEmployees.value = []
-	refundPayments.value = []
-	branchApproved.value = false
-	showBranchApprovalDialog.value = false
-	branchApprovalPassword.value = ""
-	branchApprovalError.value = ""
+	refundMethod.value = "same"
+	showRefundOptions.value = false
 
 	// Reset list and search state
 	invoiceList.value = []
 	invoiceListFilter.value = ""
-	itemSearchFilter.value = ""
 
 	// Reset submission state
 	submitError.value = ""
@@ -2120,18 +1345,6 @@ function resetForm() {
 	returnModal.visible = false
 	errorDialog.visible = false
 	errorDialog.message = ""
-
-	// Reset payment tracking state
-	isOriginalCreditSale.value = false
-	isPartiallyPaid.value = false
-	originalPaidAmount.value = 0
-	originalCollection.value = { total_collected: 0, payments: [] }
-	originalOutstandingAmount.value = 0
-
-	// Reset customer credit option
-	addToCustomerCredit.value = false
-	deliveryFee.value = null
-	refundDeliveryFee.value = false
 }
 
 // Date formatter instance (reused for performance)

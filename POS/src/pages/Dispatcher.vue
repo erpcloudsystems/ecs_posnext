@@ -587,7 +587,7 @@
 					<select v-model="returnRequestType"
 						class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
 						<option value="" disabled>{{ __('اختر سبب المرتجع') }}</option>
-						<option v-for="t in RETURN_REASON_TYPES" :key="t" :value="t">{{ t }}</option>
+						<option v-for="t in RETURN_REASON_TYPES" :key="t.reason" :value="t.reason">{{ returnReasonLabel(t) }}</option>
 					</select>
 				</div>
 				<div v-if="returnRequestType" class="mb-4">
@@ -635,6 +635,7 @@
 </template>
 
 <script setup>
+import { fetchReturnReasons, returnReasonLabel } from "@/utils/returnReasons"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
@@ -685,12 +686,8 @@ const returnRequestModal = ref(null)
 const returnRequestReason = ref("")
 const returnRequestType = ref("")
 const returnRequestHandling = ref("")
-const RETURN_REASON_TYPES = [
-	"رغبة عميل في مرتجع مع توضيح السبب",
-	"المرتجع بسبب خطأ في التشغيل مع توضيح السبب",
-	"المرتجع تلف المنتج مع توضيح السبب",
-	"المرتجع من الكول سنتر مع توضيح السبب",
-]
+const RETURN_REASON_TYPES = ref([])
+fetchReturnReasons().then((rows) => { RETURN_REASON_TYPES.value = rows })
 const returnRequestError = ref(null)
 
 let timerInterval = null

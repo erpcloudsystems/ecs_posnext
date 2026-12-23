@@ -2582,6 +2582,12 @@ def submit_invoice(invoice=None, data=None):
                 title=_("Payment Required"),
             )
 
+        # The return screen lists the additions itself and sends the returns it wants for them
+        additions_in_request = is_return_invoice and "addition_returns" in data
+        if additions_in_request:
+            invoice_doc.flags.additions_in_request = True
+            invoice_doc.flags.keep_additions = data.get("keep_additions") or []
+
         if will_submit:
             invoice_doc.submit()
         invoice_submitted = True
@@ -2632,6 +2638,10 @@ def submit_invoice(invoice=None, data=None):
                     apply_return_handling(
                         frappe.get_doc("Sales Invoice", addition_return), return_handling
                     )
+
+        if additions_in_request and data.get("addition_returns"):
+            from ecs_posnext.api.order_return import submit_addition_returns
+            submit_addition_returns(invoice_doc, data.get("addition_returns"), data)
 
         # Complete the offline sync record
         if sync_record_name:
