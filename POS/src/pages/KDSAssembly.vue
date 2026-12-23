@@ -1,20 +1,11 @@
 <template>
   <div class="min-h-screen bg-black text-white">
 
-    <!-- Call Center reversal alert (return / cancel / needs approval) -->
-    <div v-if="reversalAlert && !selectedBranch" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
-      <div class="text-xl md:text-2xl font-black">
-        {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
-        <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
-        <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
-      </div>
-      <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
-    </div>
-
     <!-- Branch selector -->
     <div v-if="!selectedBranch" class="flex flex-col items-center justify-center min-h-screen gap-8 p-8">
       <h1 class="text-4xl font-bold">Kitchen Display — Assembly</h1>
-      <p class="text-gray-400 text-xl">Select a branch for this screen</p>
+      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">اليوزر دا مش مربوط بمطبخ أي فرع. يتضاف من KDS Settings ← Screen Users.</p>
+      <p v-else class="text-gray-400 text-xl">Select a branch for this screen</p>
       <div class="grid gap-4 w-full max-w-md">
         <button
           v-for="branch in branches"
@@ -33,11 +24,11 @@
       <!-- Call Center reversal alert, inside the flow so it pushes the header down instead of covering it -->
       <div v-if="reversalAlert" class="shrink-0 text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
         <div class="text-xl md:text-2xl font-black">
-          {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
+          {{ reversalAlert.text }}
           <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
           <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
         </div>
-        <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
+        <button @click="closeAlert" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
       </div>
 
       <!-- ===== Top header ===== -->
@@ -107,7 +98,7 @@
             Summary
           </button>
 
-          <button @click="clearBranch" title="Change branch" class="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-300 hover:text-white transition-colors">
+          <button v-if="canChangeBranch" @click="clearBranch" title="Change branch" class="p-2 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-300 hover:text-white transition-colors">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
@@ -147,7 +138,7 @@
 
       <!-- ===== Orders grid + summary sidebar ===== -->
       <div class="flex-1 flex overflow-hidden">
-      <div class="flex-1 overflow-y-auto px-5 pb-3">
+      <div class="flex-1 overflow-y-auto px-5 pt-2 pb-3">
         <div v-if="visibleOrders.length === 0" class="flex flex-col items-center justify-center h-full text-neutral-600">
           <div class="text-6xl mb-4">✓</div>
           <p class="text-2xl">No pending orders</p>
@@ -158,7 +149,7 @@
             v-for="order in visibleOrders"
             :key="order.name"
             class="rounded-2xl overflow-hidden flex flex-col border"
-            :class="order.status === 'Returned' ? 'bg-red-950 border-red-500 ring-2 ring-red-500 animate-pulse' : order.has_pending_addition ? 'bg-sky-950 border-sky-500 ring-2 ring-sky-500' : 'bg-neutral-950'"
+            :class="order.status === 'Returned' ? 'bg-red-950 border-red-500 ring-2 ring-red-500 animate-pulse' : order.has_pending_addition ? 'bg-sky-950 border-sky-500 kds-addition' : 'bg-neutral-950'"
             :style="(order.status === 'Returned' || order.has_pending_addition) ? {} : { borderColor: statusColor(order) + '55' }"
           >
             <!-- PARTIAL RETURN banner: some items were cancelled, the rest of the order still goes on -->
@@ -189,6 +180,7 @@
             <!-- Order type first -->
             <div class="px-3.5 py-1.5 text-center text-base font-black tracking-wider" :style="{ background: baseTypeMeta(order).color, color: '#fff' }">
               {{ baseTypeMeta(order).label }}
+              <div v-if="baseTypeKey(order) === 'dinein' && order.table_number" class="text-4xl leading-tight tracking-normal">TABLE {{ order.table_number }}</div>
             </div>
 
             <!-- Card header — background tinted by the timer state (green / amber / red) -->
@@ -233,7 +225,7 @@
 
             <!-- Items: in the order they were added; the same item with different picks stays in its own block -->
             <div class="flex-1 px-3.5 py-2.5 space-y-3">
-              <div v-for="(group, gi) in groupedItems(order)" :key="group.name ? group.name + '-' + gi : gi" :class="{ 'border-t border-neutral-700 pt-3': gi > 0 }">
+              <div v-for="(group, gi) in shownItems(order)" :key="group.name ? group.name + '-' + gi : gi" :class="{ 'border-t border-neutral-700 pt-3': gi > 0, 'opacity-40': group.done_before }">
                 <!-- Item title with one checkbox for the whole item -->
                 <div class="flex items-start gap-2 mb-1.5" dir="rtl">
                   <button
@@ -244,13 +236,13 @@
                   >
                     <svg v-if="isItemChecked(order, group)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg>
                   </button>
-                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="group.is_cancelled ? 'text-red-400 line-through' : { 'text-neutral-500 line-through': isItemChecked(order, group) }">
-                    <span v-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span><span v-if="group.is_cancelled" class="inline-block bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">CANCELLED</span>{{ group.item_name }}
+                  <span class="text-base font-bold text-right leading-tight flex-1 min-w-0 break-words whitespace-normal" :class="group.is_cancelled || order.status === 'Returned' ? 'text-red-400 line-through' : { 'text-neutral-500 line-through': isItemChecked(order, group) }">
+                    <span v-if="group.done_before" class="inline-block bg-neutral-500 text-white text-xs font-black px-1.5 py-0.5 rounded ml-1 align-middle no-underline">اتحضر</span><span v-else-if="group.is_addition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span><span v-if="group.is_cancelled" class="inline-block bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">CANCELLED</span>{{ group.item_name }}
                   </span>
                   <span class="text-2xl font-black text-yellow-300 shrink-0">×{{ fmtQty(group.qty) }}</span>
                 </div>
 
-                <div v-if="!group.is_cancelled" class="space-y-1 me-2 ms-3 ps-3 border-s-2 border-neutral-500" dir="rtl">
+                <div v-if="!group.is_cancelled && !group.done_before" class="space-y-1 me-2 ms-3 ps-3 border-s-2 border-neutral-500" dir="rtl">
 
                   <!-- The kitchen sees only what to make: the chosen items, no section names; each
                        nesting level adds a guide line, so a nested pick sits under its parent -->
@@ -348,15 +340,15 @@
 import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
-import { useRoute, useRouter } from "vue-router"
 import { initSocket } from "@/socket"
+import { useKitchenBranch } from "@/composables/useKitchenBranch"
+import { useKitchenAlert } from "@/composables/useKitchenAlert"
 import { ORDER_CATEGORY_META, orderCategoryKey } from "@/utils/orderCategory"
+import { groupKitchenItems, sumPrepLines } from "@/utils/kitchenItems"
 
-const route = useRoute()
-const router = useRouter()
-
-const branches = ref([])
-const selectedBranch = ref(route.query.branch || "")
+const { branches, selectedBranch, canChangeBranch, noBranch, loadBranches, selectBranch, clearBranch } = useKitchenBranch()
+const { alert: reversalAlert, settings: alertSettings, show: showReversalAlert, close: closeAlert, stopAlarm: stopReturnAlarm } =
+  useKitchenAlert({ playAlarm: () => playAlarmSound(), playAddition: () => playAdditionSound() })
 const warningThreshold = ref(70)
 
 const orders = ref([])
@@ -371,23 +363,7 @@ const typeFilter = ref(new Set())
 const showSummary = ref(true)
 
 // Aggregate all component items across visible orders (right-sidebar summary)
-const itemSummary = computed(() => {
-  const map = {}
-  for (const order of visibleOrders.value) {
-    // Count what the kitchen actually makes: a combo's components, and simple items
-    // (a combo's parent row is just a heading, so it is skipped once it has components).
-    for (const group of groupedItems(order)) {
-      const rows = group.children.length ? group.children : [group]
-      for (const item of rows) {
-        const name = item.item_name || item.item_code
-        map[name] = (map[name] || 0) + (item.qty || 0)
-      }
-    }
-  }
-  return Object.entries(map)
-    .map(([item_name, qty]) => ({ item_name, qty }))
-    .sort((a, b) => b.qty - a.qty)
-})
+const itemSummary = computed(() => sumPrepLines(visibleOrders.value))
 
 // Print the kitchen receipt for an order
 function printOrder(order) {
@@ -399,9 +375,6 @@ function printOrder(order) {
 let tickInterval = null
 let pollInterval = null
 let socket = null
-const reversalAlert = ref(null)
-let reversalTimer = null
-let returnAlarmTimer = null
 
 // ── Order-type metadata (icon / colour / labels) ─────────────────────
 const ICONS = {
@@ -571,31 +544,10 @@ function parseRemoved(raw) {
   try { const p = typeof raw === "string" ? JSON.parse(raw) : raw; return Array.isArray(p) ? p : [] }
   catch (_) { return [] }
 }
-// Rows arrive in ticket order: each parent is immediately followed by its own
-// components. Walk them in that order and attach every component to the parent it
-// follows, so a group id shared by two parents (older tickets, before group ids were
-// made unique per invoice) can no longer hand the same components to both of them.
-function groupedItems(order) {
-  const items = order.items || []
-  const groups = []
-  let current = null
-  for (const item of items) {
-    if (!item.is_component) {
-      current = { ...item, children: [] }
-      groups.push(current)
-      continue
-    }
-    const gid = item.combo_group_id || ""
-    if (current && (current.combo_group_id || "") === gid) {
-      current.children.push(item)
-      continue
-    }
-    // Orphan component (its parent row is not on this ticket) — show it on its own.
-    const orphan = { ...item, item_name: item.combo_item_name || item.item_name, children: [item] }
-    groups.push(orphan)
-    current = null
-  }
-  return groups
+// What was added comes first; items finished before the addition follow, faded
+function shownItems(order) {
+  const groups = groupKitchenItems(order.items)
+  return [...groups.filter((g) => !g.done_before), ...groups.filter((g) => g.done_before)]
 }
 function isReady(it) {
   return it.station_status === "Ready" || (!it.kds_station && it.station_status !== "Pending" && it.station_status !== "Preparing")
@@ -656,6 +608,7 @@ function itemCheckKey(order, group) {
   return order.name + "|" + (group.combo_group_id || group.name || group.item_code)
 }
 function isItemChecked(order, group) {
+  if (group.done_before) return true
   if (checkedItems.value.has(itemCheckKey(order, group))) return true
   const rows = [group, ...group.children].filter((r) => r.kds_station)
   return rows.length > 0 && rows.every(isReady)
@@ -673,16 +626,6 @@ function canMarkDone(order) {
   if (stationItems.length === 0) return true
   return stationItems.every((i) => i.station_status === "Ready")
 }
-
-// ── Branch ───────────────────────────────────────────────────────────
-async function loadBranches() {
-  try {
-    const result = await call("ecs_posnext.ecs_posnext.api.dispatcher.get_branches")
-    branches.value = (result || []).map((b) => b.name)
-  } catch (e) { console.error("Failed to load branches", e) }
-}
-function selectBranch(branch) { selectedBranch.value = branch; router.replace({ query: { branch } }) }
-function clearBranch() { selectedBranch.value = ""; router.replace({ query: {} }); orders.value = []; orderColors.clear() }
 
 // ── Sound ────────────────────────────────────────────────────────────
 let _audioCtx = null
@@ -741,6 +684,7 @@ function checkColorChanges() {
 const additionSeen = new Map()
 let partialSeeded = false
 const seenPartial = new Set()
+const seenReturned = new Set()
 async function loadOrders() {
   if (!selectedBranch.value) return
   try {
@@ -766,6 +710,12 @@ async function loadOrders() {
           }
         }
       }
+    }
+    // A returned order alerts even if the live event was missed.
+    for (const o of fresh) {
+      if (o.status !== "Returned" || seenReturned.has(o.name)) continue
+      seenReturned.add(o.name)
+      if (partialSeeded) showReversalAlert({ action: "order_returned", number: o.custom_number_order || o.sales_invoice, returned_source: o.returned_source })
     }
     // An addition to a known ticket changes last_addition_time: beep even if the live event was missed.
     for (const o of fresh) {
@@ -797,6 +747,7 @@ async function loadSettings() {
   try {
     const result = await call("ecs_posnext.ecs_posnext.api.kds.get_settings", selectedBranch.value ? { branch: selectedBranch.value } : {})
     warningThreshold.value = result?.settings?.warning_threshold_pct || 70
+    if (result?.settings) alertSettings.value = result.settings
   } catch (e) {}
 }
 
@@ -816,34 +767,6 @@ function startLive() {
     if (data?.action === "order_cancelled" || data?.action === "order_returned" || data?.action === "order_partially_returned" || data?.action === "order_needs_action") showReversalAlert(data)
     loadOrders()
   })
-}
-
-function showReversalAlert(data) {
-  if (!data?.is_call_center && data?.action !== "order_partially_returned" && data?.action !== "order_addition") return
-  if (data.branch && selectedBranch.value && data.branch !== selectedBranch.value) return
-  reversalAlert.value = {
-    kind: data.action === "order_addition" ? "addition" : data.action === "order_partially_returned" ? "partial" : data.action === "order_returned" ? "returned" : data.action === "order_cancelled" ? "cancelled" : "needs_action",
-    number: data.number || data.invoice,
-    items: (data.returned_items || []).join("\n"),
-  }
-  if (data.action === "order_addition") startReturnAlarm(playAdditionSound, 2); else startReturnAlarm()
-  if (reversalTimer) clearTimeout(reversalTimer)
-  reversalTimer = setTimeout(() => { reversalAlert.value = null }, 30000)
-}
-
-// A repeating alarm for ~30s when an order is returned/cancelled by the call center.
-function startReturnAlarm(sound = playAlarmSound, every = 1) {
-  stopReturnAlarm()
-  let elapsed = 0
-  try { sound() } catch {}
-  returnAlarmTimer = setInterval(() => {
-    elapsed += every
-    if (elapsed >= 30) { stopReturnAlarm(); return }
-    try { sound() } catch {}
-  }, every * 1000)
-}
-function stopReturnAlarm() {
-  if (returnAlarmTimer) { clearInterval(returnAlarmTimer); returnAlarmTimer = null }
 }
 
 async function dismissReturned(order) {
@@ -872,7 +795,19 @@ function stopLive() {
   clearInterval(pollInterval); pollInterval = null
   if (socket) { socket.off("kds_update"); socket = null }
 }
-watch(selectedBranch, (val) => { if (val) startLive(); else stopLive() })
+watch(selectedBranch, (val) => { if (val) return startLive(); stopLive(); orders.value = []; orderColors.clear() })
 onMounted(async () => { await loadBranches(); if (selectedBranch.value) startLive() })
 onUnmounted(stopLive)
 </script>
+
+<style scoped>
+/* A ticket with added items: a thick flashing frame, seen from across the kitchen */
+.kds-addition {
+  outline: 6px solid #facc15;
+  outline-offset: -1px;
+  animation: kds-addition 1s steps(1, end) infinite;
+}
+@keyframes kds-addition {
+  50% { outline-color: #0284c7; }
+}
+</style>

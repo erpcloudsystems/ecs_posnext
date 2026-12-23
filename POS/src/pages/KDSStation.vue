@@ -1,20 +1,11 @@
 <template>
   <div class="min-h-screen bg-gray-900 text-white">
 
-    <!-- Call Center reversal alert (return / cancel / needs approval) -->
-    <div v-if="reversalAlert && !selectedBranch" class="fixed top-0 inset-x-0 z-[100] text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
-      <div class="text-xl md:text-2xl font-black">
-        {{ reversalAlert.kind === 'addition' ? '\u2795 ITEMS ADDED' : reversalAlert.kind === 'partial' ? '\u26a0 ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
-        <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
-        <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
-      </div>
-      <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
-    </div>
-
     <!-- Branch selector -->
     <div v-if="!selectedBranch" class="flex flex-col items-center justify-center min-h-screen gap-8 p-8">
       <h1 class="text-4xl font-bold">{{ stationName }}</h1>
-      <p class="text-gray-400 text-xl">Select a branch for this screen</p>
+      <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">اليوزر دا مش مربوط بمطبخ أي فرع. يتضاف من KDS Settings ← Screen Users.</p>
+      <p v-else class="text-gray-400 text-xl">Select a branch for this screen</p>
       <div class="grid gap-4 w-full max-w-md">
         <button
           v-for="branch in branches"
@@ -32,16 +23,16 @@
       <!-- Call Center reversal alert, inside the flow so it pushes the header down instead of covering it -->
       <div v-if="reversalAlert" class="mb-4 text-white px-6 py-4 flex items-center justify-between shadow-2xl animate-pulse rounded-xl" :class="reversalAlert.kind === 'addition' ? 'bg-sky-600' : (reversalAlert.kind === 'needs_action' || reversalAlert.kind === 'partial') ? 'bg-amber-500' : 'bg-red-600'" :style="reversalAlert.kind === 'addition' ? 'background-color: #0284c7' : ''">
         <div class="text-xl md:text-2xl font-black">
-          {{ reversalAlert.kind === 'addition' ? '➕ ITEMS ADDED' : reversalAlert.kind === 'partial' ? '⚠ ITEM CANCELLED' : reversalAlert.kind === 'returned' ? '↩ مرتجع من الكول سنتر' : reversalAlert.kind === 'cancelled' ? '❌ إلغاء من الكول سنتر' : '⚠ طلب مرتجع يحتاج موافقتك' }}
+          {{ reversalAlert.text }}
           <span v-if="reversalAlert.number" class="ml-2 px-3 py-0.5 bg-white/25 rounded-lg">{{ reversalAlert.number }}</span>
           <span v-if="reversalAlert.items" class="ml-3 text-base font-semibold whitespace-pre-line">{{ reversalAlert.items }}</span>
         </div>
-        <button @click="reversalAlert = null; stopReturnAlarm()" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
+        <button @click="closeAlert" class="px-4 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg font-bold text-lg">✕</button>
       </div>
 
       <div class="flex items-center justify-between mb-6">
         <div class="flex items-center gap-3">
-          <button @click="clearBranch" class="text-gray-400 hover:text-white text-sm px-3 py-1 rounded bg-gray-700 hover:bg-gray-600">
+          <button v-if="canChangeBranch" @click="clearBranch" class="text-gray-400 hover:text-white text-sm px-3 py-1 rounded bg-gray-700 hover:bg-gray-600">
             ← Change Branch
           </button>
           <div>
@@ -62,7 +53,7 @@
           v-for="order in orders"
           :key="order.name"
           class="rounded-xl overflow-hidden shadow-xl flex flex-col"
-          :class="order.status === 'Returned' ? 'bg-red-950 ring-2 ring-red-500 animate-pulse' : 'bg-gray-800'"
+          :class="order.status === 'Returned' ? 'bg-red-950 ring-2 ring-red-500 animate-pulse' : order.has_pending_addition ? 'bg-gray-800 kds-addition' : 'bg-gray-800'"
         >
           <!-- PARTIAL RETURN banner: some items were cancelled, the rest of the order still goes on -->
           <div v-if="order.has_partial_return && order.status !== 'Returned'" class="bg-amber-500 text-black px-4 py-2">
@@ -79,6 +70,12 @@
             </span>
             <button @click="dismissReturned(order)" class="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-bold shrink-0">✓ Dismiss</button>
           </div>
+          <!-- ITEMS ADDED banner -->
+          <div v-if="order.has_pending_addition && order.status !== 'Returned'" class="text-white px-4 py-2 flex items-center justify-between gap-2" style="background-color: #0284c7">
+            <span class="text-lg font-black tracking-wide">➕ ITEMS ADDED</span>
+            <button @click="dismissAddition(order)" class="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-bold shrink-0">✓ Checked</button>
+          </div>
+          <div v-if="order.table_number" class="bg-gray-950 text-white px-4 py-1 text-center text-3xl font-black">TABLE {{ order.table_number }}</div>
           <div
             class="px-4 py-3 flex items-center justify-between"
             :class="{
@@ -202,15 +199,17 @@
 import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
-import { useRoute, useRouter } from "vue-router"
+import { useRoute } from "vue-router"
 import { initSocket } from "@/socket"
+import { useKitchenBranch } from "@/composables/useKitchenBranch"
+import { useKitchenAlert } from "@/composables/useKitchenAlert"
 
 const route = useRoute()
-const router = useRouter()
 
 const stationName = computed(() => route.params.station || "")
-const branches = ref([])
-const selectedBranch = ref(route.query.branch || "")
+const { branches, selectedBranch, canChangeBranch, noBranch, loadBranches, selectBranch, clearBranch } = useKitchenBranch()
+const { alert: reversalAlert, settings: alertSettings, show: showReversalAlert, close: closeAlert, stopAlarm: stopReturnAlarm } =
+  useKitchenAlert({ playAlarm: () => playAlarmSound(), playAddition: () => playAdditionSound() })
 const warningThreshold = ref(70)
 
 const orders = ref([])
@@ -222,29 +221,6 @@ const knownOrderNames = new Set() // tracks orders seen since page load
 let tickInterval = null
 let pollInterval = null
 let socket = null
-const reversalAlert = ref(null)
-let reversalTimer = null
-let returnAlarmTimer = null
-
-// ── Branch ──────────────────────────────────────────────────────────
-async function loadBranches() {
-  try {
-    const result = await call("ecs_posnext.ecs_posnext.api.dispatcher.get_branches")
-    branches.value = (result || []).map((b) => b.name)
-  } catch (e) {}
-}
-
-function selectBranch(branch) {
-  selectedBranch.value = branch
-  router.replace({ query: { branch } })
-}
-
-function clearBranch() {
-  selectedBranch.value = ""
-  router.replace({ query: {} })
-  orders.value = []
-  orderColors.clear()
-}
 
 // ── Timer ────────────────────────────────────────────────────────────
 function timerState(order) {
@@ -424,6 +400,7 @@ function printSpecial(order) {
 const additionSeen = new Map()
 let partialSeeded = false
 const seenPartial = new Set()
+const seenReturned = new Set()
 async function loadOrders() {
   if (!selectedBranch.value) return
   try {
@@ -456,6 +433,12 @@ async function loadOrders() {
         }
       }
     }
+    // A returned order alerts even if the live event was missed.
+    for (const o of fresh) {
+      if (o.status !== "Returned" || seenReturned.has(o.name)) continue
+      seenReturned.add(o.name)
+      if (partialSeeded) showReversalAlert({ action: "order_returned", number: o.custom_number_order || o.sales_invoice, returned_source: o.returned_source })
+    }
     // An addition to a known ticket changes last_addition_time: beep even if the live event was missed.
     for (const o of fresh) {
       const sig = o.last_addition_time || ""
@@ -479,6 +462,7 @@ async function loadSettings() {
       selectedBranch.value ? { branch: selectedBranch.value } : {},
     )
     warningThreshold.value = result?.settings?.warning_threshold_pct || 70
+    if (result?.settings) alertSettings.value = result.settings
     const stations = result?.stations || []
     stationInfo.value = stations.find((s) => s.station_name === stationName.value) || null
   } catch (e) {}
@@ -518,37 +502,18 @@ function startLive() {
   })
 }
 
-function showReversalAlert(data) {
-  // Only Call-Center-originated reversals, and only on this screen's branch.
-  if (!data?.is_call_center && data?.action !== "order_partially_returned" && data?.action !== "order_addition") return
-  if (data.branch && selectedBranch.value && data.branch !== selectedBranch.value) return
-  reversalAlert.value = {
-    kind: data.action === "order_addition" ? "addition" : data.action === "order_partially_returned" ? "partial" : data.action === "order_returned" ? "returned" : data.action === "order_cancelled" ? "cancelled" : "needs_action",
-    number: data.number || data.invoice,
-    items: (data.returned_items || []).join("\n"),
-  }
-  if (data.action === "order_addition") startReturnAlarm(playAdditionSound, 2); else startReturnAlarm()
-  if (reversalTimer) clearTimeout(reversalTimer)
-  reversalTimer = setTimeout(() => { reversalAlert.value = null }, 30000)
-}
-
-function startReturnAlarm(sound = playAlarmSound, every = 1) {
-  stopReturnAlarm()
-  let elapsed = 0
-  try { sound() } catch {}
-  returnAlarmTimer = setInterval(() => {
-    elapsed += every
-    if (elapsed >= 30) { stopReturnAlarm(); return }
-    try { sound() } catch {}
-  }, every * 1000)
-}
-function stopReturnAlarm() {
-  if (returnAlarmTimer) { clearInterval(returnAlarmTimer); returnAlarmTimer = null }
-}
 async function dismissReturned(order) {
   stopReturnAlarm()
   try {
     await call("ecs_posnext.ecs_posnext.api.kds.dismiss_returned_order", { kds_order: order.name })
+  } catch (_) {}
+  loadOrders()
+}
+
+async function dismissAddition(order) {
+  stopReturnAlarm()
+  try {
+    await call("ecs_posnext.ecs_posnext.api.kds.acknowledge_kds_addition", { kds_order: order.name })
   } catch (_) {}
   loadOrders()
 }
@@ -567,7 +532,7 @@ function stopLive() {
   if (socket) { socket.off("kds_update"); socket = null }
 }
 
-watch(selectedBranch, (val) => { if (val) startLive(); else stopLive() })
+watch(selectedBranch, (val) => { if (val) return startLive(); stopLive(); orders.value = []; orderColors.clear() })
 
 onMounted(async () => {
   await loadBranches()
@@ -576,3 +541,15 @@ onMounted(async () => {
 
 onUnmounted(stopLive)
 </script>
+
+<style scoped>
+/* A ticket with added items: a thick flashing frame, seen from across the kitchen */
+.kds-addition {
+  outline: 6px solid #facc15;
+  outline-offset: -1px;
+  animation: kds-addition 1s steps(1, end) infinite;
+}
+@keyframes kds-addition {
+  50% { outline-color: #0284c7; }
+}
+</style>

@@ -10,7 +10,7 @@
         </div>
       </div>
       <div class="flex items-center gap-3">
-        <select v-if="branches.length" v-model="selectedBranch"
+        <select v-if="canChangeBranch" :value="selectedBranch" @change="selectBranch($event.target.value)"
           class="bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
           <option value="">All branches</option>
           <option v-for="b in branches" :key="b" :value="b">{{ b }}</option>
@@ -57,17 +57,14 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
-import { useRoute, useRouter } from "vue-router"
 import { initSocket } from "@/socket"
+import { useKitchenBranch } from "@/composables/useKitchenBranch"
+import { sumPrepLines } from "@/utils/kitchenItems"
 
 function __(s) { return s }
 
-const route = useRoute()
-const router = useRouter()
-
 const orders = ref([])
-const branches = ref([])
-const selectedBranch = ref(route.query.branch || "")
+const { branches, selectedBranch, canChangeBranch, loadBranches, selectBranch } = useKitchenBranch({ allowAll: true })
 const stationFilter = ref("")
 let pollInterval = null
 let socket = null
@@ -77,13 +74,6 @@ function fmtQty(q) {
   return Number.isInteger(n) ? n : Math.round(n * 100) / 100
 }
 
-async function loadBranches() {
-  try {
-    const result = await call("ecs_posnext.ecs_posnext.api.dispatcher.get_branches")
-    branches.value = (result || []).map((b) => b.name)
-  } catch (e) { branches.value = [] }
-}
-
 async function loadOrders() {
   try {
     const args = selectedBranch.value ? { branch: selectedBranch.value } : {}
@@ -91,33 +81,8 @@ async function loadOrders() {
   } catch (e) { console.error("Kitchen totals load error", e) }
 }
 
-// Aggregate the leaf prep items (components, or the item itself when not a combo)
-// across every active kitchen order, summing quantities per item + station.
-const aggregate = computed(() => {
-  const map = {}
-  for (const order of orders.value) {
-    const items = order.items || []
-    const parents = items.filter((i) => !i.is_component)
-    const childrenByGroup = {}
-    for (const it of items.filter((i) => i.is_component)) {
-      const gid = it.combo_group_id || ""
-      if (!childrenByGroup[gid]) childrenByGroup[gid] = []
-      childrenByGroup[gid].push(it)
-    }
-    for (const p of parents) {
-      const children = childrenByGroup[p.combo_group_id || ""] || []
-      const leaves = children.length ? children : [p]
-      for (const leaf of leaves) {
-        const name = leaf.item_name || leaf.item_code || "?"
-        const station = leaf.kds_station || ""
-        const key = station + "||" + name
-        if (!map[key]) map[key] = { key, item_name: name, station, qty: 0 }
-        map[key].qty += Number(leaf.qty) || 0
-      }
-    }
-  }
-  return Object.values(map)
-})
+// What the kitchen still has to make across every active order, per item + station
+const aggregate = computed(() => sumPrepLines(orders.value, { byStation: true }))
 
 const stations = computed(() =>
   [...new Set(aggregate.value.map((r) => r.station).filter(Boolean))].sort()
@@ -131,10 +96,7 @@ const totals = computed(() => {
 
 const totalUnits = computed(() => totals.value.reduce((s, r) => s + r.qty, 0))
 
-watch(selectedBranch, () => {
-  router.replace({ query: selectedBranch.value ? { branch: selectedBranch.value } : {} })
-  loadOrders()
-})
+watch(selectedBranch, loadOrders)
 
 onMounted(async () => {
   await loadBranches()

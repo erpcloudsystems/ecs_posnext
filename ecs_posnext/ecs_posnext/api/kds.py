@@ -3,6 +3,8 @@ import json
 from frappe import _
 from frappe.utils import now_datetime, add_to_date, flt, get_datetime, cint, time_diff_in_seconds
 
+from ecs_posnext.api.branch_scope import assert_kitchen_branch, kitchen_branch_filter, kitchen_branches
+
 DEFAULT_RETURN_GRACE_MINUTES = 2
 
 
@@ -106,6 +108,7 @@ _SETTINGS_FIELDS = [
     "warning_threshold_pct",
     "pickup_target_minutes", "delivery_target_minutes",
     "dine_in_target_minutes", "talabat_target_minutes",
+    "alarm_on_return", "alarm_seconds", "restart_timer_on_addition", "show_finished_items",
 ]
 
 
@@ -124,6 +127,8 @@ def _get_settings_for_branch(branch):
         "warning_threshold_pct": 70,
         "pickup_target_minutes": 0, "delivery_target_minutes": 0,
         "dine_in_target_minutes": 0, "talabat_target_minutes": 0,
+        "alarm_on_return": 1, "alarm_seconds": 30,
+        "restart_timer_on_addition": 1, "show_finished_items": 1,
     }
 
 
@@ -184,9 +189,10 @@ def assert_return_within_grace(original_name, branch_approved=False):
 	)
 
 
-def _notify_kds_reversal(action, invoice_name, source=None, reason=None, items=None):
+def _notify_kds_reversal(action, invoice_name, source=None, reason=None, items=None, on_board=True):
     """Push a visible KDS alert when an order is returned / cancelled, so the kitchen
-    stops preparing it. `invoice_name` is the ORIGINAL order (the one the kitchen knows)."""
+    stops preparing it. `invoice_name` is the ORIGINAL order (the one the kitchen knows).
+    `on_board` is False once the kitchen has finished the order: nothing is left to stop."""
     info = frappe.db.get_value(
         "Sales Invoice", invoice_name,
         ["custom_number_order", "branch", "pos_profile"], as_dict=True,
@@ -202,6 +208,7 @@ def _notify_kds_reversal(action, invoice_name, source=None, reason=None, items=N
             "returned_source": source,
             "return_reason": reason,
             "returned_items": items,
+            "on_board": bool(on_board),
         },
         after_commit=True,
     )
@@ -398,6 +405,7 @@ def dismiss_returned_order(kds_order):
     row = frappe.db.get_value("KDS Order", kds_order, ["status", "branch"], as_dict=True)
     if not row:
         frappe.throw(_("KDS Order {0} not found.").format(kds_order))
+    assert_kitchen_branch(row.branch)
     if row.status == "Returned":
         frappe.db.set_value("KDS Order", kds_order, "status", "Cancelled")
         frappe.publish_realtime(
@@ -415,6 +423,7 @@ def dismiss_partial_return(kds_order):
     row = frappe.db.get_value("KDS Order", kds_order, ["has_partial_return", "branch"], as_dict=True)
     if not row:
         frappe.throw(_("KDS Order {0} not found.").format(kds_order))
+    assert_kitchen_branch(row.branch)
     if row.has_partial_return:
         frappe.db.set_value("KDS Order", kds_order, {"has_partial_return": 0, "partial_return_items": ""})
         frappe.publish_realtime(
@@ -433,6 +442,7 @@ def acknowledge_kds_addition(kds_order):
     row = frappe.db.get_value("KDS Order", kds_order, ["has_pending_addition", "branch"], as_dict=True)
     if not row:
         frappe.throw(_("KDS Order {0} not found.").format(kds_order))
+    assert_kitchen_branch(row.branch)
     if row.has_pending_addition:
         frappe.db.set_value("KDS Order", kds_order, "has_pending_addition", 0)
         frappe.publish_realtime(
@@ -478,12 +488,12 @@ def on_sales_invoice_submit(doc, method=None):
             # lines are cancelled and the kitchen goes on with the addition.
             standing = _standing_additions(target, doc.flags.get("keep_additions"))
             partial = _returned_items_if_partial(doc, force=bool(standing))
-            _mark_kds_returned(doc.get("return_against"), source, reason, partial)
+            on_board = _mark_kds_returned(doc.get("return_against"), source, reason, partial)
             if partial:
                 _cancel_kds_rows(doc)
             _notify_kds_reversal(
                 "order_partially_returned" if partial else "order_returned",
-                doc.get("return_against"), source, reason, partial,
+                doc.get("return_against"), source, reason, partial, on_board=on_board,
             )
         return
     if frappe.db.exists("KDS Order", {"sales_invoice": doc.name}):
@@ -568,6 +578,9 @@ def on_sales_invoice_cancel(doc, method=None):
         filters={"sales_invoice": doc.name, "status": ["!=", "Cancelled"]},
         pluck="name",
     )
+    on_board = bool(orders) and any(
+        frappe.db.get_value("KDS Order", order, "status") != "Completed" for order in orders
+    )
     for order in orders:
         try:
             frappe.db.set_value("KDS Order", order, "status", "Cancelled")
@@ -583,6 +596,7 @@ def on_sales_invoice_cancel(doc, method=None):
                 "number": doc.get("custom_number_order"),
                 "branch": doc.get("branch"),
                 "is_call_center": "call center" in (doc.get("pos_profile") or "").lower(),
+                "on_board": on_board,
             },
             after_commit=True,
         )
@@ -1006,8 +1020,16 @@ def _merge_addition_into_kds_order(doc, parent_invoice):
 # ---------------------------------------------------------------------------
 
 @frappe.whitelist()
+def get_kitchen_branches():
+    """The branches whose kitchen screens this user may open."""
+    allowed = kitchen_branches()
+    branches = frappe.get_all("Branch", pluck="name", order_by="name asc")
+    return [b for b in branches if allowed is None or b in allowed]
+
+
+@frappe.whitelist()
 def get_stations_summary():
-    """Return all active stations with their pending order counts (all branches)."""
+    """Return all active stations with their pending order counts, in the branches this user may open."""
     stations = frappe.get_all(
         "KDS Station",
         filters={"is_active": 1},
@@ -1018,6 +1040,10 @@ def get_stations_summary():
     if not stations:
         return stations
 
+    allowed = kitchen_branches()
+    if allowed is not None:
+        stations = [s for s in stations if not s.branch or s.branch in allowed]
+
     rows = frappe.db.sql(
         """
         SELECT koi.kds_station, COUNT(DISTINCT ko.name) AS pending_orders
@@ -1025,8 +1051,10 @@ def get_stations_summary():
         JOIN `tabKDS Order` ko ON ko.name = koi.parent
         WHERE koi.station_status = 'Pending'
           AND ko.status IN ('Pending', 'Preparing', 'Ready')
+          {branch_cond}
         GROUP BY koi.kds_station
-        """,
+        """.format(branch_cond="" if allowed is None else "AND ko.branch IN %(branches)s"),
+        {"branches": tuple(allowed or [""])},
         as_dict=True,
     )
     counts = {r.kds_station: r.pending_orders for r in rows}
@@ -1063,11 +1091,41 @@ def _drop_return_orders(orders):
     return [o for o in orders if o.get("sales_invoice") not in hidden]
 
 
+def _human_table(invoice):
+    """The table number people know; the link id only for older invoices that lack it."""
+    return invoice.get("custom_table_no") or invoice.get("custom_table_number")
+
+
+def _start_from_addition(orders):
+    """An order the kitchen had finished is back only for what was added to it.
+
+    Its earlier rows are marked `done_before` and its timer starts at the addition: the hour
+    since the original order is not the kitchen's delay. The stored order_time never changes."""
+    settings = {}
+    for order in orders:
+        done_at, added_at = order.get("completed_time"), order.get("last_addition_time")
+        if not (done_at and added_at and get_datetime(added_at) > get_datetime(done_at)):
+            continue
+        branch = order.get("branch")
+        if branch not in settings:
+            settings[branch] = _get_settings_for_branch(branch)
+        for item in order.get("items") or []:
+            row_added = item.get("added_at") if item.get("is_addition") else None
+            item["done_before"] = not (row_added and get_datetime(row_added) > get_datetime(done_at))
+        if not cint(settings[branch].get("show_finished_items")):
+            order["items"] = [item for item in order["items"] if not item["done_before"]]
+        if cint(settings[branch].get("restart_timer_on_addition")):
+            order["first_order_time"] = order["order_time"]
+            order["order_time"] = added_at
+    return sorted(orders, key=lambda o: get_datetime(o["order_time"]))
+
+
 @frappe.whitelist()
 def get_active_orders(branch=None):
     filters = {"status": ["in", ["Pending", "Preparing", "Ready", "Returned"]]}
-    if branch:
-        filters["branch"] = branch
+    branch_filter = kitchen_branch_filter(branch)
+    if branch_filter:
+        filters["branch"] = branch_filter
 
     orders = frappe.get_all(
         "KDS Order",
@@ -1077,7 +1135,7 @@ def get_active_orders(branch=None):
             "order_time", "target_minutes", "expected_ready_time", "status", "order_type",
             "returned_source", "return_reason", "returned_at",
             "has_partial_return", "partial_return_items",
-            "has_pending_addition", "last_addition_time",
+            "has_pending_addition", "last_addition_time", "completed_time",
         ],
         order_by="order_time asc",
         limit=200,
@@ -1108,7 +1166,7 @@ def get_active_orders(branch=None):
                 as_dict=True,
             ) or {}
             # Show the human table number; fall back to the link id for older invoices.
-            order["table_number"] = si.get("custom_table_no") or si.get("custom_table_number")
+            order["table_number"] = _human_table(si)
             order["customer_name"] = si.get("customer_name")
             order["order_note"] = si.get("posa_notes")
             order["custom_payment_type"] = si.get("custom_payment_type")
@@ -1128,11 +1186,12 @@ def get_active_orders(branch=None):
                 if driver:
                     order["rider"] = frappe.db.get_value("Driver", driver, "full_name") or driver
 
-    return orders
+    return _start_from_addition(orders)
 
 
 @frappe.whitelist()
 def get_station_orders(station, branch=None):
+    assert_kitchen_branch(branch)
     matching_parents = frappe.db.sql_list(
         """
         SELECT DISTINCT parent FROM `tabKDS Order Item`
@@ -1147,18 +1206,19 @@ def get_station_orders(station, branch=None):
         "name": ["in", matching_parents],
         "status": ["in", ["Pending", "Preparing", "Ready", "Returned"]],
     }
-    if branch:
-        filters["branch"] = branch
+    branch_filter = kitchen_branch_filter(branch)
+    if branch_filter:
+        filters["branch"] = branch_filter
 
     orders = frappe.get_all(
         "KDS Order",
         filters=filters,
         fields=[
             "name", "order_no", "custom_number_order", "sales_invoice", "branch",
-            "order_time", "target_minutes", "expected_ready_time", "status",
+            "order_time", "target_minutes", "expected_ready_time", "status", "order_type",
             "returned_source", "return_reason", "returned_at",
             "has_partial_return", "partial_return_items",
-            "has_pending_addition", "last_addition_time",
+            "has_pending_addition", "last_addition_time", "completed_time",
         ],
         order_by="order_time asc",
         limit=200,
@@ -1181,14 +1241,21 @@ def get_station_orders(station, branch=None):
                     "is_addition", "added_at", "is_cancelled"],
             order_by="idx asc",
         )
+        if (order.get("order_type") or "").lower() == "dine in" and order.get("sales_invoice"):
+            order["table_number"] = _human_table(
+                frappe.db.get_value(
+                    "Sales Invoice", order["sales_invoice"], ["custom_table_no", "custom_table_number"], as_dict=True
+                ) or {}
+            )
 
-    return orders
+    return _start_from_addition(orders)
 
 
 @frappe.whitelist()
 def complete_order(kds_order, force=0):
     doc = frappe.get_doc("KDS Order", kds_order)
-    if doc.status in ("Completed", "Cancelled"):
+    assert_kitchen_branch(doc.branch)
+    if doc.status in ("Completed", "Cancelled", "Returned"):
         return {"status": doc.status}
 
     if frappe.utils.cint(force):
@@ -1198,8 +1265,14 @@ def complete_order(kds_order, force=0):
             kds_order,
         )
 
-    doc.db_set("status", "Completed")
-    doc.db_set("completed_time", now_datetime())
+    # The alerts of this round are over: a later addition must not bring them back
+    doc.db_set({
+        "status": "Completed",
+        "completed_time": now_datetime(),
+        "has_pending_addition": 0,
+        "has_partial_return": 0,
+        "partial_return_items": "",
+    })
     frappe.publish_realtime(
         "kds_update",
         {"action": "order_completed", "order": kds_order, "branch": doc.branch},
@@ -1216,6 +1289,7 @@ def complete_order(kds_order, force=0):
 @frappe.whitelist()
 def complete_station(kds_order, station):
     doc = frappe.get_doc("KDS Order", kds_order)
+    assert_kitchen_branch(doc.branch)
 
     for item in doc.items:
         if item.kds_station == station and item.station_status == "Pending":
@@ -1229,6 +1303,10 @@ def complete_station(kds_order, station):
         "SELECT COUNT(*) FROM `tabKDS Order Item` WHERE parent=%s AND station_status='Pending' AND kds_station IS NOT NULL AND kds_station!=''",
         kds_order,
     )[0][0]
+
+    if doc.status not in ("Pending", "Preparing", "Ready"):
+        # Returned, cancelled or finished meanwhile: it must not come back as Ready
+        return {"pending_items": pending_count}
 
     if pending_count == 0:
         doc.db_set("status", "Ready")
