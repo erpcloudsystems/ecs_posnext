@@ -263,11 +263,11 @@
 							</div>
 							<div v-if="r.requested_items && r.requested_items.length" class="mt-2 p-2.5 bg-gray-50 rounded-lg border border-gray-200">
 								<div class="text-xs font-bold text-gray-600 mb-0.5">{{ __("Items to return:") }}</div>
-								<div v-for="(it, i) in r.requested_items" :key="i" class="text-xs text-gray-800">{{ it.item_name }} × {{ it.qty }}</div>
+								<div v-for="(it, i) in r.requested_items" :key="i" class="text-xs text-gray-800">{{ it.item_name }} × {{ it.qty }}<template v-if="it.is_addition"> ({{ __("Addition") }})</template></div>
 								<div v-if="r.refund_amount" class="text-xs text-gray-600 mt-1">{{ __("Refund") }}: {{ formatNumber(r.refund_amount) }}</div>
 							</div>
 							<div v-if="r.return_handling" class="text-xs font-semibold" :class="r.return_handling === 'wastage' ? 'text-amber-700' : 'text-blue-700'">
-								{{ r.return_handling === 'wastage' ? __('Wastage') : __('Back to Stock') }} — {{ __("branch's choice") }}
+								{{ r.return_handling === 'wastage' ? __('Wastage') : r.return_handling === 'loaded' ? __('Charge to Employee') : __('Back to Stock') }} — {{ __("branch's choice") }}
 							</div>
 							<div class="text-xs text-gray-400 mt-1">{{ __('By') }}: {{ r.requested_by }}</div>
 						</div>
@@ -704,6 +704,8 @@
 			:default-handling="returnFlowMode === 'request' ? activeReturnRequest?.return_handling : null"
 			:default-reason-type="returnFlowMode === 'request' ? activeReturnRequest?.reason_type : null"
 			:default-reason-details="returnFlowMode === 'request' ? activeReturnRequest?.reason_details : null"
+			:return-request="returnFlowMode === 'request' ? activeReturnRequest?.name : null"
+			:approved-manager="returnFlowMode === 'request' ? approvedManager : null"
 			@return-created="handleReturnRequestReturnCreated"
 		/>
 
@@ -885,8 +887,8 @@ const confirmReject = async () => {
 	}
 }
 
-const fetchOrders = async () => {
-	loading.value = true
+const fetchOrders = async ({ quiet = false } = {}) => {
+	if (!quiet) loading.value = true
 	try {
 		const [r, fd, sr, cr, rr, br] = await Promise.all([
 			call("ecs_posnext.api.invoices.get_need_my_action_orders"),
@@ -902,8 +904,11 @@ const fetchOrders = async () => {
 		couponRequests.value = cr || []
 		returnRequests.value = rr || []
 		branchApprovals.value = br || []
+		// Loaded with nothing waiting: the next one is new and must sound
+		if (prevPendingCount < 0 && !pendingCount.value) prevPendingCount = 0
 	} catch (error) {
 		console.error("Failed to fetch need action orders:", error)
+		if (quiet) return
 		window.frappe?.show_alert?.({
 			message: __("Failed to load pending actions"),
 			indicator: "red",
@@ -988,7 +993,10 @@ function approveReturnRequest(r) {
 async function approvePreparedReturnRequest(r) {
 	returnBusy.value = r.name
 	try {
-		const res = await call("ecs_posnext.api.return_request.approve_delivery_return_request", { name: r.name })
+		const res = await call("ecs_posnext.api.return_request.approve_delivery_return_request", {
+			name: r.name,
+			approved_manager: approvedManager.value,
+		})
 		returnRequests.value = returnRequests.value.filter((x) => x.name !== r.name)
 		showSuccess(__("Return {0} created for order {1}", [res?.return_invoice || "", r.custom_number_order || r.sales_invoice]))
 	} catch (e) {
@@ -1024,6 +1032,13 @@ function startFailedReturn(d) {
 function handleReturnRequestReturnCreated(returnInvoice) {
 	rrWastageTargetInvoice.value = returnInvoice?.name || null
 	showReturnInvoiceDialog.value = false
+	if (returnInvoice?.request_approved) {
+		// The return, its stock and the approval were saved together
+		const r = activeReturnRequest.value
+		returnRequests.value = returnRequests.value.filter((x) => x.name !== r?.name)
+		showSuccess(__("Return {0} created for order {1}", [returnInvoice.name, r?.custom_number_order || r?.sales_invoice || ""]))
+		return
+	}
 	if (returnFlowMode.value === "failed") {
 		// Failed delivery: ask WHO bears the order value (driver vs company), not wastage.
 		failedChargeAmount.value = Math.abs(activeFailedDelivery.value?.grand_total || 0)
@@ -1277,6 +1292,7 @@ const confirmDelete = async () => {
 			password: passwordInput.value,
 		})
 		if (res && res.valid && passwordPurpose.value === "returnRequest") {
+			approvedManager.value = res.manager || null
 			showPasswordDialog.value = false
 			passwordPurpose.value = ""
 			if (activeReturnRequest.value?.has_payload) {
@@ -1795,7 +1811,8 @@ const formatTimeAgo = (dateStr, timeStr) => {
 // ── New-action alert (sound + notification) ────────────────────────────────────
 // Total number of items currently awaiting the cashier's action.
 const pendingCount = computed(
-	() => orders.value.length + failedDeliveries.value.length + statusRequests.value.length,
+	() =>
+		orders.value.length + failedDeliveries.value.length + statusRequests.value.length + returnRequests.value.length,
 )
 
 function playNewActionSound() {
@@ -1848,7 +1865,9 @@ function bindNeedsActionListener() {
 }
 
 const COUPON_EVENT = "coupon_request_changed"
+const RETURN_REQUEST_EVENT = "delivery_return_request_changed"
 let realtimeRefreshTimer = null
+let pollTimer = null
 let unsubscribeOrders = null
 let couponListenerBound = false
 let couponRetryTimer = null
@@ -1871,6 +1890,7 @@ function bindCouponListener() {
 	clearTimeout(couponRetryTimer)
 	couponRetryTimer = null
 	window.frappe.realtime.on(COUPON_EVENT, scheduleRealtimeRefresh)
+	window.frappe.realtime.on(RETURN_REQUEST_EVENT, scheduleRealtimeRefresh)
 	couponListenerBound = true
 }
 
@@ -1885,12 +1905,16 @@ onMounted(async () => {
 	unsubscribeOrders = onOrderChanged(scheduleRealtimeRefresh)
 	bindCouponListener()
 	bindNeedsActionListener()
+	// Requests must not wait for someone to press Refresh when the live connection is down
+	pollTimer = setInterval(() => { if (!loading.value) fetchOrders({ quiet: true }) }, 15000)
 })
 
 onUnmounted(() => {
 	unsubscribeOrders?.()
 	clearTimeout(realtimeRefreshTimer)
 	clearTimeout(couponRetryTimer)
+	clearInterval(pollTimer)
+	try { window.frappe?.realtime?.off?.(RETURN_REQUEST_EVENT, scheduleRealtimeRefresh) } catch { /* noop */ }
 	try { window.frappe?.realtime?.off?.(COUPON_EVENT, scheduleRealtimeRefresh) } catch { /* noop */ }
 	try { window.frappe?.realtime?.off?.("kds_update", onNeedsActionUpdate) } catch { /* noop */ }
 })

@@ -124,6 +124,42 @@ def collectible_for_assignment(invoice, exclude_assignment=None):
 	return flt(total)
 
 
+def sync_delivery_after_return(invoice):
+	"""Keep the driver's card right after a return: what is left to collect, or nothing left.
+
+	A partial return leaves the order with its driver, with the new amount. Once nothing of
+	the order is left to deliver, the assignment is over.
+	"""
+	from ecs_posnext.ecs_posnext.api.kds import _invoice_fully_returned
+
+	root = order_chain_root(invoice)
+	chain = [root] + frappe.get_all(
+		"Sales Invoice",
+		filters={"custom_parent_order": root, "docstatus": 1, "is_return": 0, "name": ["!=", root]},
+		pluck="name",
+	)
+	assignments = frappe.get_all(
+		"Delivery Assignment",
+		filters={
+			"order_reference": ["in", chain],
+			"order_doctype": "Sales Invoice",
+			"status": ["in", ["Assigned", "Picked Up", "Out for Delivery"]],
+			"docstatus": ["!=", 2],
+		},
+		fields=["name", "order_reference"],
+	)
+	for da in assignments:
+		carried = chain if da.order_reference == root else [da.order_reference]
+		if all(_invoice_fully_returned(name) for name in carried):
+			updates = {"status": "Returned"}
+		else:
+			due = collectible_for_assignment(da.order_reference, exclude_assignment=da.name)
+			updates = {"amount_to_collect": due, "payment_mode": "Cash (COD)" if due > 0 else "Prepaid"}
+		frappe.db.set_value("Delivery Assignment", da.name, updates)
+	if assignments:
+		frappe.publish_realtime("dispatch_desk_refresh", {"source": "return"}, after_commit=True)
+
+
 def sync_delivery_collection_on_addition(doc, method=None):
 	"""doc_event on Sales Invoice.on_submit — keep a driver's collection amount whole.
 

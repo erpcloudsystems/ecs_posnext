@@ -1997,3 +1997,11 @@ Open the invoice,فتح الفاتورة
 Convert to Takeaway,تحويل إلى استلام
 Convert to Dine In,تحويل إلى صالة
 Orders per page,عدد الطلبات في الصفحة
+Send the return request,إرسال طلب المرتجع
+Order {0} has already been returned.,الطلب {0} مرتجع بالفعل.
+Part of order {0} has already been returned. Choose the remaining items on the return screen.,جزء من الطلب {0} مرتجع بالفعل. اختر الأصناف المتبقية من شاشة المرتجع.
+The same order was sent twice.,أُرسل الطلب نفسه مرتين.
+Order {0} is no longer valid. Refresh the screen.,الطلب {0} لم يعد صالحًا. حدّث الشاشة.
+Order {0} has already been assigned. Refresh the screen.,الطلب {0} مُسند بالفعل. حدّث الشاشة.
+Order {0} is waiting for the Call Center to decide its return request.,الطلب {0} في انتظار قرار الكول سنتر بشأن طلب المرتجع.
+Order {0} is not fully paid. Collect the amount first.,الطلب {0} غير مدفوع بالكامل. حصّل المبلغ أولًا.

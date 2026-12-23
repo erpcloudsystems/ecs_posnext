@@ -408,7 +408,7 @@
 											🚀 {{ __('Go to Deliver') }}
 										</button>
 										<button @click="orderReturn(a)" :disabled="statusLoading" class="py-1.5 px-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-xs transition-colors disabled:opacity-50">
-											{{ __('Return') }}
+											↩ {{ __('Return to Unassigned') }}
 										</button>
 									</template>
 									<!-- Internal, out for delivery -->
@@ -575,45 +575,15 @@
 			</div>
 		</div>
 
-		<!-- Return Request modal -->
-		<div v-if="returnRequestModal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-			<div class="bg-gray-800 rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4 text-white">
-				<h3 class="text-xl font-bold mb-1 text-red-400">↩ {{ __('طلب مرتجع') }}</h3>
-				<p class="text-gray-400 text-sm mb-4">
-					{{ returnRequestModal.custom_number_order || returnRequestModal.name }} — {{ returnRequestModal.customer_name || returnRequestModal.customer }}
-				</p>
-				<div class="mb-4">
-					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('سبب المرتجع') }} <span class="text-red-400">*</span></label>
-					<select v-model="returnRequestType"
-						class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500">
-						<option value="" disabled>{{ __('اختر سبب المرتجع') }}</option>
-						<option v-for="t in RETURN_REASON_TYPES" :key="t.reason" :value="t.reason">{{ returnReasonLabel(t) }}</option>
-					</select>
-				</div>
-				<div v-if="returnRequestType" class="mb-4">
-					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('توضيح السبب') }} <span class="text-red-400">*</span></label>
-					<textarea v-model="returnRequestReason" rows="3"
-						class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
-						:placeholder="__('اكتب توضيح سبب طلب المرتجع…')" />
-				</div>
-				<div class="mb-4">
-					<label class="block text-xs text-gray-400 mb-1 uppercase tracking-wider">{{ __('مصير الأصناف المرتجعة') }} <span class="text-red-400">*</span></label>
-					<div class="flex gap-4 text-sm">
-						<label class="flex items-center gap-2 cursor-pointer"><input type="radio" v-model="returnRequestHandling" value="stock" /> {{ __('Back to Stock') }}</label>
-						<label class="flex items-center gap-2 cursor-pointer"><input type="radio" v-model="returnRequestHandling" value="wastage" /> {{ __('Wastage') }}</label>
-					</div>
-				</div>
-				<div v-if="returnRequestError" class="mb-4 p-3 bg-red-900/50 text-red-300 text-sm rounded-lg border border-red-700">{{ returnRequestError }}</div>
-				<p class="text-xs text-amber-400 mb-4">{{ __('سيظهر الطلب في Need My Action لموافقة مدير/نائب مدير الكول سنتر.') }}</p>
-				<div class="flex gap-3">
-					<button @click="returnRequestModal = null; returnRequestReason = ''; returnRequestType = ''; returnRequestHandling = ''; returnRequestError = null" class="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition-colors">{{ __('Cancel') }}</button>
-					<button @click="confirmReturnRequest" :disabled="!returnRequestType || !returnRequestReason.trim() || !returnRequestHandling || statusLoading"
-						class="flex-1 py-2.5 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-bold disabled:opacity-50 transition-colors active:scale-95">
-						{{ statusLoading ? __('جارٍ الإرسال…') : __('إرسال الطلب') }}
-					</button>
-				</div>
-			</div>
-		</div>
+		<!-- Return request: the return screen, sending what it prepared to the Call Center -->
+		<ReturnInvoiceDialog
+			v-model="showReturnRequest"
+			:pos-profile="currentShift?.pos_profile"
+			:pos-opening-shift="currentShift?.name"
+			:preselected-invoice="returnRequestInvoice"
+			request-only
+			@request-sent="loadOrders"
+		/>
 
 		<!-- Assign confirm modal -->
 		<div v-if="pendingAssign" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
@@ -635,13 +605,13 @@
 </template>
 
 <script setup>
-import { fetchReturnReasons, returnReasonLabel } from "@/utils/returnReasons"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
 import { useToast } from "@/composables/useToast"
 import { initSocket } from "@/socket"
 import { orderCategory } from "@/utils/orderCategory"
+import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
 
 // Order-type category (icon + colour + label) shared with KDS and the print format
 function catOf(order) {
@@ -682,15 +652,11 @@ const deliveryFailedError = ref(null)
 const returnToUnassignedModal = ref(null)
 const returnToUnassignedReason = ref("")
 const returnToUnassignedError = ref(null)
-const returnRequestModal = ref(null)
-const returnRequestReason = ref("")
-const returnRequestType = ref("")
-const returnRequestHandling = ref("")
-const RETURN_REASON_TYPES = ref([])
-fetchReturnReasons().then((rows) => { RETURN_REASON_TYPES.value = rows })
-const returnRequestError = ref(null)
+const showReturnRequest = ref(false)
+const returnRequestInvoice = ref(null)
 
 let timerInterval = null
+let pollInterval = null
 
 function __(str) { return str }
 
@@ -1029,33 +995,8 @@ async function confirmDeliveryFailed() {
 
 // ── Return Request (needs Call Center Manager / Deputy approval) ────────────
 function openReturnRequest(order) {
-	returnRequestModal.value = order
-	returnRequestReason.value = ""
-	returnRequestType.value = ""
-	returnRequestHandling.value = ""
-	returnRequestError.value = null
-}
-async function confirmReturnRequest() {
-	if (!returnRequestType.value || !returnRequestReason.value.trim() || !returnRequestHandling.value) return
-	statusLoading.value = true
-	returnRequestError.value = null
-	try {
-		await call("ecs_posnext.api.return_request.request_delivery_return", {
-			sales_invoice: returnRequestModal.value.name,
-			reason_type: returnRequestType.value,
-			reason_details: returnRequestReason.value.trim(),
-			return_handling: returnRequestHandling.value,
-		})
-		showSuccess(__("تم إرسال طلب المرتجع — بانتظار موافقة مدير الكول سنتر"))
-		returnRequestModal.value = null
-		returnRequestReason.value = ""
-		returnRequestType.value = ""
-		returnRequestHandling.value = ""
-	} catch (e) {
-		returnRequestError.value = errMsg(e)
-	} finally {
-		statusLoading.value = false
-	}
+	returnRequestInvoice.value = { name: order.name }
+	showReturnRequest.value = true
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -1140,20 +1081,32 @@ async function loadOrders() {
 		const placedAt = (o) => new Date(`${o.posting_date} ${o.posting_time}`).getTime() || 0
 		raw.sort((a, b) => placedAt(b) - placedAt(a))
 		orders.value = raw
-	} catch { orders.value = [] }
+		// An order that left the board or now waits for a return cannot stay selected
+		const open = new Set(raw.filter((o) => o.return_request_status !== "Pending").map((o) => o.name))
+		selectedOrders.value = selectedOrders.value.filter((name) => open.has(name))
+	} catch (e) { console.error("[Dispatcher] loadOrders error:", e) } // keep what is on the board
 }
 async function loadDrivers() {
 	try { drivers.value = await call("ecs_posnext.ecs_posnext.api.dispatcher.get_available_drivers", { branch: currentShift.value?.branch || null }) || [] }
-	catch { drivers.value = [] }
+	catch (e) { console.error("[Dispatcher] loadDrivers error:", e) }
 }
 async function loadActiveAssignments() {
 	try { activeAssignments.value = await call("ecs_posnext.ecs_posnext.api.dispatcher.get_active_assignments") || [] }
-	catch { activeAssignments.value = [] }
+	catch (e) { console.error("[Dispatcher] loadActiveAssignments error:", e) }
 }
 async function refresh() {
 	loading.value = true
 	try { await Promise.all([loadOrders(), loadDrivers(), loadActiveAssignments()]) }
 	finally { loading.value = false }
+}
+
+// The board must not depend on the live connection alone
+let polling = false
+async function poll() {
+	if (polling || !currentShift.value || loading.value || statusLoading.value || assignLoading.value) return
+	polling = true
+	try { await Promise.all([loadOrders(), loadDrivers(), loadActiveAssignments()]) }
+	finally { polling = false }
 }
 
 // ── Order selection ───────────────────────────────────────────────────────
@@ -1237,6 +1190,7 @@ onMounted(async () => {
 	loadPaymentModes()
 	await refresh()
 	timerInterval = setInterval(() => { timerTick.value++ }, 1000)
+	pollInterval = setInterval(poll, 15000)
 	const socket = initSocket()
 	if (socket) {
 		socket.connect()
@@ -1246,6 +1200,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
 	clearInterval(timerInterval)
+	clearInterval(pollInterval)
 	stopReturnAlarm()
 	const socket = initSocket()
 	if (socket) { socket.off("dispatch_desk_refresh", onRealtimeRefresh); socket.off("kds_update", onKdsUpdate) }

@@ -104,6 +104,7 @@ def get_open_shift():
 		"name": shift.name,
 		"opening_time": shift.period_start_date,
 		"branch": branch,
+		"pos_profile": shift.pos_profile,
 		"dispatcher": user,
 		"max_driver_orders": _get_max_driver_orders(shift.name),
 	}
@@ -324,22 +325,57 @@ def get_unassigned_orders(from_date=None, business_day=None):
 	# while a return is Pending, or re-enable it (with the reject reason) once Rejected.
 	# Approved requests aren't handled here — a submitted credit note already dropped the
 	# order above via `returned_originals`.
+	# A request may be on an addition of the order: its card is the order's, so it shows there.
+	additions = frappe.get_all(
+		"Sales Invoice",
+		filters={"custom_parent_order": ["in", invoice_names], "docstatus": 1, "is_return": 0},
+		fields=["name", "custom_parent_order", "grand_total"],
+	)
+	card_of = {name: name for name in invoice_names}
+	for a in additions:
+		card_of.setdefault(a.name, a.custom_parent_order)
 	rr_fields = ["sales_invoice", "status", "reason", "creation"]
 	if frappe.db.has_column("Delivery Return Request", "reject_reason"):
 		rr_fields.append("reject_reason")
 	rr_map = {}
 	for rr in frappe.get_all(
 		"Delivery Return Request",
-		filters={"sales_invoice": ["in", invoice_names], "status": ["in", ["Pending", "Rejected"]]},
+		filters={"sales_invoice": ["in", list(card_of)]},
 		fields=rr_fields,
 		order_by="creation asc",
 	):
-		rr_map[rr["sales_invoice"]] = rr  # asc order → last write wins = most recent
+		card = card_of[rr["sales_invoice"]]
+		# asc order → last write wins = most recent, except that a Pending one always shows
+		if (rr_map.get(card) or {}).get("status") != "Pending" or rr["status"] == "Pending":
+			rr_map[card] = rr
 	for inv in invoices:
 		rr = rr_map.get(inv["name"])
+		if rr and rr["status"] not in ("Pending", "Rejected"):
+			rr = None
 		inv["return_request_status"] = rr["status"] if rr else None
 		inv["return_request_reason"] = (rr.get("reason") if rr else None)
 		inv["return_reject_reason"] = (rr.get("reject_reason") if rr else None)
+
+	# The card is the whole order: its additions are in the bag, and what came back is not.
+	returned = {
+		r.return_against: flt(r.total)
+		for r in frappe.db.sql(
+			"""SELECT return_against, SUM(ABS(grand_total)) AS total FROM `tabSales Invoice`
+			WHERE is_return = 1 AND docstatus = 1 AND return_against IN %(names)s
+			GROUP BY return_against""",
+			{"names": list(card_of)},
+			as_dict=True,
+		)
+	}
+	additions_of = {}
+	for a in additions:
+		if card_of[a.name] != a.name:
+			additions_of.setdefault(card_of[a.name], []).append(flt(a.grand_total) - returned.get(a.name, 0))
+	for inv in invoices:
+		added = additions_of.get(inv["name"], [])
+		inv["grand_total"] = flt(inv["grand_total"]) - returned.get(inv["name"], 0) + sum(added)
+		if added:
+			inv["outstanding_amount"] = collectible_for_assignment(inv["name"])
 
 	# Fetch KDS status for each invoice
 	kds_rows = frappe.db.sql(
@@ -1225,6 +1261,39 @@ def _driver_active_load(driver):
 	)
 
 
+def _assert_dispatchable(orders):
+	"""Refuse an order that must not leave: the board may be showing an older picture."""
+	from ecs_posnext.ecs_posnext.api.kds import _invoice_fully_returned
+
+	if len(set(orders)) != len(orders):
+		frappe.throw(_("The same order was sent twice."))
+	for name in orders:
+		# Locked until this request ends, so two dispatchers cannot take the same order
+		inv = frappe.db.get_value(
+			"Sales Invoice", name, ["docstatus", "is_return", "custom_number_order"], as_dict=True, for_update=True
+		)
+		number = (inv and inv.custom_number_order) or name
+		if not inv or inv.docstatus != 1 or inv.is_return:
+			frappe.throw(_("Order {0} is no longer valid. Refresh the screen.").format(number))
+		if frappe.db.exists(
+			"Delivery Assignment",
+			{
+				"order_reference": name,
+				"order_doctype": "Sales Invoice",
+				"status": ["not in", ["Failed", "Returned"]],
+				"docstatus": ["!=", 2],
+			},
+		):
+			frappe.throw(_("Order {0} has already been assigned. Refresh the screen.").format(number))
+		if _invoice_fully_returned(name):
+			frappe.throw(_("Order {0} has already been returned.").format(number))
+		chain = [name] + frappe.get_all(
+			"Sales Invoice", filters={"custom_parent_order": name, "docstatus": 1, "is_return": 0}, pluck="name"
+		)
+		if frappe.db.exists("Delivery Return Request", {"sales_invoice": ["in", chain], "status": "Pending"}):
+			frappe.throw(_("Order {0} is waiting for the Call Center to decide its return request.").format(number))
+
+
 @frappe.whitelist()
 def create_assignments(driver, orders, shift=None):
 	"""
@@ -1236,6 +1305,8 @@ def create_assignments(driver, orders, shift=None):
 
 	if isinstance(orders, str):
 		orders = json.loads(orders)
+
+	_assert_dispatchable(orders)
 
 	# Auto-detect shift if not provided
 	if not shift:
@@ -1303,6 +1374,8 @@ def handover_to_talabat(orders, shift=None):
 	if isinstance(orders, str):
 		orders = json.loads(orders)
 
+	_assert_dispatchable(orders)
+
 	if not shift:
 		user = frappe.session.user
 		shift = frappe.db.get_value(
@@ -1346,6 +1419,8 @@ def deliver_talabat(order, payments=None, shift=None):
 	created and finalised within the same request, so it never lingers in an
 	'Out for Delivery' / assigned state.
 	"""
+	if not payments and collectible_for_assignment(order) > 0:
+		frappe.throw(_("Order {0} is not fully paid. Collect the amount first.").format(order))
 	names = handover_to_talabat([order], shift)
 	da_name = names[0]
 	update_assignment_status(da_name, "Delivered", payments=payments)

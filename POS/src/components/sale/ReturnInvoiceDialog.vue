@@ -471,9 +471,13 @@ const props = defineProps({
 	// Reason from a return request (approval keeps the branch's reason)
 	defaultReasonType: { type: String, default: null },
 	defaultReasonDetails: { type: String, default: null },
+	// Send what was prepared to the Call Center as a request, never make the return here
+	requestOnly: { type: Boolean, default: false },
+	// The Delivery Return Request being approved: the return and the approval are one step
+	returnRequest: { type: String, default: null },
 })
 
-const emit = defineEmits(["update:modelValue", "return-created"])
+const emit = defineEmits(["update:modelValue", "return-created", "request-sent"])
 
 // Computed getter/setter for v-model pattern (per codebase standard)
 const showDialog = computed({
@@ -773,28 +777,7 @@ function handlingPayload(group) {
 // the others travel with it and are submitted in the same request: all of them, or none.
 const createReturnResource = createResource({
 	url: "ecs_posnext.api.invoices.submit_invoice",
-	makeParams() {
-		const [main, ...others] = groups.value.filter((g) => selectedOf(g).length)
-		const params = {
-			invoice: JSON.stringify(invoicePayload(main)),
-			data: JSON.stringify({
-				return_handling: handlingPayload(main),
-				addition_returns: others.map((g) => ({
-					invoice: invoicePayload(g),
-					return_handling: handlingPayload(g),
-				})),
-				// Additions the customer keeps, in whole or in part: the kitchen goes on with them
-				keep_additions: groups.value
-					.filter((g) => g.is_addition && !isWhole(g))
-					.map((g) => g.name),
-				return_source: props.returnSource || "User",
-				branch_approved: 0, // the real sign-off happens server-side on approval
-				cancelled_by_manager: props.approvedManager || null,
-			}),
-		}
-		lastReturnParams = { ...params, sales_invoice: main.name }
-		return params
-	},
+	makeParams: returnParams,
 	auto: false,
 	transform(data) {
 		// Check if the response contains an error even on "success"
@@ -834,6 +817,29 @@ const createReturnResource = createResource({
 	},
 })
 
+function returnParams() {
+	const [main, ...others] = groups.value.filter((g) => selectedOf(g).length)
+	const params = {
+		invoice: JSON.stringify(invoicePayload(main)),
+		data: JSON.stringify({
+			return_handling: handlingPayload(main),
+			addition_returns: others.map((g) => ({
+				invoice: invoicePayload(g),
+				return_handling: handlingPayload(g),
+			})),
+			// Additions the customer keeps, in whole or in part: the kitchen goes on with them
+			keep_additions: groups.value
+				.filter((g) => g.is_addition && !isWhole(g))
+				.map((g) => g.name),
+			return_source: props.returnSource || "User",
+			branch_approved: 0, // the real sign-off happens server-side on approval
+			cancelled_by_manager: props.approvedManager || null,
+		}),
+	}
+	lastReturnParams = { ...params, sales_invoice: main.name }
+	return params
+}
+
 const requestBranchApprovalResource = createResource({
 	url: "ecs_posnext.api.branch_return_approval.request_branch_return_approval",
 	auto: false,
@@ -856,7 +862,8 @@ async function sendCallCenterReturnRequest() {
 			data_payload: lastReturnParams.data,
 		})
 		closeReturnModal()
-		window.frappe?.msgprint?.({
+		emit("request-sent")
+		if (!props.requestOnly) window.frappe?.msgprint?.({
 			title: __("Sent to the Call Center"),
 			indicator: "orange",
 			message: __(
@@ -867,6 +874,20 @@ async function sendCallCenterReturnRequest() {
 	} catch (e) {
 		openErrorDialog(extractErrorMessage(e))
 	}
+}
+
+// The Call Center chose the items of a request that came without them: the server makes the
+// return and closes the request together, so one never stands without the other.
+async function approveReturnRequest() {
+	const params = returnParams()
+	const result = await call("ecs_posnext.api.return_request.approve_delivery_return_request", {
+		name: props.returnRequest,
+		approved_manager: props.approvedManager,
+		invoice_payload: params.invoice,
+		data_payload: params.data,
+	})
+	emit("return-created", { name: result.return_invoice, request_approved: true })
+	closeReturnModal()
 }
 
 async function sendBranchApprovalRequest() {
@@ -1045,6 +1066,7 @@ const refundSummary = computed(() => {
 		.join(" + ")
 })
 const submitLabel = computed(() => {
+	if (props.requestOnly) return __("Send the return request")
 	if (!hasSelection.value) return __("Return")
 	return refundableTotal.value > 0
 		? __("Return {0}", [formatCurrency(refundableTotal.value)])
@@ -1301,6 +1323,15 @@ async function handleCreateReturn() {
 	submitError.value = ""
 	isSubmitting.value = true
 	try {
+		if (props.requestOnly) {
+			returnParams()
+			await sendCallCenterReturnRequest()
+			return
+		}
+		if (props.returnRequest) {
+			await approveReturnRequest()
+			return
+		}
 		const result = await createReturnResource.submit()
 		// Check if result contains an error (HTTP 417 might return error in response body)
 		if (result && result.exc) {

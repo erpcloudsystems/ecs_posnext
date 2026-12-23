@@ -2643,6 +2643,10 @@ def submit_invoice(invoice=None, data=None):
             from ecs_posnext.api.order_return import submit_addition_returns
             submit_addition_returns(invoice_doc, data.get("addition_returns"), data)
 
+        if is_return_invoice and invoice_doc.docstatus == 1 and invoice_doc.get("return_against"):
+            from ecs_posnext.api.order_chain import sync_delivery_after_return
+            sync_delivery_after_return(invoice_doc.return_against)
+
         # Complete the offline sync record
         if sync_record_name:
             _complete_offline_sync(sync_record_name, invoice_doc.name)
