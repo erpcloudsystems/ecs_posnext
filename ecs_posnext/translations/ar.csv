@@ -2352,3 +2352,15 @@ Order {0},الطلب {0}
 Need My Action Alerts,تنبيهات «يحتاج إجراء»
 Alert About Requests Of The Last (days),التنبيه على طلبات آخر (أيام)
 "Return requests, failed deliveries, coupon and customer requests older than this stay on the page without an alert or a number on the icon. 0: all of them.",طلبات المرتجع والتوصيل المتعذّر والكوبون والعملاء الأقدم من ذلك تبقى في الصفحة دون تنبيه أو رقم على الأيقونة. 0: كلها.
+Choose how the amount was collected.,اختر طريقة تحصيل المبلغ.
+"Your shift has no cash payment method, and Talabat orders are collected in cash. Collect it from the branch's shift.",ورديتك ليس بها طريقة دفع نقدية، وطلبات Talabat تُحصّل نقدًا. حصّلها من وردية الفرع.
+Choose where the returned items go first: Back to Stock or Wastage. Make the return again from the return screen.,حدّد أولًا مصير الأصناف المرتجعة: إرجاع للمخزن أو هالك. أعد عمل المرتجع من شاشة المرتجع.
+Stock or Wastage,مخزن أو هالك
+Stock or Wastage Must Be Chosen,تحديد المخزن أو الهالك إجباري
+"On: no return is saved from the POS before it says where the items go: back to stock, wastage or charged to an employee. A return without it puts everything back in stock.",عند التشغيل: لا يُحفظ أي مرتجع من نقطة البيع قبل تحديد مصير الأصناف: إرجاع للمخزن أو هالك أو تحميل على موظف. المرتجع بدون ذلك يعيد كل شيء إلى المخزن.
+"Order {0} was collected on a shift that is already counted, so its payment method cannot be changed.",الطلب {0} حُصّل على وردية تم عدّها، لذلك لا يمكن تغيير طريقة دفعه.
+The amount paid with {0} was not found. Refresh the page and try again.,لم يتم العثور على المبلغ المدفوع بطريقة {0}. حدّث الصفحة وحاول مرة أخرى.
+Payment method change,تغيير طريقة الدفع
+Payment method change of order {0},تغيير طريقة دفع الطلب {0}
+Payment method change of {0}: was {1} on {2},تغيير طريقة دفع {0}: كانت {1} في {2}
+Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الدفع: {2} ← {3}.

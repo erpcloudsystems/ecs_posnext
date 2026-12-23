@@ -478,6 +478,7 @@
 								<select v-model="line.mode_of_payment" :disabled="isTalabatCollect"
 									class="bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-60"
 									style="flex: 1 1 0; min-width: 0">
+									<option value="" disabled>{{ __('Select Payment Method') }}</option>
 									<option v-for="m in selectablePaymentModes" :key="m.mode_of_payment" :value="m.mode_of_payment">{{ m.mode_of_payment }}</option>
 								</select>
 								<input v-model.number="line.amount" type="number" step="0.01"
@@ -735,18 +736,19 @@ const bundleCollectTotal = computed(() =>
 	(bundleCollectRows.value || []).reduce((sum, r) =>
 		sum + (r.payment_mode === "Cash (COD)" ? rowCollected(r) : 0), 0)
 )
-// Default mode = first Cash-type mode, else first available, else "Cash"
+// A collection starts on cash. A shift without a cash method starts on nothing: taking the first
+// method there booked cash orders on a card
 const defaultPaymentMode = computed(() => {
 	const modes = paymentModes.value || []
 	const cash = modes.find(m => (m.type || "").toLowerCase() === "cash")
-	return (cash || modes[0])?.mode_of_payment || "Cash"
+	return cash?.mode_of_payment || (modes.length ? "" : "Cash")
 })
 // Talabat orders are collected in cash only — no split, no card.
 const isTalabatCollect = computed(() => !!bundleCollectModal.value?.talabatOrder)
 const selectablePaymentModes = computed(() => {
 	if (!isTalabatCollect.value) return paymentModes.value || []
 	const cash = (paymentModes.value || []).filter(m => (m.type || "").toLowerCase() === "cash")
-	return cash.length ? cash : [{ mode_of_payment: defaultPaymentMode.value, type: "Cash" }]
+	return cash.length || !defaultPaymentMode.value ? cash : [{ mode_of_payment: defaultPaymentMode.value, type: "Cash" }]
 })
 
 // ── KDS helpers ──────────────────────────────────────────────────────────
@@ -963,6 +965,13 @@ function openTalabatCollect(order) {
 }
 
 async function confirmBundleDeliver() {
+	const lines = bundleCollectRows.value.flatMap((r) => (r.payment_mode === "Cash (COD)" ? r.payments || [] : []))
+	if (lines.some((p) => Number(p.amount) > 0 && !p.mode_of_payment)) {
+		collectError.value = isTalabatCollect.value
+			? __("Your shift has no cash payment method, and Talabat orders are collected in cash. Collect it from the branch's shift.")
+			: __("Choose how the amount was collected.")
+		return
+	}
 	statusLoading.value = true
 	collectError.value = null
 	try {

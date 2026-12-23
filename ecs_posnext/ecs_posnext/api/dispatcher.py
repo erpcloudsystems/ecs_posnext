@@ -1231,8 +1231,10 @@ def _create_cod_payment_entries(assignment_doc, payments=None):
 
 	# Build the list of (mode, amount) splits
 	if payments:
+		if any(flt(p.get("amount")) > 0 and not p.get("mode_of_payment") for p in payments):
+			frappe.throw(_("Choose how the amount was collected."))
 		splits = [
-			{"mode_of_payment": p.get("mode_of_payment") or _resolve_cash_mode(pos_profile),
+			{"mode_of_payment": p.get("mode_of_payment"),
 			 "amount": flt(p.get("amount"))}
 			for p in payments if flt(p.get("amount")) > 0
 		]
