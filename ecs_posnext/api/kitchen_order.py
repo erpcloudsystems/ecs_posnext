@@ -90,12 +90,54 @@ def verify_cancel_manager(pos_profile=None, password=None):
 RETURN_HANDLING_METHODS = ("stock", "wastage", "loaded")
 
 
-def _record_item_handling(return_doc, method, item_methods):
-    """Write what was chosen for each returned item (stock / wastage / loaded) on its row."""
-    if not frappe.get_meta("Sales Invoice Item").has_field("custom_return_handling"):
+def _picked_contents(row_name):
+    """The saved selection of an original invoice row: what the customer got inside the meal."""
+    raw = frappe.db.get_value("Sales Invoice Item", row_name, "custom_selected_components") if row_name else None
+    try:
+        picks = frappe.parse_json(raw) if raw else []
+    except ValueError:
+        picks = []
+    return picks if isinstance(picks, list) else []
+
+
+def _stock_of_content(pick, qty):
+    """{item_code: qty in stock units} that one content takes from stock, for `qty` of its meal.
+
+    The same walk as the sale (_picked_packed_rows, then each recipe down to its stock items)."""
+    from ecs_posnext.api.invoices import _get_bundle_for, _picked_packed_rows
+
+    out = {}
+    queue = [(code, amount, 0) for code, amount, _uom in _picked_packed_rows([pick], qty)]
+    while queue:
+        code, amount, depth = queue.pop()
+        if frappe.get_cached_value("Item", code, "is_stock_item"):
+            out[code] = out.get(code, 0) + amount
+        bundle = _get_bundle_for(code) if depth < 10 else None
+        if bundle:
+            for b in frappe.get_cached_doc("Product Bundle", bundle).items:
+                queue.append((b.item_code, flt(b.qty) * amount, depth + 1))
+    return out
+
+
+def _record_item_handling(return_doc, method, method_of, content_methods):
+    """Write what was chosen for each returned item (stock / wastage / loaded) on its row, and
+    for a meal whose contents went different ways, where each content went."""
+    meta = frappe.get_meta("Sales Invoice Item")
+    if not meta.has_field("custom_return_handling"):
         return
     for it in return_doc.get("items") or []:
-        value = item_methods.get(it.item_code, method) if method == "wastage" else method
+        value = method_of(it) if method == "wastage" else method
+        own = content_methods.get(it.get("sales_invoice_item")) if method == "wastage" else None
+        if own and it.name and meta.has_field("custom_contents_handling"):
+            it.custom_contents_handling = json.dumps([
+                {"item_name": p.get("item_name") or p.get("item_code"),
+                 "quantity": flt(p.get("quantity") or p.get("qty") or 1),
+                 "handling": own.get(i, value)}
+                for i, p in enumerate(_picked_contents(it.get("sales_invoice_item")))
+                if isinstance(p, dict) and p.get("item_code") and not int(flt(p.get("removed")))
+            ], ensure_ascii=False)
+            frappe.db.set_value("Sales Invoice Item", it.name, "custom_contents_handling",
+                                it.custom_contents_handling, update_modified=False)
         if it.name and value in ("stock", "wastage", "loaded"):
             it.custom_return_handling = value
             frappe.db.set_value("Sales Invoice Item", it.name, "custom_return_handling",
@@ -124,8 +166,8 @@ def apply_return_handling(return_doc, handling):
     if method == "loaded" and not employee:
         frappe.throw(_("Please select the employee the returned items are charged to."))
 
-    # Wastage can be chosen per returned item ({item_code: "stock" | "wastage"}): e.g. the
-    # soft drink and the ketchup go back to stock while the cooked food is written off.
+    # Wastage can be chosen per returned item ({original row or item_code: "stock" | "wastage"}):
+    # e.g. the soft drink and the ketchup go back to stock while the cooked food is written off.
     # Items not listed follow the return's method. Charging to an employee stays for the
     # whole return (its Journal Entry is for the whole order).
     item_methods = {}
@@ -138,34 +180,72 @@ def apply_return_handling(return_doc, handling):
             if code and m in ("stock", "wastage"):
                 item_methods[code] = m
 
-    def _wasted(parent_code):
-        return item_methods.get(parent_code, method) != "stock"
+    # Inside a meal, each content can go another way than its item:
+    # {original row: {place in the saved selection: "stock" | "wastage"}}.
+    content_methods = {}
+    if method == "wastage":
+        for row, picks in (handling.get("content_methods") or {}).items():
+            chosen = {int(i): m for i, m in (picks or {}).items() if m in ("stock", "wastage")}
+            if row and chosen:
+                content_methods[row] = chosen
+
+    def method_of(it):
+        return item_methods.get(it.get("sales_invoice_item")) or item_methods.get(it.item_code) or method
 
     # Remember the choice per returned item, even when everything went back to stock.
-    _record_item_handling(return_doc, method, item_methods)
+    _record_item_handling(return_doc, method, method_of, content_methods)
     if method == "stock":
         return None
 
-    # What the return put back: its stock rows (in stock units), per item and warehouse.
-    rows = {}
-    packed_parents = set()
+    # What the return put back: its stock rows (in stock units), per returned line, item and
+    # warehouse. A packed row names its line by the row id of the original sale.
+    lines = return_doc.get("items") or []
+    row_ids = {
+        r.name: r.posa_row_id
+        for r in frappe.get_all(
+            "Sales Invoice Item",
+            filters={"name": ["in", [it.get("sales_invoice_item") for it in lines if it.get("sales_invoice_item")] or [""]]},
+            fields=["name", "posa_row_id"],
+        )
+    }
+    by_row_id = {row_ids[it.sales_invoice_item]: it for it in lines if row_ids.get(it.get("sales_invoice_item"))}
+    by_code = {}
+    for it in lines:
+        by_code.setdefault(it.item_code, it)
+    back = {}
     for p in return_doc.get("packed_items") or []:
-        packed_parents.add(p.parent_detail_docname)
-        if not _wasted(p.parent_item):
-            continue
-        if not frappe.get_cached_value("Item", p.item_code, "is_stock_item"):
-            continue
-        key = (p.item_code, p.warehouse)
-        rows[key] = rows.get(key, 0) + abs(flt(p.qty))
+        row_id = str(p.get("posa_row_id") or "")
+        line = by_row_id.get(row_id[4:] if row_id.startswith("pkg:") else row_id) or by_code.get(p.parent_item)
+        found = back.setdefault(line.name if line else None, {})
+        if frappe.get_cached_value("Item", p.item_code, "is_stock_item"):
+            key = (p.item_code, p.warehouse)
+            found[key] = found.get(key, 0) + abs(flt(p.qty))
     # A plain stock item (no bundle / recipe) has no packed rows: the item row itself is
     # what went back to stock.
-    for it in return_doc.get("items") or []:
-        if it.name in packed_parents or not _wasted(it.item_code):
-            continue
-        if not frappe.get_cached_value("Item", it.item_code, "is_stock_item"):
-            continue
-        key = (it.item_code, it.warehouse)
-        rows[key] = rows.get(key, 0) + abs(flt(it.stock_qty or it.qty))
+    for it in lines:
+        if it.name not in back and frappe.get_cached_value("Item", it.item_code, "is_stock_item"):
+            back[it.name] = {(it.item_code, it.warehouse): abs(flt(it.stock_qty or it.qty))}
+
+    # The wasted part of each line: all of it or none, turned around for the contents that go
+    # the other way. The packaging was used, so it stays with the item.
+    rows = {}
+    by_name = {it.name: it for it in lines}
+    for name, found in back.items():
+        it = by_name.get(name)
+        wasted = (method_of(it) if it else method) != "stock"
+        other = {}
+        if it and content_methods.get(it.get("sales_invoice_item")):
+            picks = _picked_contents(it.sales_invoice_item)
+            for i, where in content_methods[it.sales_invoice_item].items():
+                if i < len(picks) and (where != "stock") != wasted:
+                    for code, qty in _stock_of_content(picks[i], abs(flt(it.qty))).items():
+                        other[code] = other.get(code, 0) + qty
+        for key, qty in found.items():
+            turned = min(qty, other.get(key[0], 0))
+            other[key[0]] = other.get(key[0], 0) - turned
+            qty = qty - turned if wasted else turned
+            if qty > 0.0000001:
+                rows[key] = rows.get(key, 0) + qty
     wastage_items = [
         {"item_code": code, "warehouse": wh, "qty": qty,
          "uom": frappe.get_cached_value("Item", code, "stock_uom")}

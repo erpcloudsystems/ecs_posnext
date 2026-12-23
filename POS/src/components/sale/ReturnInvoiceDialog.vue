@@ -215,11 +215,8 @@
 						</Button>
 					</div>
 					<template v-for="group in groups" :key="group.name">
-						<div
-							v-for="item in group.items"
-							:key="item.name"
-							class="flex items-center gap-3 py-2.5 border-b border-gray-100"
-						>
+						<div v-for="item in group.items" :key="item.name" class="border-b border-gray-100">
+						<div class="flex items-center gap-3 py-2.5">
 							<label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
 								<input
 									type="checkbox"
@@ -244,8 +241,26 @@
 								type="button"
 								@click="toggleDestination(group, item)"
 								class="flex-shrink-0 px-3 py-2 rounded-lg border text-xs font-bold"
-								:class="destinationOf(item) === 'stock' ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-amber-500 bg-amber-50 text-amber-800'"
-							>{{ destinationOf(item) === 'stock' ? __('Stock') : __('Wastage') }}</button>
+								:class="isMixed(item) ? 'border-gray-400 bg-gray-50 text-gray-800' : destinationClass(destinationOf(item))"
+							>{{ isMixed(item) ? __('Mixed') : destinationLabel(destinationOf(item)) }}</button>
+						</div>
+						<!-- A meal: each content can go its own way (the drink back to stock, the food wasted) -->
+						<div v-if="item.selected && handling !== 'loaded' && item.contents.length" class="ps-9 pb-2.5">
+							<button type="button" :aria-expanded="showsContents(item)" @click="item.open = !showsContents(item)" class="text-sm font-semibold text-blue-700">
+								{{ showsContents(item) ? __('Hide the contents') : __('Choose for each content ({0})', [item.contents.length]) }}
+							</button>
+							<div v-if="showsContents(item)" class="mt-1">
+								<div v-for="content in item.contents" :key="content.index" class="flex items-center justify-between gap-3 py-1">
+									<span class="text-sm text-gray-900">{{ content.item_name }}<template v-if="content.quantity > 1"> × {{ content.quantity }}</template></span>
+									<button
+										type="button"
+										@click="content.destination = contentDestination(item, content) === 'stock' ? 'wastage' : 'stock'"
+										class="flex-shrink-0 px-3 py-1.5 rounded-lg border text-xs font-bold"
+										:class="destinationClass(contentDestination(item, content))"
+									>{{ destinationLabel(contentDestination(item, content)) }}</button>
+								</div>
+							</div>
+						</div>
 						</div>
 						<label v-if="canRefundFee(group) && selectedOf(group).length" class="flex items-center gap-3 py-2.5 border-b border-gray-100 cursor-pointer">
 							<input type="checkbox" v-model="group.refund_fee" class="h-6 w-6 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
@@ -699,8 +714,36 @@ function buildGroup(inv, doc) {
 				return_qty: item.remaining_qty,
 				selected: false,
 				destination: null,
+				to_stock: (doc._back_to_stock || []).includes(item.item_code),
+				contents: contentsOf(item, doc._back_to_stock || []),
+				open: null,
 			})),
 	}
+}
+
+// What the customer got inside a meal or an offer. A single choice (the size of a sandwich)
+// is the item itself, so there is nothing to split. `index` is its place in the saved
+// selection: the server reads the quantities from there.
+function contentsOf(item, backToStock) {
+	let picks = []
+	try {
+		const raw = item.custom_selected_components
+		picks = typeof raw === "string" ? JSON.parse(raw || "[]") : raw || []
+	} catch {
+		picks = []
+	}
+	const contents = (Array.isArray(picks) ? picks : [])
+		.map((pick, index) => ({ pick, index }))
+		.filter(({ pick }) => pick?.item_code && !Number(pick.removed))
+		.map(({ pick, index }) => ({
+			index,
+			item_name: pick.item_name || pick.item_code,
+			// A recipe weight (350 g of fries) is one portion, not a count
+			quantity: Number(pick.quantity || pick.qty || 1) > 20 ? 1 : Number(pick.quantity || pick.qty || 1),
+			to_stock: backToStock.includes(pick.item_code),
+			destination: null,
+		}))
+	return contents.length > 1 ? contents : []
 }
 
 // The return of one invoice, with the items picked from it
@@ -762,13 +805,24 @@ function handlingPayload(group) {
 	if (handling.value === "loaded") {
 		return { method: "loaded", employee: handlingEmployee.value, reason: returnReason.value, item_methods: null }
 	}
-	const wasted = items.some((item) => destinationOf(item) === "wastage")
+	const goesTo = (item, where) =>
+		destinationOf(item) === where || item.contents.some((c) => contentDestination(item, c) === where)
+	const wasted = items.some((item) => goesTo(item, "wastage"))
 	return {
 		method: wasted ? "wastage" : "stock",
 		employee: null,
 		reason: returnReason.value,
 		item_methods: wasted
-			? Object.fromEntries(items.map((item) => [item.item_code, destinationOf(item)]))
+			? Object.fromEntries(items.map((item) => [item.name, destinationOf(item)]))
+			: null,
+		// Only the contents that go another way than their item: { row: { index: where } }
+		content_methods: wasted
+			? Object.fromEntries(items.filter(isMixed).map((item) => [
+				item.name,
+				Object.fromEntries(item.contents
+					.filter((c) => contentDestination(item, c) !== destinationOf(item))
+					.map((c) => [c.index, contentDestination(item, c)])),
+			]))
 			: null,
 	}
 }
@@ -1287,20 +1341,34 @@ function changeQuantity(item, step) {
 }
 
 function destinationOf(item) {
-	return item.destination || (handling.value === "stock" ? "stock" : "wastage")
+	return item.destination || (handling.value === "stock" || item.to_stock ? "stock" : "wastage")
 }
+function contentDestination(item, content) {
+	// Until someone chooses, a content follows its item, unless its own Item says it goes back
+	return content.destination || item.destination || (content.to_stock ? "stock" : destinationOf(item))
+}
+function isMixed(item) {
+	return item.contents.some((content) => contentDestination(item, content) !== destinationOf(item))
+}
+function showsContents(item) {
+	return item.open ?? isMixed(item)
+}
+const destinationLabel = (where) => (where === "stock" ? __("Stock") : __("Wastage"))
+const destinationClass = (where) =>
+	where === "stock" ? "border-blue-500 bg-blue-50 text-blue-800" : "border-amber-500 bg-amber-50 text-amber-800"
 
-// The server keeps one choice per item code in an invoice, so equal items change together
+// The item's own button moves the whole item, with everything inside it
 function toggleDestination(group, item) {
-	const next = destinationOf(item) === "stock" ? "wastage" : "stock"
-	group.items.forEach((row) => {
-		if (row.item_code === item.item_code) row.destination = next
-	})
+	item.destination = !isMixed(item) && destinationOf(item) === "wastage" ? "stock" : "wastage"
+	item.contents.forEach((content) => { content.destination = null })
 }
 
 function setHandling(value) {
 	handling.value = value
-	groups.value.forEach((group) => group.items.forEach((item) => { item.destination = null }))
+	groups.value.forEach((group) => group.items.forEach((item) => {
+		item.destination = null
+		item.contents.forEach((content) => { content.destination = null })
+	}))
 }
 
 function handleKeyboardShortcuts(event) {

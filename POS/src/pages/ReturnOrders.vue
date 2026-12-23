@@ -178,8 +178,8 @@
 									<td class="px-2 py-3 align-top text-gray-800">{{ order.branch }}</td>
 									<td class="px-2 py-3 align-top text-gray-800">{{ __(order.order_type || "-") }}</td>
 									<td class="px-2 py-3 align-top">
-										<div v-for="(item, i) in order.items" :key="i" class="flex items-center justify-between gap-2 pb-1">
-											<span class="text-gray-900">{{ item.item_name }} × {{ item.qty }}</span>
+										<div v-for="(item, i) in withContents(order.items)" :key="i" class="flex items-center justify-between gap-2 pb-1" :class="item.inside && 'ps-4'">
+											<span class="text-gray-900">{{ item.item_name }}<template v-if="item.qty"> × {{ item.qty }}</template></span>
 											<span v-if="item.handling" :class="handlingClass(item.handling)" class="shrink-0 px-2 py-0.5 rounded text-sm font-semibold">{{ handlingLabel(item.handling) }}</span>
 											<span v-else class="text-gray-500">-</span>
 										</div>
@@ -219,8 +219,8 @@
 									<td class="px-2 py-2 align-top text-gray-800">{{ sup.branch }}</td>
 									<td class="px-2 py-2 align-top text-gray-800">{{ __(sup.order_type || "-") }}</td>
 									<td class="px-2 py-2 align-top">
-										<div v-for="(item, i) in sup.items" :key="i" class="flex items-center justify-between gap-2 pb-1">
-											<span class="text-gray-900">{{ item.item_name }} × {{ item.qty }}</span>
+										<div v-for="(item, i) in withContents(sup.items)" :key="i" class="flex items-center justify-between gap-2 pb-1" :class="item.inside && 'ps-4'">
+											<span class="text-gray-900">{{ item.item_name }}<template v-if="item.qty"> × {{ item.qty }}</template></span>
 											<span v-if="item.handling" :class="handlingClass(item.handling)" class="shrink-0 px-2 py-0.5 rounded text-sm font-semibold">{{ handlingLabel(item.handling) }}</span>
 											<span v-else class="text-gray-500">-</span>
 										</div>
@@ -301,10 +301,10 @@
 						<div class="font-semibold">{{ viewed.customer_name }}</div>
 						<div v-if="viewed.mobile_no" dir="ltr" class="text-start">{{ viewed.mobile_no }}</div>
 						<div class="mt-3 pt-3 border-t border-gray-200">
-							<div v-for="(item, i) in viewed.items" :key="i" class="flex items-center justify-between gap-3 py-1.5">
-								<span class="flex-1">{{ item.item_name }} × {{ item.qty }}</span>
+							<div v-for="(item, i) in withContents(viewed.items)" :key="i" class="flex items-center justify-between gap-3 py-1.5" :class="item.inside && 'ps-4'">
+								<span class="flex-1">{{ item.item_name }}<template v-if="item.qty"> × {{ item.qty }}</template></span>
 								<span v-if="item.handling" :class="handlingClass(item.handling)" class="px-2 py-0.5 rounded text-sm font-semibold">{{ handlingLabel(item.handling) }}</span>
-								<span class="font-medium">{{ formatNumber(item.amount) }}</span>
+								<span v-if="!item.inside" class="font-medium">{{ formatNumber(item.amount) }}</span>
 							</div>
 						</div>
 						<dl class="mt-3 pt-3 border-t border-gray-200 space-y-1.5">
@@ -394,8 +394,16 @@ const HANDLING = {
 	wastage: { label: __("Wastage"), class: "bg-amber-100 text-amber-800" },
 	stock: { label: __("Back to Stock"), class: "bg-blue-100 text-blue-800" },
 	loaded: { label: __("Charge to Employee"), class: "bg-red-100 text-red-800" },
+	mixed: { label: __("Mixed"), class: "bg-gray-100 text-gray-800" },
 }
 const handlingLabel = (value) => HANDLING[value]?.label || value
+// A meal whose contents went different ways: its contents are listed under it, each with its own
+const withContents = (items) =>
+	items.flatMap((item) =>
+		item.contents?.length
+			? [{ ...item, handling: "mixed" }, ...item.contents.map((c) => ({ ...c, qty: c.quantity, inside: true }))]
+			: [item],
+	)
 const handlingClass = (value) => HANDLING[value]?.class || "bg-gray-100 text-gray-800"
 
 // Saved as "type: explanation"
@@ -456,7 +464,7 @@ const beforeHandling = computed(() => {
 			(!filterReason.value || matches(o, (r) => reasonType(r.reason) === filterReason.value)),
 	)
 })
-const went = (order, handling) => matches(order, (r) => r.items.some((i) => i.handling === handling))
+const went = (order, handling) => matches(order, (r) => r.items.some((i) => (i.contents?.length ? i.contents : [i]).some((x) => x.handling === handling)))
 const filteredOrders = computed(() =>
 	handlingFilter.value === "all" ? beforeHandling.value : beforeHandling.value.filter((o) => went(o, handlingFilter.value)),
 )

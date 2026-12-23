@@ -62,3 +62,4 @@ ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 return orders
 ecs_posnext.patches.add_sell_to_default_customer_only
 ecs_posnext.patches.add_pos_more_options_to_mode_of_payment
 ecs_posnext.patches.reset_table_number_status
+ecs_posnext.patches.add_return_contents_handling

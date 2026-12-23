@@ -2042,3 +2042,7 @@ Table {0},طاولة {0}
 Choose the contents of {0} again: remove it from the order and add it.,اختر مكونات {0} من جديد: احذفه من الطلب ثم أضفه.
 Missing Choices,اختيارات ناقصة
 Order {0} belongs to {1}. Only that branch can collect it.,الطلب {0} تابع لفرع {1}. هذا الفرع فقط هو من يحصّله.
+Mixed,مختلط
+Hide the contents,إخفاء المكونات
+Choose for each content ({0}),اختر لكل مكوّن ({0})
+Back to Stock on Return,يرجع إلى المخزن عند المرتجع

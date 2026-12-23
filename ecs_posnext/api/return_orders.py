@@ -75,12 +75,15 @@ def _add_details(rows):
 	for i in frappe.get_all(
 		"Sales Invoice Item",
 		filters={"parent": ["in", names], "parenttype": "Sales Invoice"},
-		fields=["parent", "item_code", "item_name", "qty", "amount", "custom_return_handling as handling"],
+		fields=["parent", "item_code", "item_name", "qty", "amount", "custom_return_handling as handling",
+			"custom_contents_handling as contents"],
 		order_by="idx",
 	):
 		items.setdefault(i.parent, []).append(
 			{"item_name": i.item_name or i.item_code, "qty": abs(flt(i.qty)), "amount": abs(flt(i.amount)),
-			 "handling": i.handling or ""}
+			 "handling": i.handling or "",
+			 # A meal split between stock and wastage: where each content went
+			 "contents": frappe.parse_json(i.contents) if i.contents else []}
 		)
 	for p in frappe.get_all(
 		"Sales Invoice Payment",

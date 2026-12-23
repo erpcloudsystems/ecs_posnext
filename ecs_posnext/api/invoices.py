@@ -5086,6 +5086,26 @@ def _build_item_tax_map(taxes: list) -> dict:
     return dict(tax_map)
 
 
+def _back_to_stock_items(items):
+    """Codes among the lines and their direct contents marked Back to Stock on Return."""
+    if not frappe.get_meta("Item").has_field("custom_back_to_stock_on_return"):
+        return []
+    codes = set()
+    for item in items or []:
+        codes.add(item.get("item_code"))
+        try:
+            picks = json.loads(item.get("custom_selected_components") or "[]")
+        except (ValueError, TypeError):
+            picks = []
+        codes.update(p.get("item_code") for p in picks if isinstance(p, dict))
+    codes.discard(None)
+    if not codes:
+        return []
+    return frappe.get_all(
+        "Item", filters={"name": ["in", list(codes)], "custom_back_to_stock_on_return": 1}, pluck="name"
+    )
+
+
 @frappe.whitelist()
 def prepare_return_invoice(invoice_name, pos_opening_shift=None):
     """Prepare a return invoice using ERPNext's make_sales_return.
@@ -5244,6 +5264,9 @@ def prepare_return_invoice(invoice_name, pos_opening_shift=None):
 
     # The delivery fee is not an item: the return dialog asks whether to refund it.
     return_dict["_delivery_fee"] = get_delivery_fee_refund_info(invoice_name)
+
+    # Items that start on Back to Stock (Item > Back to Stock on Return), alone or in a meal.
+    return_dict["_back_to_stock"] = _back_to_stock_items(return_dict.get("items"))
 
     item_tax_map = _build_item_tax_map(return_dict.get("taxes", []))
 
