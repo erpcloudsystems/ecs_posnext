@@ -2046,34 +2046,95 @@ Mixed,مختلط
 Hide the contents,إخفاء المكونات
 Choose for each content ({0}),اختر لكل مكوّن ({0})
 Back to Stock on Return,يرجع إلى المخزن عند المرتجع
-Order {0} belongs to {1}. Only that branch can do this.,الطلب {0} تابع لفرع {1}. الفرع نفسه فقط هو اللي يقدر يعمل دا.
-You can only open the orders of your own branch.,تقدر تفتح طلبات فرعك فقط.
-"This user cannot open the kitchen of {0}. Add the user in KDS Settings, Screen Users.",اليوزر دا مش مسموح له يفتح مطبخ {0}. يتضاف من KDS Settings في جدول Screen Users.
-Who Opens This Branch's Kitchen Screens,مين يفتح شاشات مطبخ الفرع
-Only This Branch's Users,يوزرات الفرع فقط
-Screen Users,يوزرات الشاشة
+Order {0} belongs to {1}. Only that branch can do this.,الطلب {0} تابع لفرع {1}. هذا الفرع فقط يمكنه تنفيذ العملية.
+You can only open the orders of your own branch.,يمكنك فتح طلبات فرعك فقط.
+"This user cannot open the kitchen of {0}. Add the user in KDS Settings, Screen Users.",لا يُسمح لهذا المستخدم بفتح مطبخ {0}. يُضاف من KDS Settings في جدول Screen Users.
+Who Opens This Branch's Kitchen Screens,من يفتح شاشات مطبخ الفرع
+Only This Branch's Users,مستخدمو الفرع فقط
+Screen Users,مستخدمو الشاشة
 Alarm on Returned or Cancelled Orders,إنذار عند المرتجع أو الإلغاء
 Alarm Length (sec),مدة الإنذار (ثانية)
-Restart Timer on Addition,العداد يبدأ من وقت الإضافة
-Show Items Finished Before the Addition,إظهار الأصناف اللي اتحضرت قبل الإضافة
-Refunded to the customer,اترد للعميل
+Restart Timer on Addition,بدء العداد من وقت الإضافة
+Show Items Finished Before the Addition,إظهار الأصناف المُحضّرة قبل الإضافة
+Refunded to the customer,تم الرد للعميل
 Not fully paid,لم يكتمل دفعه
 Still to collect: {0},المتبقي للتحصيل: {0}
 Added To,إضافة على
 Table No.,رقم الطاولة
 Mobile,الموبايل
 Order Note,ملاحظة الطلب
-Too many wrong passwords. Try again in {0} minutes.,باسورد غلط أكتر من مرة. جرّب بعد {0} دقيقة.
-The approval of {0} has expired. Enter the manager password again.,موافقة {0} انتهت. اكتب باسورد المدير تاني.
-This needs a manager password. Do it from All Orders.,العملية دي محتاجة باسورد مدير. اعملها من All Orders.
-Approval Needed,محتاجة موافقة
-Manager Password,باسورد المدير
-Returns Need a Manager Password,المرتجع محتاج باسورد مدير
-Password Stays Valid For (min),الباسورد يفضل صالح (دقيقة)
-Wrong Passwords Allowed,عدد مرات الباسورد الغلط
-Then Wait (min),وبعدها يستنى (دقيقة)
+Too many wrong passwords. Try again in {0} minutes.,كلمة مرور خاطئة أكثر من مرة. حاول بعد {0} دقيقة.
+The approval of {0} has expired. Enter the manager password again.,انتهت موافقة {0}. اكتب كلمة مرور المدير من جديد.
+This needs a manager password. Do it from All Orders.,هذه العملية تحتاج إلى كلمة مرور مدير. نفّذها من صفحة كل الطلبات.
+Approval Needed,تحتاج إلى موافقة
+Manager Password,كلمة مرور المدير
+Returns Need a Manager Password,المرتجع يحتاج إلى كلمة مرور مدير
+Password Stays Valid For (min),مدة صلاحية كلمة المرور (دقيقة)
+Wrong Passwords Allowed,عدد المحاولات الخاطئة المسموح بها
+Then Wait (min),ثم الانتظار (دقيقة)
 Draft Orders,المسودات
-Delete Forgotten Carts After (hours),مسح السلات المنسية بعد (ساعة)
-Delete Waiting or Rejected Orders After (hours),مسح الأوردرات المستنية أو المرفوضة بعد (ساعة)
+Delete Forgotten Carts After (hours),حذف السلات المتروكة بعد (ساعة)
+Delete Waiting or Rejected Orders After (hours),حذف الطلبات المنتظرة أو المرفوضة بعد (ساعة)
 Cash Difference Approval,اعتماد فرق الكاش
 Rejected by {0}: {1},رفضه {0}: {1}
+Stock Item,صنف مخزني
+Show disabled,إظهار الموقوف
+Price List,قائمة الأسعار
+Arabic Name,الاسم بالعربية
+English Name,الاسم بالإنجليزية
+Classification,التصنيف
+Kitchen Station,محطة المطبخ
+Stock Unit,وحدة المخزون
+Stock item: counted and received in the warehouse,صنف مخزني: يُجرد ويُستلم في المخزن
+Show the choice screen to the cashier,إظهار شاشة الاختيار للكاشير
+Disabled: not sold anywhere,موقوف: لا يُباع في أي مكان
+Pause,إيقاف مؤقت
+Resume,تفعيل
+Paused,موقوف مؤقتًا
+Section Paused,القسم موقوف مؤقتًا
+This section is paused: the cashier does not see it.,هذا القسم موقوف مؤقتًا ولا يظهر للكاشير.
+No recipe: selling this item takes nothing out of stock.,لا توجد وصفة: بيع هذا الصنف لا يخصم شيئًا من المخزون.
+The recipe is copied when you save.,تُنسخ الوصفة عند الحفظ.
+Review before saving,مراجعة قبل الحفظ
+Field,الحقل
+Before,قبل
+After,بعد
+Back to editing,العودة إلى التعديل
+(copy),(نسخة)
+An item with variants cannot be copied.,لا يمكن نسخ صنف له متغيرات.
+Item not found,الصنف غير موجود
+Disabled item,صنف موقوف
+No recipe,بدون وصفة
+Write the item code.,اكتب كود الصنف.
+Change the name of the copy.,غيّر اسم النسخة.
+Choose the price list of every price.,اختر قائمة الأسعار لكل سعر.
+A price is missing or negative.,يوجد سعر ناقص أو سالب.
+Nothing was changed.,لم يتغير شيء.
+Someone else changed this item. Open it again before you save.,عدّل مستخدم آخر هذا الصنف. افتحه من جديد قبل الحفظ.
+The changes were not saved. Leave?,لم تُحفظ التعديلات. هل تريد الخروج؟
+Quick Sale,بيع سريع
+Choice Screen,شاشة الاختيار
+Section,القسم
+Optional,اختياري
+Fixed,ثابت
+Default,افتراضي
+Packaging,التغليف
+Item code {0} already exists.,كود الصنف {0} موجود بالفعل.
+Item {0} already has the same name.,الصنف {0} له الاسم نفسه.
+The item has no selling price.,الصنف ليس له سعر بيع.
+The price on {0} is zero.,السعر في قائمة {0} يساوي صفرًا.
+A stock item cannot be a combo.,لا يمكن أن يكون الصنف المخزني كومبو.
+The choice screen is off but a section has nothing fixed or default: the POS will refuse the order.,شاشة الاختيار مغلقة ويوجد قسم بلا صنف ثابت أو افتراضي: سترفض نقطة البيع الطلب.
+The item has no recipe: selling it takes nothing out of stock.,الصنف ليس له وصفة: بيعه لا يخصم شيئًا من المخزون.
+Recipe: {0} is disabled or is not a stock item.,الوصفة: {0} موقوف أو ليس صنفًا مخزنيًا.
+Recipe: {0} is written in {1} and stocked in {2}.,الوصفة: {0} مكتوب بوحدة {1} ومخزونه بوحدة {2}.
+Packaging: {0} is disabled or does not exist.,التغليف: {0} موقوف أو غير موجود.
+The combo has no sections.,الكومبو ليس به أقسام.
+Every section of the combo is paused.,كل أقسام الكومبو موقوفة مؤقتًا.
+A combo section has no name.,يوجد قسم بلا اسم في الكومبو.
+Section {0} is repeated.,القسم {0} مكرر.
+Section {0} has no items.,القسم {0} بلا أصناف.
+Section {0}: the minimum is more than the maximum.,القسم {0}: الحد الأدنى أكبر من الحد الأقصى.
+Section {0}: item {1} does not exist.,القسم {0}: الصنف {1} غير موجود.
+"Section {0}: {1} is a disabled item, the POS will not offer it.",القسم {0}: {1} صنف موقوف ولن يظهر في نقطة البيع.
+Section {0}: {1} has no recipe.,القسم {0}: {1} بدون وصفة.

@@ -24,7 +24,9 @@
   "extra_prices",
   "qty",
   "locked_attributes",
-  "lock_group"
+  "lock_group",
+  "paused",
+  "section_paused"
  ],
  "fields": [
   {
@@ -164,12 +166,27 @@
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Lock Group"
+  },
+  {
+   "default": "0",
+   "description": "Kept on the item but not offered: the POS, the kitchen and the stock leave it out until it is resumed.",
+   "fieldname": "paused",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Paused"
+  },
+  {
+   "default": "0",
+   "description": "The whole section is paused. Each option keeps its own state for when it is resumed.",
+   "fieldname": "section_paused",
+   "fieldtype": "Check",
+   "label": "Section Paused"
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-23 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "Combo Component",

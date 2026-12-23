@@ -521,8 +521,10 @@ def save_variant_packaging(template_item, variants):
 
 
 @frappe.whitelist()
-def get_item_manager_items(search_term="", start=0, page_length=20, item_group=None, item_classification=None, item_type=None):
-	"""Return a paginated item list for the Desk Item Manager page."""
+def get_item_manager_items(search_term="", start=0, page_length=20, item_group=None, item_classification=None,
+		item_type=None, price_list=None, show_disabled=0):
+	"""One page of items for the Product Editor, with the price on `price_list` and how many items
+	of each type match the other filters."""
 	require_feature("product_editor")
 	start = frappe.utils.cint(start)
 	page_length = frappe.utils.cint(page_length) or 20
@@ -532,7 +534,9 @@ def get_item_manager_items(search_term="", start=0, page_length=20, item_group=N
 	has_bundle = _has_field("Item", "enabled_item_bundle")
 	has_fast_sell = _has_field("Item", "custom_fast_sell")
 
-	extra_fields = ""
+	extra_fields = ", is_stock_item"
+	if _has_field("Item", "custom_item_name_english"):
+		extra_fields += ", custom_item_name_english"
 	if has_arabic:
 		extra_fields += ", custom_item_name_arabic"
 	if has_classification:
@@ -542,7 +546,7 @@ def get_item_manager_items(search_term="", start=0, page_length=20, item_group=N
 	if has_fast_sell:
 		extra_fields += ", custom_fast_sell"
 
-	conditions = ["disabled = 0"]
+	conditions = [] if frappe.utils.cint(show_disabled) else ["disabled = 0"]
 	params = {}
 
 	if item_group:
@@ -553,24 +557,30 @@ def get_item_manager_items(search_term="", start=0, page_length=20, item_group=N
 		conditions.append("custom_item_classification = %(item_classification)s")
 		params["item_classification"] = item_classification
 
-	if item_type:
-		if item_type == "template":
-			conditions.append("has_variants = 1")
-		elif item_type == "variant":
-			conditions.append("variant_of IS NOT NULL AND variant_of != ''")
-		elif item_type == "bundle" and has_bundle:
-			conditions.append("enabled_item_bundle = 1")
-		elif item_type == "normal":
-			normal_conds = ["has_variants = 0", "(variant_of IS NULL OR variant_of = '')"]
-			if has_bundle:
-				normal_conds.append("(enabled_item_bundle IS NULL OR enabled_item_bundle = 0)")
-			conditions.append("(" + " AND ".join(normal_conds) + ")")
+	bundle = "IFNULL(enabled_item_bundle, 0)" if has_bundle else "0"
+	types = {
+		"template": "has_variants = 1",
+		"variant": "IFNULL(variant_of, '') != ''",
+		"bundle": f"{bundle} = 1",
+		"normal": f"has_variants = 0 AND IFNULL(variant_of, '') = '' AND {bundle} = 0",
+		"stock": "is_stock_item = 1",
+	}
 
 	if search_term:
-		conditions.append("(item_code LIKE %(search)s OR item_name LIKE %(search)s)")
+		names = [f for f in ("item_code", "item_name", "custom_item_name_arabic", "custom_item_name_english") if _has_field("Item", f)]
+		conditions.append("(" + " OR ".join(f"{f} LIKE %(search)s" for f in names) + ")")
 		params["search"] = f"%{search_term}%"
 
-	where_clause = " AND ".join(conditions)
+	where_clause = " AND ".join(conditions) or "1 = 1"
+	counts = frappe.db.sql(
+		"SELECT COUNT(*) AS `all`, "
+		+ ", ".join(f"IFNULL(SUM({condition}), 0) AS `{key}`" for key, condition in types.items())
+		+ f" FROM `tabItem` WHERE {where_clause}",
+		params,
+		as_dict=True,
+	)[0]
+	if item_type in types:
+		where_clause += f" AND ({types[item_type]})"
 
 	items = frappe.db.sql(f"""
 		SELECT
@@ -588,7 +598,21 @@ def get_item_manager_items(search_term="", start=0, page_length=20, item_group=N
 		f"SELECT COUNT(*) FROM `tabItem` WHERE {where_clause}", params
 	)[0][0]
 
-	return {"items": items, "total": total}
+	price_list = price_list or _default_price_list()
+	if price_list and items:
+		prices = {
+			p.item_code: p.price_list_rate
+			for p in frappe.get_all(
+				"Item Price",
+				filters={"item_code": ["in", [i.name for i in items]], "price_list": price_list, "selling": 1},
+				fields=["item_code", "price_list_rate"],
+				order_by="valid_from asc",
+			)
+		}
+		for item in items:
+			item.price = prices.get(item.name)
+
+	return {"items": items, "total": total, "counts": counts, "price_list": price_list}
 
 
 @frappe.whitelist()
@@ -623,6 +647,19 @@ def get_product_bundle(item_code):
 # Private helpers
 # =============================================================================
 
+def _default_price_list():
+	"""The price list the user sells on: his shift's or his own POS Profile, else the system's."""
+	user = frappe.session.user
+	profile = frappe.db.get_value(
+		"POS Opening Shift", {"user": user, "status": "Open", "docstatus": 1}, "pos_profile"
+	) or frappe.db.get_value("POS Profile User", {"user": user, "parenttype": "POS Profile"}, "parent")
+	return (
+		(profile and frappe.db.get_value("POS Profile", profile, "selling_price_list"))
+		or frappe.db.get_single_value("Selling Settings", "selling_price_list")
+		or frappe.db.get_value("Price List", {"selling": 1, "enabled": 1}, "name")
+	)
+
+
 def _has_field(doctype, fieldname):
 	return bool(frappe.get_meta(doctype).has_field(fieldname))
 
@@ -638,14 +675,26 @@ def upsert_product_bundle(new_item_code, items):
 	"""
 	require_feature("product_editor")
 	items = json.loads(items) if isinstance(items, str) else (items or [])
+	existing = frappe.db.get_value("Product Bundle", {"new_item_code": new_item_code}, "name")
+	doc = frappe.get_doc("Product Bundle", existing) if existing else None
+	# A line carries settings no editor sends (default item, set number, hidden…): the line of
+	# the same material keeps them instead of being rebuilt from the few fields sent here.
+	kept = {}
+	for row in doc.items if doc else []:
+		values = {f.fieldname: row.get(f.fieldname) for f in row.meta.fields if f.fieldtype not in frappe.model.no_value_fields}
+		kept.setdefault(row.item_code, []).append(values)
+
+	def _kept(item_code):
+		return kept[item_code].pop(0) if kept.get(item_code) else {}
+
 	rows = [
 		{
+			**_kept(it.get("item_code")),
 			"item_code": it.get("item_code"),
 			"qty": flt(it.get("qty")) or 1,
 			"uom": it.get("uom") or None,
 			"description": it.get("description") or it.get("item_name") or it.get("item_code"),
-			"show_in_pos": 1 if it.get("show_in_pos") else 0,
-			"custom_is_fixed": 1 if it.get("custom_is_fixed") else 0,
+			**{field: 1 if it.get(field) else 0 for field in ("show_in_pos", "custom_is_fixed") if field in it},
 		}
 		for it in items
 		if it.get("item_code")
@@ -653,9 +702,7 @@ def upsert_product_bundle(new_item_code, items):
 	if not rows:
 		frappe.throw(_("Add at least one valid ingredient."))
 
-	existing = frappe.db.get_value("Product Bundle", {"new_item_code": new_item_code}, "name")
-	if existing:
-		doc = frappe.get_doc("Product Bundle", existing)
+	if doc:
 		doc.set("items", [])
 		for r in rows:
 			doc.append("items", r)

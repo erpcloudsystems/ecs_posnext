@@ -967,7 +967,7 @@ def _complete_combo_lines(invoice_doc, saved_items=None, offline=False):
             continue
         options = frappe.get_all(
             "Combo Component",
-            filters={"parent": item.item_code, "parenttype": "Item"},
+            filters={"parent": item.item_code, "parenttype": "Item", "paused": 0, "section_paused": 0},
             fields=["item_code", "qty", "section_name", "is_fixed", "default_selected"],
             order_by="idx",
         )

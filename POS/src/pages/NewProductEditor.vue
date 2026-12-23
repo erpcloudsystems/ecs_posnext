@@ -44,13 +44,18 @@
 							<div class="relative">
 								<svg class="w-3.5 h-3.5 text-gray-400 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg>
 								<select v-model="listFilterType" @change="refreshList" class="appearance-none border border-gray-300 rounded-lg ps-8 pe-8 py-1.5 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer">
-									<option value="">{{ __('Type') }}</option>
-									<option value="normal">{{ __('Normal') }}</option>
-									<option value="template">{{ __('Template') }}</option>
-									<option value="variant">{{ __('Variant') }}</option>
-									<option value="bundle">{{ __('Bundle') }}</option>
+									<option value="">{{ __('Type') }}{{ typeCount('all') }}</option>
+									<option value="normal">{{ __('Normal') }}{{ typeCount('normal') }}</option>
+									<option value="bundle">{{ __('Bundle') }}{{ typeCount('bundle') }}</option>
+									<option value="stock">{{ __('Stock Item') }}{{ typeCount('stock') }}</option>
+									<option value="template">{{ __('Template') }}{{ typeCount('template') }}</option>
+									<option value="variant">{{ __('Variant') }}{{ typeCount('variant') }}</option>
 								</select>
 							</div>
+							<select v-model="listPriceList" @change="rememberPriceList" :title="__('Price List')" class="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+								<option v-for="pl in priceLists" :key="pl.name" :value="pl.name">{{ pl.name }}</option>
+							</select>
+							<label class="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer whitespace-nowrap"><input v-model="listShowDisabled" @change="refreshList" type="checkbox" class="toggle-cb"/>{{ __('Show disabled') }}</label>
 							<button @click="refreshList" :disabled="listLoading" class="flex items-center gap-1.5 border border-gray-300 rounded-lg px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40">
 								<svg :class="['w-3.5 h-3.5',listLoading?'animate-spin':'']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
 								{{ __('Refresh') }}
@@ -90,20 +95,22 @@
 									<!-- Item Name -->
 									<td class="tbl-td">
 										<div class="font-medium text-[#1a1a2e]">{{ item.item_name }}</div>
-										<div v-if="item.custom_item_name_arabic" class="text-xs text-[#8a94a6] mt-0.5">{{ item.custom_item_name_arabic }}</div>
+										<div v-if="item.custom_item_name_english" class="text-xs text-[#8a94a6] mt-0.5" dir="ltr">{{ item.custom_item_name_english }}</div>
 									</td>
 									<!-- Group -->
 									<td class="tbl-td text-gray-600">{{ item.item_group }}</td>
 									<!-- Classification -->
 									<td class="tbl-td text-gray-600">{{ item.custom_item_classification || '' }}</td>
 									<!-- Price -->
-									<td class="tbl-td text-end font-medium">{{ formatCurrency(item.standard_rate) }}</td>
+									<td class="tbl-td text-end font-medium">{{ item.price == null ? "—" : formatCurrency(item.price) }}</td>
 									<!-- Type -->
 									<td class="tbl-td text-center">
 										<span v-if="item.has_variants" class="inline-block px-2.5 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-700">{{ __('Template') }}</span>
 										<span v-else-if="item.variant_of" class="inline-block px-2.5 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700">{{ __('Variant') }}</span>
 										<span v-else-if="item.enabled_item_bundle" class="inline-block px-2.5 py-0.5 rounded text-[11px] font-medium bg-purple-50 text-purple-700">{{ __('Bundle') }}</span>
 										<span v-else class="inline-block px-2.5 py-0.5 rounded text-[11px] font-medium bg-gray-100 text-[#8a94a6]">{{ __('Normal') }}</span>
+										<span v-if="item.is_stock_item" class="ms-1 inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700">{{ __('Stock Item') }}</span>
+										<span v-if="item.disabled" class="ms-1 inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-red-50 text-red-700">{{ __('Disabled') }}</span>
 									</td>
 									<!-- Actions -->
 									<td class="tbl-td text-center">
@@ -137,7 +144,7 @@
 		<!-- ===== EDITOR MODE ===== -->
 		<template v-else>
 		<header class="bg-slate-800 px-4 sm:px-7 py-3 flex items-center gap-4 sticky top-0 z-30">
-			<button @click="goBackToList" class="p-2 rounded-lg hover:bg-slate-700 transition-colors flex-shrink-0">
+			<button @click="leaveEditor" class="p-2 rounded-lg hover:bg-slate-700 transition-colors flex-shrink-0">
 				<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
 			</button>
 			<div class="flex-1 min-w-0 overflow-hidden">
@@ -168,13 +175,21 @@
 							<button @click="product.product_type='combo'" :class="['flex-1 py-2 text-xs font-medium border-s border-gray-300',product.product_type==='combo'?'bg-purple-50 text-purple-700':'bg-white text-gray-600']">{{ __('كومبو') }}</button>
 						</div>
 					</div>
-					<div class="mb-4"><label class="form-lbl">{{ __('اسم الصنف بالعربي') }} *</label><input v-model="product.custom_item_name_arabic" type="text" :placeholder="__('مثال: برجر دجاج')" class="form-input"/></div>
-					<div class="mb-4"><label class="form-lbl">{{ __('اسم الصنف بالانجليزي') }} *</label><input v-model="product.item_name" type="text" placeholder="ex: Chicken Burger" class="form-input" dir="ltr"/></div>
-					<div class="mb-4" v-if="!isEditing"><label class="form-lbl">{{ __('كود الصنف') }} *</label><input v-model="product.item_code" type="text" placeholder="ex: BURGER-001" class="form-input" dir="ltr"/></div>
-					<div class="mb-4"><label class="form-lbl">{{ __('الفئة') }} *</label><select v-model="product.item_group" class="form-input"><option value="">{{ __('اختر الفئة') }}</option><option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}</option></select></div>
-					<div class="mb-4 space-y-2" dir="ltr">
-						<label class="flex items-center gap-2 cursor-pointer"><input v-model="product.custom_is_pos_item" type="checkbox" class="toggle-cb"/><span class="text-xs text-gray-700">{{ __('إظهار في الـ POS') }}</span></label>
+					<div class="mb-4"><label class="form-lbl">{{ __('Arabic Name') }} *</label><input v-model="product.item_name" type="text" class="form-input"/></div>
+					<div class="mb-4"><label class="form-lbl">{{ __('English Name') }}</label><input v-model="product.custom_item_name_english" type="text" class="form-input" dir="ltr"/></div>
+					<div class="mb-4"><label class="form-lbl">{{ __('الفئة') }} *</label><select v-model="product.item_group" @change="suggestCode" class="form-input"><option value="">{{ __('اختر الفئة') }}</option><option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}</option></select></div>
+					<div class="mb-4"><label class="form-lbl">{{ __('كود الصنف') }}<template v-if="!isEditing"> *</template></label><input v-model="product.item_code" :disabled="isEditing" type="text" class="form-input disabled:bg-gray-100 disabled:text-gray-600" dir="ltr"/></div>
+					<div v-if="classifications.length" class="mb-4"><label class="form-lbl">{{ __('Classification') }}</label><select v-model="product.custom_item_classification" class="form-input"><option value=""></option><option v-for="cl in classifications" :key="cl.name" :value="cl.name">{{ cl.name }}</option></select></div>
+					<div v-if="kdsStations.length" class="mb-4"><label class="form-lbl">{{ __('Kitchen Station') }}</label><select v-model="product.kds_station" class="form-input"><option value=""></option><option v-for="st in kdsStations" :key="st.name" :value="st.name">{{ st.name }}</option></select></div>
+					<div v-if="!isVariantTemplate" class="mb-4">
+						<label class="form-lbl">{{ __('Stock Unit') }}</label>
+						<select v-model="product.stock_uom" :disabled="isEditing" class="form-input disabled:bg-gray-100 disabled:text-gray-600"><option v-for="u in uoms" :key="u.name" :value="u.name">{{ u.name }}</option></select>
+					</div>
+					<div class="mb-4 space-y-2">
+						<label v-if="product.product_type==='standard' && !hasVariants" class="flex items-center gap-2" :class="isEditing ? 'opacity-70' : 'cursor-pointer'"><input v-model="product.is_stock_item" :disabled="isEditing" type="checkbox" class="toggle-cb"/><span class="text-xs text-gray-700">{{ __('Stock item: counted and received in the warehouse') }}</span></label>
 						<label class="flex items-center gap-2 cursor-pointer"><input v-model="product.custom_fast_sell" type="checkbox" class="toggle-cb"/><span class="text-xs text-gray-700">{{ __('بيع سريع') }}</span></label>
+						<label v-if="product.product_type==='combo'" class="flex items-center gap-2 cursor-pointer"><input v-model="product.ask_choices" type="checkbox" class="toggle-cb"/><span class="text-xs text-gray-700">{{ __('Show the choice screen to the cashier') }}</span></label>
+						<label v-if="isEditing" class="flex items-center gap-2 cursor-pointer"><input v-model="product.disabled" type="checkbox" class="toggle-cb"/><span class="text-xs" :class="product.disabled ? 'text-red-700 font-semibold' : 'text-gray-700'">{{ __('Disabled: not sold anywhere') }}</span></label>
 					</div>
 					<!-- Simple/combo items are priced here. A variant template is NOT:
 					     every variant carries its own per-price-list rates, set from
@@ -337,11 +352,13 @@
 								<div class="w-6 h-6 rounded-lg bg-[#1a1a2e] text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{{ si+1 }}</div>
 								<input v-model="sec.name" :placeholder="__('اسم القسم، مثال: اختر الحجم')"
 									class="flex-1 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder-gray-300 min-w-0"/>
+								<button @click="sec.paused=!sec.paused" :class="sec.paused ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'" class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex-shrink-0">{{ sec.paused ? __('Resume') : __('Pause') }}</button>
 								<button @click="product.sections.splice(si,1)" class="p-1 rounded-lg hover:bg-red-50 text-gray-300 hover:text-red-500 flex-shrink-0">
 									<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
 								</button>
 							</div>
 
+							<div v-if="sec.paused" class="px-3 py-1.5 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-800">{{ __('This section is paused: the cashier does not see it.') }}</div>
 							<!-- Section settings -->
 							<div class="px-3 py-2 flex flex-wrap items-center gap-2 border-b border-gray-100 bg-white">
 								<label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
@@ -357,13 +374,13 @@
 							</div>
 
 							<!-- Options list -->
-							<div class="p-3 space-y-2">
+							<div class="p-3 space-y-2" :class="sec.paused && 'opacity-50'">
 								<div v-if="sec.options.length===0" class="text-center text-[11px] text-gray-400 py-3">{{ __('اضغط + لإضافة الأصناف المتاحة في هذا القسم') }}</div>
 
 								<div v-for="(opt,oi) in sec.options" :key="oi">
 									<!-- Option row -->
 									<div :class="['flex items-center gap-2 rounded-lg px-3 py-2 border',
-										opt.has_variants ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-gray-200 hover:border-blue-200']">
+										opt.paused ? 'bg-amber-50 border-amber-300' : opt.has_variants ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-gray-200 hover:border-blue-200']">
 
 										<!-- Default checkbox -->
 										<label v-if="!opt.has_variants" class="flex-shrink-0 cursor-pointer" :title="__('افتراضي')">
@@ -393,6 +410,7 @@
 												:placeholder="__('ابحث عن صنف...')"
 												:class="['w-full text-xs outline-none bg-transparent placeholder-gray-400 font-medium',
 													opt.item_code ? 'text-slate-800' : 'text-gray-400']"/>
+											<span v-if="optionNote(opt)" :class="optionNote(opt).class" class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[11px] font-semibold">{{ optionNote(opt).text }}</span>
 										</div>
 
 										<!-- Qty + Extra price (non-variant) -->
@@ -431,6 +449,7 @@
 											</div>
 										</template>
 
+										<button @click="opt.paused=!opt.paused" :class="opt.paused ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'" class="px-2 py-1 rounded-lg border text-[11px] font-semibold flex-shrink-0">{{ opt.paused ? __('Resume') : __('Pause') }}</button>
 										<button @click="sec.options.splice(oi,1)" class="p-1 rounded-lg hover:bg-red-50 text-gray-300 hover:text-red-500 flex-shrink-0">
 											<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
 										</button>
@@ -504,11 +523,16 @@
 
 				<!-- PANEL 3: Recipe / Packaging / Preview (3/12) -->
 				<div class="md:col-span-3 bg-gray-50 p-4 sm:p-6 border-s border-gray-200 overflow-y-auto">
-					<div v-if="product.product_type==='standard'&&!hasVariants">
-						<div class="text-sm font-bold text-slate-800 mb-5 pb-2 border-b-2 border-gray-200">{{ __('الوصفة / المكونات') }}</div>
-						<div class="bg-gray-100 rounded-xl p-5 border border-gray-200 text-center">
-							<div v-if="!isEditing" class="text-xs text-gray-400">{{ __('احفظ الصنف أولاً لإدارة الوصفة') }}</div>
-							<button v-else @click="openRecipeDialog()" class="w-full py-2.5 rounded-lg border border-blue-300 text-blue-600 text-xs font-medium hover:bg-blue-50">{{ __('إدارة المكونات') }}</button>
+					<div v-if="product.product_type==='standard'&&!hasVariants&&!product.is_stock_item" class="mb-5">
+						<div class="text-sm font-bold text-slate-800 mb-3 pb-2 border-b-2 border-gray-200">{{ __('الوصفة / المكونات') }}</div>
+						<div class="bg-white rounded-xl p-3 border border-gray-200">
+							<div v-for="(r,ri) in recipeRows" :key="ri" class="flex items-center justify-between gap-2 py-1 text-xs text-gray-800">
+								<span :class="(r.disabled || !r.is_stock_item) && 'text-red-700 font-semibold'">{{ r.item_name }}</span>
+								<span class="font-semibold flex-shrink-0">{{ r.qty }} {{ r.uom || r.stock_uom }}</span>
+							</div>
+							<div v-if="!recipeRows.length" class="py-1 text-xs font-semibold text-amber-700">{{ __('No recipe: selling this item takes nothing out of stock.') }}</div>
+							<div v-if="!isEditing" class="pt-1 text-xs text-gray-600">{{ recipeRows.length ? __('The recipe is copied when you save.') : __('احفظ الصنف أولاً لإدارة الوصفة') }}</div>
+							<button v-else @click="openRecipeDialog()" class="mt-2 w-full py-2 rounded-lg border border-blue-300 text-blue-700 text-xs font-semibold hover:bg-blue-50">{{ __('إدارة المكونات') }}</button>
 						</div>
 					</div>
 					<div v-if="hasVariants" class="mb-4">
@@ -607,7 +631,7 @@
 						</div>
 					</div>
 					<!-- Preview -->
-					<div v-if="product.item_name||product.custom_item_name_arabic" class="mt-6">
+					<div v-if="product.item_name" class="mt-6">
 						<div class="text-sm font-bold text-slate-800 mb-3 pb-2 border-b-2 border-gray-200">{{ __('معاينة') }}</div>
 						<div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
 							<div class="flex items-start gap-3">
@@ -617,7 +641,7 @@
 								</div>
 								<div class="flex-1 min-w-0">
 									<div class="text-sm font-bold text-gray-800">{{ product.item_name }}</div>
-									<div v-if="product.custom_item_name_arabic" class="text-xs text-gray-500">{{ product.custom_item_name_arabic }}</div>
+									<div v-if="product.custom_item_name_english" class="text-xs text-gray-500" dir="ltr">{{ product.custom_item_name_english }}</div>
 									<div class="text-[10px] text-gray-400 mt-0.5">{{ product.item_group }}</div>
 								</div>
 							</div>
@@ -890,6 +914,34 @@
 			</div>
 		</div>
 
+		<!-- Review before saving -->
+		<div v-if="review.show" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50">
+			<div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+				<div class="px-6 py-4 border-b border-gray-200">
+					<h3 class="text-lg font-bold text-gray-900">{{ __('Review before saving') }}</h3>
+					<p class="text-sm text-gray-700">{{ product.item_name }} <span dir="ltr">({{ product.item_code }})</span></p>
+				</div>
+				<div class="p-6 overflow-y-auto space-y-3 text-sm">
+					<div v-for="(m,i) in review.errors" :key="'e'+i" class="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-800 font-semibold">{{ m }}</div>
+					<div v-for="(m,i) in review.warnings" :key="'w'+i" class="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">{{ m }}</div>
+					<table v-if="review.changes.length" class="w-full text-sm text-gray-900">
+						<thead><tr class="border-b border-gray-200 text-gray-600"><th class="py-2 text-start">{{ __('Field') }}</th><th class="py-2 text-start">{{ __('Before') }}</th><th class="py-2 text-start">{{ __('After') }}</th></tr></thead>
+						<tbody>
+							<tr v-for="(c,i) in review.changes" :key="'c'+i" class="border-b border-gray-100 align-top">
+								<td class="py-2 pe-3"><div class="text-xs text-gray-500">{{ c.area }}</div>{{ c.label }}</td>
+								<td class="py-2 pe-3 text-gray-600">{{ c.from || '—' }}</td>
+								<td class="py-2 font-semibold">{{ c.to || '—' }}</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+				<div class="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
+					<button @click="review.show=false" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-800 border border-gray-300 hover:bg-gray-50">{{ __('Back to editing') }}</button>
+					<button @click="confirmReview" :disabled="review.errors.length>0" class="px-5 py-2 rounded-lg text-sm font-bold text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-40">{{ __('حفظ') }}</button>
+				</div>
+			</div>
+		</div>
+
 		<!-- Toast -->
 		<div v-if="toast.show" :class="['fixed bottom-6 start-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl shadow-lg text-sm font-medium text-white transition-all',toast.color==='error'?'bg-red-500':toast.color==='warning'?'bg-amber-500':'bg-emerald-500']">{{ toast.message }}</div>
 	</div>
@@ -900,6 +952,7 @@ import { call } from "frappe-ui"
 import { ref, reactive, computed, onMounted, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import SelectInput from "@/components/common/SelectInput.vue"
+import { listChanges } from "@/utils/itemChanges"
 
 // Wrapper: converts frappeCall({ method, args }) → frappe-ui call(method, args)
 async function frappeCall({ method, args }) {
@@ -928,6 +981,18 @@ const listSearch = ref("")
 const listFilterGroup = ref("")
 const listFilterClassification = ref("")
 const listFilterType = ref("")
+const listShowDisabled = ref(false)
+const listCounts = ref({})
+const PRICE_LIST_KEY = "product_editor_price_list"
+const listPriceList = ref(readPriceList())
+function readPriceList() {
+	try { return localStorage.getItem(PRICE_LIST_KEY) || "" } catch { return "" }
+}
+function rememberPriceList() {
+	try { localStorage.setItem(PRICE_LIST_KEY, listPriceList.value) } catch { /* storage blocked */ }
+	loadListItems()
+}
+const typeCount = (type) => (listCounts.value[type] === undefined ? "" : ` (${listCounts.value[type]})`)
 const listStart = ref(0)
 const listPageLength = 20
 const listTotal = ref(0)
@@ -938,11 +1003,22 @@ const mode = ref("list") // 'list' | 'editor'
 const product = reactive({
 	item_code: null, item_name: "", custom_item_name_arabic: "", item_group: "",
 	standard_rate: 0, image: "", product_type: "standard",
-	custom_is_pos_item: true, custom_fast_sell: false,
+	custom_item_name_english: "", custom_fast_sell: false, disabled: false,
+	kds_station: "", is_stock_item: false, stock_uom: "", ask_choices: true,
 	attributes: [], variants: [], sections: [], addons: [], addons_label: "",
 	packaging_dinein: [], packaging_takeaway: [],
 	custom_item_classification: "",
 })
+
+const kdsStations = ref([])
+const recipeRows = ref([])
+const optionState = ref({})
+const review = reactive({ show: false, errors: [], warnings: [], changes: [] })
+let copiedFrom = "" // the item a new one is being copied from
+let suggestedCode = ""
+let loadedItem = null // as the server had it: { modified, item_name, isCombo }
+let loadedSnapshot = {}
+const COPY_MARK = __("(copy)")
 
 const packagingOpen = reactive({ takeaway: false, dinein: false })
 const packagingItems = ref([])
@@ -1023,7 +1099,7 @@ const productTypeLabel = computed(() => {
 	return __("\u0648\u062C\u0628\u0629 \u0639\u0627\u062F\u064A\u0629")
 })
 
-const canSave = computed(() => !!((product.item_name || product.custom_item_name_arabic) && product.item_group))
+const canSave = computed(() => !!(product.item_name && product.item_group))
 
 const isVariantTemplate = computed(() => product.product_type === "standard" && hasVariants.value)
 
@@ -1107,6 +1183,12 @@ function goBackToList() {
 	loadListItems()
 }
 
+function leaveEditor() {
+	const changed = isEditing.value && listChanges(loadedSnapshot, snapshot()).length > 0
+	if (changed && !window.confirm(__("The changes were not saved. Leave?"))) return
+	goBackToList()
+}
+
 async function startCreate() {
 	resetEditor()
 	mode.value = "editor"
@@ -1121,20 +1203,67 @@ async function editItemFromList(item) {
 }
 
 function duplicateItem(item) {
-	resetEditor()
-	product.item_name = (item.item_name || '') + ' (Copy)'
-	product.custom_item_name_arabic = item.custom_item_name_arabic || ''
-	product.item_group = item.item_group || ''
-	product.standard_rate = item.standard_rate || 0
-	product.image = item.image || ''
-	mode.value = "editor"
+	if (item.has_variants) { showMessage(__("An item with variants cannot be copied."), "error"); return }
+	router.push({ name: "NewProductEditor", params: { itemId: "new" }, query: { copy: item.name } })
+}
+
+// The loaded item becomes a new one: everything is kept but its identity
+async function turnIntoCopy() {
+	copiedFrom = product.item_code
+	isEditing.value = false
+	loadedItem = null
+	loadedSnapshot = {}
+	product.item_code = ""
+	product.item_name = `${product.item_name} ${COPY_MARK}`
+	product.disabled = false
+	itemPrices.value = itemPrices.value.map(({ price_list, price }) => ({ price_list, price }))
+	await suggestCode()
+}
+
+// A code is suggested from the group until the user types one
+async function suggestCode() {
+	if (isEditing.value || !product.item_group || (product.item_code && product.item_code !== suggestedCode)) return
+	try {
+		const group = product.item_group
+		const code = await call("ecs_posnext.api.product_editor.suggest_item_code", { item_group: group })
+		if (group === product.item_group) product.item_code = suggestedCode = code || ""
+	} catch (e) { console.error(e) }
+}
+
+async function loadRecipe(code) {
+	recipeRows.value = (await call("ecs_posnext.api.product_editor.get_recipe", { item_code: code })) || []
+}
+
+// Items used as combo options: is each one sellable, and does it take something out of stock?
+async function loadOptionState() {
+	const codes = product.sections.flatMap((s) => s.options).filter((o) => !o.has_variants && o.item_code).map((o) => o.item_code)
+	const missing = codes.filter((c) => !(c in optionState.value))
+	if (!missing.length) return
+	try {
+		const state = (await call("ecs_posnext.api.product_editor.get_items_state", { item_codes: missing })) || {}
+		optionState.value = { ...optionState.value, ...Object.fromEntries(missing.map((c) => [c, state[c] || null])) }
+	} catch (e) { console.error(e) }
+}
+
+function optionNote(opt) {
+	if (opt.paused) return { text: __("Paused"), class: "bg-amber-200 text-amber-900" }
+	if (opt.has_variants || !(opt.item_code in optionState.value)) return null
+	const state = optionState.value[opt.item_code]
+	if (!state) return { text: __("Item not found"), class: "bg-red-100 text-red-800" }
+	if (state.disabled) return { text: __("Disabled item"), class: "bg-red-100 text-red-800" }
+	if (!state.recipe) return { text: __("No recipe"), class: "bg-amber-100 text-amber-900" }
+	return null
 }
 
 function resetEditor() {
 	isEditing.value = false; hasVariants.value = false; saving.value = false
 	product.item_code = null; product.item_name = ""; product.custom_item_name_arabic = ""
 	product.item_group = ""; product.standard_rate = 0; product.image = ""
-	product.product_type = "standard"; product.custom_is_pos_item = true; product.custom_fast_sell = false
+	product.product_type = "standard"; product.custom_fast_sell = false
+	product.custom_item_name_english = ""; product.custom_item_classification = ""; product.kds_station = ""
+	product.disabled = false; product.is_stock_item = false; product.stock_uom = "Unit"; product.ask_choices = true
+	recipeRows.value = []; copiedFrom = ""; suggestedCode = ""; loadedItem = null; loadedSnapshot = {}
+	review.show = false
 	product.attributes = []; product.variants = []; product.sections = []
 	product.addons = []; product.addons_label = ""
 	product.packaging_dinein = []; product.packaging_takeaway = []
@@ -1165,11 +1294,15 @@ async function loadListItems() {
 				item_group: listFilterGroup.value || "",
 				item_classification: listFilterClassification.value || "",
 				item_type: listFilterType.value || "",
+				price_list: listPriceList.value || "",
+				show_disabled: listShowDisabled.value ? 1 : 0,
 			},
 		})
 		const data = res.message || {}
 		listItems.value = data.items || []
 		listTotal.value = data.total || 0
+		listCounts.value = data.counts || {}
+		if (!listPriceList.value) listPriceList.value = data.price_list || ""
 	} catch (e) { console.error(e) }
 	listLoading.value = false
 }
@@ -1490,7 +1623,7 @@ async function selectOption(opt, item, section) {
 		opt.has_variants = true; opt.expanded = true
 		const res = await frappeCall({ method: "frappe.client.get_list", args: { doctype: "Item", fields: ["item_code", "item_name", "standard_rate"], filters: { variant_of: item.item_code, disabled: 0 }, limit_page_length: 0 } })
 		opt.variants = (res.message || []).map((v) => ({ item_code: v.item_code, item_name: v.item_name, extra_price: 0, default_selected: false, qty: 1 }))
-	} else { opt.has_variants = false; opt.variants = null }
+	} else { opt.has_variants = false; opt.variants = null; loadOptionState() }
 }
 
 function applyGlobalPrice(opt) {
@@ -1587,6 +1720,7 @@ async function saveRecipe() {
 		recipe.bundle_name = res.message.name
 		showMessage(__("\u062A\u0645 \u062D\u0641\u0638 \u0627\u0644\u0645\u0643\u0648\u0646\u0627\u062A"))
 		showRecipeDialog.value = false
+		if (currentRecipeItem.value === product.item_code) await loadRecipe(product.item_code)
 	} catch (e) { showMessage(e.message || __("\u062E\u0637\u0623"), "error") }
 	savingRecipe.value = false
 }
@@ -1647,13 +1781,19 @@ watch(
 async function loadData() {
 	loading.value = true
 	try {
-		await Promise.all([loadCategories(), loadClassifications(), loadAvailableAttributes(), loadPackagingItems()])
+		await Promise.all([loadCategories(), loadClassifications(), loadKdsStations(), loadUOMs(), loadAvailableAttributes(), loadPackagingItems()])
 		const id = itemId.value
 		if (id && id !== "new") {
+			resetEditor()
 			mode.value = "editor"
 			await loadProduct(id)
 		} else if (id === "new") {
+			resetEditor()
 			mode.value = "editor"
+			if (route.query.copy) {
+				await loadProduct(route.query.copy)
+				await turnIntoCopy()
+			}
 		} else {
 			mode.value = "list"
 			await loadListItems()
@@ -1672,6 +1812,12 @@ async function loadClassifications() {
 		const res = await frappeCall({ method: "frappe.client.get_list", args: { doctype: "Item Classification", fields: ["name"], limit_page_length: 0 } })
 		classifications.value = res.message || []
 	} catch (e) { classifications.value = [] }
+}
+
+async function loadKdsStations() {
+	try {
+		kdsStations.value = (await call("frappe.client.get_list", { doctype: "KDS Station", fields: ["name"], filters: { is_active: 1 }, limit_page_length: 0 })) || []
+	} catch (e) { kdsStations.value = [] }
 }
 
 async function loadAvailableItems() {
@@ -1715,9 +1861,20 @@ async function loadProduct(id) {
 	product.item_code = item.item_code; product.item_name = item.item_name
 	product.custom_item_name_arabic = item.custom_item_name_arabic || ""
 	product.item_group = item.item_group; product.standard_rate = item.standard_rate || 0
-	product.image = item.image || ""; product.custom_is_pos_item = item.custom_is_pos_item
-	product.custom_fast_sell = item.custom_fast_sell
-	product.product_type = item.enabled_item_bundle ? "combo" : "standard"
+	product.image = item.image || ""
+	product.custom_item_name_english = item.custom_item_name_english || ""
+	product.custom_item_classification = item.custom_item_classification || ""
+	product.kds_station = item.kds_station || ""
+	product.disabled = item.disabled === 1
+	product.is_stock_item = item.is_stock_item === 1
+	product.stock_uom = item.stock_uom || ""
+	loadedItem = { modified: item.modified, item_name: item.item_name, isCombo: false }
+	product.custom_fast_sell = item.custom_fast_sell === 1
+	// A combo stays one when its choice screen is switched off: its contents still leave the stock
+	const isCombo = item.enabled_item_bundle === 1 || (item.combo_components || []).length > 0
+	loadedItem.isCombo = isCombo
+	product.product_type = isCombo ? "combo" : "standard"
+	product.ask_choices = item.enabled_item_bundle === 1
 	hasVariants.value = item.has_variants === 1
 
 	product.packaging_dinein = (item.packaging_dinein || []).map((p) => ({ item_code: p.item_code, qty: p.qty || 1 }))
@@ -1732,7 +1889,7 @@ async function loadProduct(id) {
 	product.addons = (item.custom_addons || []).map((a) => ({ item_code: a.item_code, item_name: a.item_name, price: a.price || 0, applicable_attribute: a.applicable_attribute || "", applicable_value: a.applicable_value || "" }))
 	product.addons_label = item.custom_addons_label || ""
 
-	if (item.enabled_item_bundle && item.combo_components) await loadComboSections(item.combo_components)
+	if (item.combo_components?.length) await loadComboSections(item.combo_components)
 	if (item.has_variants) {
 		// loadVariants handles variants, their attributes, and their per-list prices.
 		// A template has no prices of its own — reading them off the first variant
@@ -1742,11 +1899,13 @@ async function loadProduct(id) {
 	} else {
 		await loadItemPrices(item.item_code)
 	}
+	if (!isCombo && !item.has_variants && !item.is_stock_item) await loadRecipe(item.item_code)
+	loadedSnapshot = snapshot()
 }
 
 async function loadItemPrices(code) {
 	const res = await frappeCall({ method: "frappe.client.get_list", args: { doctype: "Item Price", fields: ["name", "price_list", "price_list_rate"], filters: { item_code: code, selling: 1 }, limit_page_length: 0 } })
-	itemPrices.value = (res.message || []).map((p) => ({ name: p.name, price_list: p.price_list, price: p.price_list_rate }))
+	itemPrices.value = (res.message || []).map((p) => ({ name: p.name, price_list: p.price_list, price: p.price_list_rate, saved: p.price_list_rate }))
 }
 
 async function loadComboSections(components) {
@@ -1756,7 +1915,7 @@ async function loadComboSections(components) {
 	const sectionsMap = {}; const templateGroups = {}
 	components.forEach((c) => {
 		const sn = c.section_name || "Default"
-		if (!sectionsMap[sn]) sectionsMap[sn] = { name: sn, section_type: c.section_type || "Component", is_required: c.is_required === 1, min_qty: c.min_qty || 0, max_qty: c.max_qty || 1, options: [] }
+		if (!sectionsMap[sn]) sectionsMap[sn] = { name: sn, section_type: c.section_type || "Component", is_required: c.is_required === 1, min_qty: c.min_qty || 0, max_qty: c.max_qty || 1, paused: c.section_paused === 1, options: [] }
 		const info = map[c.item_code] || {}; const tpl = info.variant_of
 		
 		let extraPricesArray = []
@@ -1777,6 +1936,8 @@ async function loadComboSections(components) {
 			qty: c.qty || 1,
 			locked_attributes: c.locked_attributes || "[]",
 			lock_group: c.lock_group || "",
+			paused: c.paused === 1,
+			show_bundle_in_pos: c.show_bundle_in_pos,
 		}
 
 		if (tpl && c.is_standalone !== 1) {
@@ -1815,9 +1976,10 @@ async function loadComboSections(components) {
 	for (const key in templateGroups) {
 		const g = templateGroups[key]
 		const la = (() => { try { return JSON.parse(g.variants[0]?.locked_attributes || "[]") } catch { return [] } })()
-		sectionsMap[g.sn].options.push({ item_code: g.tpl, item_name: tplMap[g.tpl] || g.tpl, has_variants: true, expanded: true, variants: g.variants, qty: g.variants[0]?.qty || 1, locked_attributes: la })
+		sectionsMap[g.sn].options.push({ item_code: g.tpl, item_name: tplMap[g.tpl] || g.tpl, has_variants: true, expanded: true, variants: g.variants, qty: g.variants[0]?.qty || 1, locked_attributes: la, paused: g.variants.every((v) => v.paused) })
 	}
 	product.sections = Object.values(sectionsMap)
+	await loadOptionState()
 }
 
 async function loadAttributesFromVariants() {
@@ -1898,6 +2060,7 @@ async function saveItemPrices(code) {
 	for (const p of itemPrices.value) {
 		if (!p.price_list) continue
 		if (p.name) {
+			if (p.saved === p.price) continue
 			await frappeCall({ method: "frappe.client.set_value", args: { doctype: "Item Price", name: p.name, fieldname: { price_list_rate: p.price } } })
 		} else {
 			await frappeCall({ method: "frappe.client.insert", args: { doc: { doctype: "Item Price", item_code: code, price_list: p.price_list, price_list_rate: p.price, selling: 1 } } })
@@ -1905,7 +2068,135 @@ async function saveItemPrices(code) {
 	}
 }
 
+// One flat picture of the item, so the review can show what is about to change
+function snapshot() {
+	const yes = (v) => (v ? __("Yes") : __("No"))
+	const rows = (list) => list.filter((r) => r.item_code)
+	const itemName = (code) => packagingItems.value.find((i) => i.item_code === code)?.item_name || code
+	const item = {
+		[__("Arabic Name")]: product.item_name,
+		[__("English Name")]: product.custom_item_name_english,
+		[__("Item Group")]: product.item_group,
+		[__("Classification")]: product.custom_item_classification,
+		[__("Kitchen Station")]: product.kds_station,
+		[__("Quick Sale")]: yes(product.custom_fast_sell),
+		[__("Disabled")]: yes(product.disabled),
+	}
+	const result = { [__("Item")]: item }
+	if (product.product_type === "combo") {
+		item[__("Choice Screen")] = yes(product.ask_choices)
+		for (const section of product.sections) {
+			const lines = { [__("Section")]: `${section.is_required ? __("Required") : __("Optional")} · ${section.min_qty}–${section.max_qty}${section.paused ? ` · ${__("Paused")}` : ""}` }
+			for (const opt of section.options.flatMap((o) => (o.has_variants ? o.variants || [] : [o])).filter((o) => o.item_code)) {
+				const extra = (opt.extra_prices || []).length ? opt.extra_prices.map((p) => `${p.price_list} +${p.price}`).join("، ") : `+${opt.extra_price || 0}`
+				lines[opt.item_name || opt.item_code] = [
+					`×${opt.qty || 1}`, extra, opt.is_fixed && __("Fixed"), opt.default_selected && __("Default"), opt.paused && __("Paused"),
+				].filter(Boolean).join(" · ")
+			}
+			result[section.name || "—"] = lines
+		}
+	}
+	if (hasVariants.value) {
+		result[__("Variants")] = Object.fromEntries(product.variants.map((v) => [v.name, `${variantPriceSummary(v) || "—"}${v.disabled ? ` · ${__("Disabled")}` : ""}`]))
+	} else {
+		result[__("Prices")] = Object.fromEntries(itemPrices.value.filter((p) => p.price_list).map((p) => [p.price_list, p.price]))
+	}
+	result[__("Add-ons")] = Object.fromEntries(rows(product.addons).map((a) => [a.item_name || a.item_code, a.price]))
+	for (const type of packagingTypes) {
+		result[`${__("Packaging")} ${type.label}`] = Object.fromEntries(rows(getPackagingList(type.key)).map((p) => [itemName(p.item_code), p.qty]))
+	}
+	return result
+}
+
+// Save always goes through the review: what changes, what is wrong, what to look at
 async function saveProduct() {
+	product.item_code = (product.item_code || "").trim()
+	product.item_name = product.item_name.trim()
+	const errors = []
+	if (!product.item_code) errors.push(__("Write the item code."))
+	if (product.item_name.includes(COPY_MARK)) errors.push(__("Change the name of the copy."))
+	const lists = itemPrices.value.map((p) => p.price_list)
+	if (lists.some((l) => !l)) errors.push(__("Choose the price list of every price."))
+	if (new Set(lists).size !== lists.length) errors.push(__("لا يمكن تكرار نفس قائمة الأسعار"))
+	if (itemPrices.value.some((p) => p.price === "" || !(Number(p.price) >= 0))) errors.push(__("A price is missing or negative."))
+	const changes = isEditing.value ? listChanges(loadedSnapshot, snapshot()) : []
+	const packagingChanged = product.variants.some((v) => v.pkgDirty || !v.isExisting)
+	if (isEditing.value && !changes.length && !packagingChanged && !errors.length) { showMessage(__("Nothing was changed.")); return }
+	saving.value = true
+	try {
+		if (isEditing.value) {
+			const now = await call("frappe.client.get_value", { doctype: "Item", filters: { name: product.item_code }, fieldname: "modified" })
+			if (now?.modified !== loadedItem?.modified) errors.push(__("Someone else changed this item. Open it again before you save."))
+		}
+		const check = await call("ecs_posnext.api.product_editor.check_item", {
+			item: JSON.stringify({
+				is_new: isEditing.value ? 0 : 1,
+				item_code: product.item_code,
+				item_name: product.item_name,
+				product_type: product.product_type,
+				has_variants: hasVariants.value ? 1 : 0,
+				is_stock_item: product.is_stock_item ? 1 : 0,
+				ask_choices: product.ask_choices ? 1 : 0,
+				recipe_from: copiedFrom,
+				prices: itemPrices.value.map(({ price_list, price }) => ({ price_list, price })),
+				packaging: [...product.packaging_takeaway, ...product.packaging_dinein].map((p) => p.item_code).filter(Boolean),
+				sections: product.sections.map((s) => ({
+					name: s.name, paused: s.paused ? 1 : 0, min_qty: s.min_qty, max_qty: s.max_qty,
+					items: s.options.flatMap((o) => (o.has_variants ? (o.variants || []).map((v) => ({ ...v, paused: o.paused || v.paused })) : [o]))
+						.filter((o) => o.item_code)
+						.map((o) => ({ item_code: o.item_code, paused: o.paused ? 1 : 0, is_fixed: o.is_fixed ? 1 : 0, default_selected: o.default_selected ? 1 : 0 })),
+				})),
+			}),
+		})
+		Object.assign(review, { show: true, changes, errors: [...errors, ...check.errors], warnings: check.warnings })
+	} catch (e) {
+		showMessage(e.messages?.[0] || e.message || __("\u062E\u0637\u0623"), "error")
+	}
+	saving.value = false
+}
+
+function confirmReview() {
+	review.show = false
+	writeProduct()
+}
+
+// The part of the document every kind of item shares. Stock settings are written only when the
+// item is created: on an existing item they are never touched from here.
+function itemFields() {
+	const packaging = (rows) => rows.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty }))
+	const nameChanged = product.item_name !== loadedItem?.item_name
+	return {
+		item_name: product.item_name,
+		...(nameChanged ? { custom_item_name_arabic: product.item_name } : {}),
+		custom_item_name_english: product.custom_item_name_english,
+		item_group: product.item_group,
+		custom_item_classification: product.custom_item_classification || null,
+		kds_station: product.kds_station || null,
+		image: product.image, custom_fast_sell: product.custom_fast_sell ? 1 : 0,
+		disabled: product.disabled ? 1 : 0,
+		packaging_delivery: packaging(product.packaging_takeaway),
+		packaging_dinein: packaging(product.packaging_dinein),
+		packaging_takeaway: packaging(product.packaging_takeaway),
+		custom_addons: product.addons.filter((a) => a.item_code),
+		custom_addons_label: product.addons_label || "",
+	}
+}
+
+async function writeItem(fields) {
+	if (isEditing.value) {
+		await call("frappe.client.set_value", { doctype: "Item", name: product.item_code, fieldname: fields })
+		return
+	}
+	await call("frappe.client.insert", {
+		doc: {
+			doctype: "Item", item_code: product.item_code, include_item_in_manufacturing: 0,
+			is_stock_item: product.is_stock_item ? 1 : 0, stock_uom: product.stock_uom || "Unit",
+			...fields,
+		},
+	})
+}
+
+async function writeProduct() {
 	if (!product.item_name || !product.item_group) { showMessage(__("\u064A\u062C\u0628 \u0625\u062F\u062E\u0627\u0644 \u0627\u0633\u0645 \u0627\u0644\u0635\u0646\u0641 \u0648\u0627\u0644\u0641\u0626\u0629"), "error"); return }
 	saving.value = true
 	savingInBackground.value = false
@@ -1918,6 +2209,12 @@ async function saveProduct() {
 			await bulkSaveVariantPrices()
 		} else if (!hasVariants.value) {
 			await saveItemPrices(product.item_code)
+			if (copiedFrom && product.product_type === "standard" && !product.is_stock_item && recipeRows.value.length) {
+				await call("ecs_posnext.api.item_manager.upsert_product_bundle", {
+					new_item_code: product.item_code,
+					items: recipeRows.value.map((r) => ({ item_code: r.item_code, qty: r.qty, uom: r.uom, description: r.description, show_in_pos: r.show_in_pos, custom_is_fixed: r.custom_is_fixed })),
+				})
+			}
 		}
 		if (savingInBackground.value) {
 			showMessage(__("\u062C\u0627\u0631\u064D \u0627\u0644\u062D\u0641\u0638 \u0641\u064A \u0627\u0644\u062E\u0644\u0641\u064A\u0629\u2026 \u0633\u064A\u062A\u0645 \u0625\u0634\u0639\u0627\u0631\u0643 \u0639\u0646\u062F \u0627\u0644\u0627\u0646\u062A\u0647\u0627\u0621"))
@@ -1951,7 +2248,9 @@ async function saveProduct() {
 			timeoutId = window.setTimeout(() => finishBackgroundSave(null), 12000)
 		} else {
 			showMessage(__("\u062A\u0645 \u0627\u0644\u062D\u0641\u0638 \u0628\u0646\u062C\u0627\u062D"))
-			window.setTimeout(() => goBackToList(), 800)
+			// A new item stays open: its recipe is written next
+			if (isEditing.value) window.setTimeout(() => goBackToList(), 800)
+			else router.replace({ name: "NewProductEditor", params: { itemId: product.item_code } })
 		}
 	} catch (e) { console.error(e); showMessage(e.message || __("\u062E\u0637\u0623 \u0641\u064A \u0627\u0644\u062D\u0641\u0638"), "error") }
 	if (!savingInBackground.value) saving.value = false
@@ -1960,26 +2259,13 @@ async function saveProduct() {
 async function saveSimpleItem() {
 	if (!product.item_code) throw new Error(__("\u064A\u062C\u0628 \u0625\u062F\u062E\u0627\u0644 \u0643\u0648\u062F \u0627\u0644\u0635\u0646\u0641"))
 	if (!isEditing.value && await checkItemCodeExists(product.item_code)) throw new Error(__("\u0643\u0648\u062F \u0627\u0644\u0635\u0646\u0641 \u0645\u0648\u062C\u0648\u062F"))
-	const doc = {
-		doctype: "Item", item_code: product.item_code, item_name: product.item_name,
-		custom_item_name_arabic: product.custom_item_name_arabic, item_group: product.item_group,
-		standard_rate: product.standard_rate, image: product.image,
-		custom_is_pos_item: product.custom_is_pos_item, custom_fast_sell: product.custom_fast_sell,
-		is_stock_item: 0, include_item_in_manufacturing: 0, enabled_item_bundle: 0,
-		packaging_delivery: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-		packaging_dinein: product.packaging_dinein.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-		packaging_takeaway: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-		custom_addons: product.addons.filter((a) => a.item_code),
-		custom_addons_label: product.addons_label || "",
-	}
-	if (isEditing.value) {
-		await frappeCall({ method: "frappe.client.set_value", args: { doctype: "Item", name: product.item_code, fieldname: doc } })
-	} else {
-		await frappeCall({ method: "frappe.client.insert", args: { doc } })
-	}
+	const fields = itemFields()
+	if (!isEditing.value || loadedItem?.isCombo) Object.assign(fields, { enabled_item_bundle: 0, combo_components: [] })
+	await writeItem(fields)
 }
 
 async function saveStandardWithVariants() {
+	if (!isEditing.value) product.custom_item_name_arabic = product.item_name
 	if (!isEditing.value) {
 		if (!product.item_code) throw new Error(__("\u064A\u062C\u0628 \u0625\u062F\u062E\u0627\u0644 \u0643\u0648\u062F"))
 		if (await checkItemCodeExists(product.item_code)) throw new Error(__("\u0643\u0648\u062F \u0645\u0648\u062C\u0648\u062F"))
@@ -2001,7 +2287,7 @@ async function saveStandardWithVariants() {
 		const tplDoc = {
 			doctype: "Item", item_code: product.item_code, item_name: product.item_name,
 			custom_item_name_arabic: product.custom_item_name_arabic, item_group: product.item_group,
-			image: product.image, custom_is_pos_item: product.custom_is_pos_item,
+			image: product.image, custom_item_name_english: product.custom_item_name_english,
 			custom_fast_sell: product.custom_fast_sell, has_variants: 1, is_stock_item: 0,
 			stock_uom: "Unit", include_item_in_manufacturing: 0,
 			attributes: product.attributes.map((a) => ({ attribute: a.attribute })),
@@ -2254,6 +2540,9 @@ async function ensureAttributeExists(name, values) {
 
 async function saveComboItem() {
 	const components = []
+	const kept = (row, section, paused) => ({
+		show_bundle_in_pos: row.show_bundle_in_pos ? 1 : 0, paused: paused ? 1 : 0, section_paused: section.paused ? 1 : 0,
+	})
 	for (const sec of product.sections) {
 		for (const opt of sec.options) {
 			if (opt.has_variants && opt.variants) {
@@ -2261,36 +2550,18 @@ async function saveComboItem() {
 					if (vr.item_code) {
 						const ep = JSON.stringify(vr.extra_prices || [])
 						const la = JSON.stringify(opt.locked_attributes || [])
-						components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: vr.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: vr.default_selected ? 1 : 0, is_fixed: vr.is_fixed ? 1 : 0, allow_without: vr.allow_without === false ? 0 : 1, extra_price: vr.extra_price || 0, extra_prices: ep, qty: opt.qty || vr.qty || 1, is_standalone: 0, locked_attributes: la, lock_group: vr.lock_group || "" })
+						components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: vr.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: vr.default_selected ? 1 : 0, is_fixed: vr.is_fixed ? 1 : 0, allow_without: vr.allow_without === false ? 0 : 1, extra_price: vr.extra_price || 0, extra_prices: ep, qty: opt.qty || vr.qty || 1, is_standalone: 0, locked_attributes: la, lock_group: vr.lock_group || "", ...kept(vr, sec, opt.paused || vr.paused) })
 					}
 				}
 			} else if (opt.item_code) {
 				const ep = JSON.stringify(opt.extra_prices || [])
-				components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: opt.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: opt.default_selected ? 1 : 0, is_fixed: opt.is_fixed ? 1 : 0, allow_without: opt.allow_without === false ? 0 : 1, extra_price: opt.extra_price || 0, extra_prices: ep, qty: opt.qty || 1, is_standalone: 1 })
+				components.push({ section_name: sec.name, section_type: sec.section_type || "Component", is_required: sec.is_required ? 1 : 0, item_code: opt.item_code, min_qty: sec.min_qty || 0, max_qty: sec.max_qty || 1, default_selected: opt.default_selected ? 1 : 0, is_fixed: opt.is_fixed ? 1 : 0, allow_without: opt.allow_without === false ? 0 : 1, extra_price: opt.extra_price || 0, extra_prices: ep, qty: opt.qty || 1, is_standalone: 1, lock_group: opt.lock_group || "", ...kept(opt, sec, opt.paused) })
 			}
 		}
 	}
 	if (!product.item_code) throw new Error(__("\u064A\u062C\u0628 \u0625\u062F\u062E\u0627\u0644 \u0643\u0648\u062F"))
 	if (!isEditing.value && await checkItemCodeExists(product.item_code)) throw new Error(__("\u0643\u0648\u062F \u0645\u0648\u062C\u0648\u062F"))
-	const doc = {
-		doctype: "Item", item_code: product.item_code, item_name: product.item_name,
-		custom_item_name_arabic: product.custom_item_name_arabic, item_group: product.item_group,
-		standard_rate: product.standard_rate, image: product.image,
-		custom_is_pos_item: product.custom_is_pos_item, custom_fast_sell: product.custom_fast_sell,
-		is_stock_item: 0, include_item_in_manufacturing: 0, enabled_item_bundle: 1,
-		combo_components: components,
-		// A combo has add-ons of its own too (cheese on the sandwich)
-		custom_addons: product.addons.filter((a) => a.item_code),
-		custom_addons_label: product.addons_label || "",
-		packaging_delivery: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-		packaging_dinein: product.packaging_dinein.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-		packaging_takeaway: product.packaging_takeaway.filter((p) => p.item_code).map((p) => ({ item_code: p.item_code, qty: p.qty })),
-	}
-	if (isEditing.value) {
-		await frappeCall({ method: "frappe.client.set_value", args: { doctype: "Item", name: product.item_code, fieldname: doc } })
-	} else {
-		await frappeCall({ method: "frappe.client.insert", args: { doc } })
-	}
+	await writeItem({ ...itemFields(), enabled_item_bundle: product.ask_choices ? 1 : 0, combo_components: components })
 }
 
 async function fetchPriceLists() {

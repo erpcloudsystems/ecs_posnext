@@ -625,7 +625,10 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 		if not getattr(item, "enabled_item_bundle", 0):
 			return []
 
-		components = item.get("combo_components") or []
+		# Paused: kept on the item, not offered
+		components = [
+			c for c in item.get("combo_components") or [] if not (c.get("paused") or c.get("section_paused"))
+		]
 		if not components:
 			return []
 
@@ -638,7 +641,7 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 		item_info = frappe.get_all(
 			"Item",
 			filters={"name": ["in", child_item_codes]},
-			fields=["name", "item_name", "image", "stock_uom", "has_variants", "is_stock_item", "variant_of", "enabled_item_bundle"]
+			fields=["name", "item_name", "image", "stock_uom", "has_variants", "is_stock_item", "variant_of", "enabled_item_bundle", "disabled"]
 			# Allow Without (Item): until migrate adds the column every item counts as allowed
 			+ (["custom_allow_without"] if frappe.get_meta("Item").has_field("custom_allow_without") else [])
 		)
@@ -673,7 +676,7 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 
 		nested_combo_codes = set(frappe.get_all(
 			"Combo Component",
-			filters={"parent": ["in", child_item_codes], "parenttype": "Item"},
+			filters={"parent": ["in", child_item_codes], "parenttype": "Item", "paused": 0, "section_paused": 0},
 			pluck="parent",
 			distinct=True,
 		))
@@ -681,6 +684,9 @@ def get_combo_components(item_code, pos_profile=None, price_list=None):
 		# Group by section
 		sections = {}
 		for c in components:
+			# A disabled item cannot be sold. A fixed part stays: it is what leaves the stock.
+			if (item_info_map.get(c.item_code) or {}).get("disabled") and not c.is_fixed:
+				continue
 			sn = c.section_name or _("Default Section")
 			if sn not in sections:
 				sections[sn] = {
@@ -1355,7 +1361,9 @@ def _calculate_combo_availability_bulk(item_codes, warehouse):
     rows = frappe.get_all(
         "Combo Component",
         parent_doctype="Item",
-        filters={"parent": ["in", list(item_codes)], "parentfield": "combo_components"},
+        filters={
+            "parent": ["in", list(item_codes)], "parentfield": "combo_components", "paused": 0, "section_paused": 0,
+        },
         fields=["parent", "item_code", "item_name", "qty", "section_name",
                 "is_required", "is_fixed", "min_qty"],
         order_by="parent, idx",

@@ -655,7 +655,7 @@ def _combo_default_picks(item_code):
     the station would get the inner combo's name with none of its contents."""
     rows = frappe.get_all(
         "Combo Component",
-        filters={"parent": item_code, "parenttype": "Item"},
+        filters={"parent": item_code, "parenttype": "Item", "paused": 0, "section_paused": 0},
         fields=["item_code", "qty", "section_name", "is_fixed", "default_selected"],
         order_by="idx",
     )
