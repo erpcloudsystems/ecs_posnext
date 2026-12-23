@@ -126,6 +126,31 @@ from ecs_posnext.api.order_chain import (  # noqa: E402
 	order_chain_root,
 )
 from ecs_posnext.api.order_chain import _has_live_assignment  # noqa: E402
+from ecs_posnext.api.branch_scope import assert_own_branch, own_branches  # noqa: E402
+
+
+def _assert_own_assignment(assignment):
+	"""Only the order's branch, or someone who covers all branches, touches its assignment."""
+	order = frappe.db.get_value("Delivery Assignment", assignment, "order_reference")
+	_assert_own_orders([order] if order else [])
+
+
+def _assert_own_orders(orders):
+	for name in orders:
+		row = frappe.db.get_value("Sales Invoice", name, ["branch", "custom_number_order"], as_dict=True)
+		if row:
+			assert_own_branch(row.branch, row.custom_number_order or name)
+
+
+def _branch_filter(asked=None):
+	"""Branches a dispatcher list may show: the asked one once checked, else all of the user's.
+	None means every branch."""
+	own = own_branches()
+	if not own:
+		return asked or None
+	if asked and asked not in own:
+		frappe.throw(_("You can only open the orders of your own branch."), frappe.PermissionError)
+	return asked or ["in", sorted(own)]
 
 
 def flag_delivery_addition(parent_invoice, new_rows=None):
@@ -180,6 +205,7 @@ def flag_delivery_addition(parent_invoice, new_rows=None):
 def acknowledge_delivery_addition(assignment):
 	"""Dispatcher checks/acknowledges an item addition on an assignment they're already
 	tracking — clears the alarm badge."""
+	_assert_own_assignment(assignment)
 	row = frappe.db.get_value("Delivery Assignment", assignment, "has_pending_addition")
 	if row:
 		frappe.db.set_value("Delivery Assignment", assignment, "has_pending_addition", 0)
@@ -247,6 +273,7 @@ def get_unassigned_orders(from_date=None, business_day=None):
 		"custom_order_type": ["in", ["Delivery", "Talabat"]],
 		"is_return": 0,  # a returned order is not a delivery to dispatch
 	}
+	branch = branch or _branch_filter()
 	if branch:
 		filters["branch"] = branch
 	if assigned_refs:
@@ -467,6 +494,7 @@ def get_live_orders(branch=None):
 		"posting_date": frappe.utils.today(),
 		"custom_order_type": ["in", ["Delivery", "Talabat", "Dine In", "Pickup"]],
 	}
+	branch = _branch_filter(branch)
 	if branch:
 		filters["branch"] = branch
 
@@ -764,6 +792,7 @@ def get_active_assignments(shift=None):
 	if open_shift:
 		branch = frappe.db.get_value("POS Profile", open_shift, "branch") or None
 
+	branch = branch or _branch_filter()
 	if branch and assignments:
 		ref_names = list({a["order_reference"] for a in assignments if a.get("order_reference")})
 		branch_refs = set(
@@ -863,6 +892,7 @@ def update_assignment_status(assignment, status, amount_collected=None, payments
 	collect a COD invoice across one or more payment modes (cash, card, …). When
 	provided it takes precedence over amount_collected.
 	"""
+	_assert_own_assignment(assignment)
 	import json
 
 	if isinstance(payments, str):
@@ -893,6 +923,7 @@ def mark_delivery_failed(assignment, reason=""):
 	Mark a Delivery Assignment as Failed and record the reason.
 	The linked Sales Invoice will appear in Need My Action for cancellation.
 	"""
+	_assert_own_assignment(assignment)
 	doc = frappe.get_doc("Delivery Assignment", assignment)
 	if doc.status in ("Delivered", "Returned", "Failed"):
 		frappe.throw(_("Assignment {0} is already in a terminal state.").format(assignment))
@@ -916,6 +947,7 @@ def return_to_unassigned(assignment, reason=""):
 	Cancels the current Delivery Assignment so the order reappears on the unassigned
 	board with no live assignment against it.
 	"""
+	_assert_own_assignment(assignment)
 	doc = frappe.get_doc("Delivery Assignment", assignment)
 	if doc.status in ("Delivered", "Returned", "Failed"):
 		frappe.throw(_("Assignment {0} is already in a terminal state.").format(assignment))
@@ -955,6 +987,7 @@ def cancel_failed_delivery_order(assignment):
 	Cancel the Sales Invoice linked to a Failed delivery assignment.
 	Called from Need My Action after the dispatcher reviews the failure.
 	"""
+	_assert_own_assignment(assignment)
 	doc = frappe.get_doc("Delivery Assignment", assignment)
 	if doc.status != "Failed":
 		frappe.throw(_("Only Failed assignments can be cancelled this way."))
@@ -1036,6 +1069,7 @@ def get_failed_delivery_orders():
 @frappe.whitelist()
 def mark_assignment_returned(assignment):
 	"""Mark a Failed Delivery Assignment as Returned after the invoice has been cancelled."""
+	_assert_own_assignment(assignment)
 	frappe.db.set_value("Delivery Assignment", assignment, "status", "Returned")
 	return {"status": "Returned"}
 
@@ -1043,6 +1077,7 @@ def mark_assignment_returned(assignment):
 @frappe.whitelist()
 def record_driver_charge(assignment, amount, notes=""):
 	"""Record a charge against the driver for a failed delivery."""
+	_assert_own_assignment(assignment)
 	frappe.db.set_value("Delivery Assignment", assignment, {
 		"driver_charge_amount": flt(amount),
 		"driver_charge_notes": notes or "",
@@ -1351,6 +1386,7 @@ def create_assignments(driver, orders, shift=None):
 	if isinstance(orders, str):
 		orders = json.loads(orders)
 
+	_assert_own_orders(orders)
 	_assert_dispatchable(orders)
 
 	# Auto-detect shift if not provided
@@ -1419,6 +1455,7 @@ def handover_to_talabat(orders, shift=None):
 	if isinstance(orders, str):
 		orders = json.loads(orders)
 
+	_assert_own_orders(orders)
 	_assert_dispatchable(orders)
 
 	if not shift:
