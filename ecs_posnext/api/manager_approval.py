@@ -16,6 +16,7 @@ DEFAULTS = {
 	"manager_approval_minutes": 15,
 	"password_attempts": 5,
 	"password_lock_minutes": 10,
+	"require_return_handling": 1,
 }
 
 

@@ -71,6 +71,19 @@ def verify_cancel_manager(pos_profile=None, password=None):
 RETURN_HANDLING_METHODS = ("stock", "wastage", "loaded")
 
 
+def require_return_handling(handling):
+    """Refuse a return that does not say where its items go. Such a return puts all of them back
+    in stock, the eaten and the thrown away too (POS Return Settings switches this off)."""
+    from ecs_posnext.api.manager_approval import _setting
+
+    handling = frappe.parse_json(handling) if isinstance(handling, str) else handling
+    if not (handling or {}).get("method") and _setting("require_return_handling"):
+        frappe.throw(
+            _("Choose where the returned items go first: Back to Stock or Wastage. Make the return again from the return screen."),
+            title=_("Stock or Wastage"),
+        )
+
+
 def _picked_contents(row_name):
     """The saved selection of an original invoice row: what the customer got inside the meal."""
     raw = frappe.db.get_value("Sales Invoice Item", row_name, "custom_selected_components") if row_name else None
@@ -617,7 +630,7 @@ def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock
 @frappe.whitelist()
 def return_sales_invoice_with_wastage(
     sales_invoice,
-    is_wastage=False,
+    is_wastage=None,
     items_to_return="[]",
     wastage_items="[]",
     stock_entry_type="Consumptions",
@@ -638,6 +651,8 @@ def return_sales_invoice_with_wastage(
     from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
     from ecs_posnext.api.business_day import apply_business_day_to_invoice, log_pos_event
 
+    if is_wastage in (None, ""):
+        require_return_handling(None)
     is_wastage = is_wastage in (True, "true", "1", 1)
     items_to_return = json.loads(items_to_return) if isinstance(items_to_return, str) else items_to_return
     wastage_items = json.loads(wastage_items) if isinstance(wastage_items, str) else wastage_items
@@ -709,7 +724,9 @@ def return_sales_invoice_with_wastage(
 
     # Wastage: remove wasted items from stock (net: refunded, not restocked).
     wastage_se = None
-    if is_wastage:
+    if not is_wastage:
+        apply_return_handling(ret, {"method": "stock"})  # the choice is kept on the items
+    else:
         default_warehouse = (original.items[0].warehouse if original.items else None) or \
             frappe.db.get_single_value("Stock Settings", "default_warehouse")
         # Link the wastage to the RETURN it came from, not the original sale.
@@ -742,7 +759,9 @@ def return_sales_invoice_with_wastage(
 
 
 @frappe.whitelist()
-def return_sales_order_and_invoices(sales_order, cancelled_by_manager=None, pos_opening_shift=None, return_reason=None):
+def return_sales_order_and_invoices(
+    sales_order, cancelled_by_manager=None, pos_opening_shift=None, return_reason=None, back_to_stock=None
+):
     """Forward-only reversal for a whole order: create a Return / Credit Note for every
     submitted invoice linked to the Sales Order (or for the invoice itself), on the
     CURRENT open shift. Originals stay on the books.
@@ -766,7 +785,7 @@ def return_sales_order_and_invoices(sales_order, cancelled_by_manager=None, pos_
             continue
         res = return_sales_invoice_with_wastage(
             inv,
-            is_wastage=False,
+            is_wastage=False if back_to_stock in (True, "true", "1", 1) else None,
             pos_opening_shift=pos_opening_shift,
             cancelled_by_manager=cancelled_by_manager,
             return_reason=return_reason,

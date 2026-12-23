@@ -2701,6 +2701,16 @@ def submit_invoice(invoice=None, data=None):
         # order that needs branch approval — always submit it (even on Call Center),
         # otherwise it gets stuck as a Draft and never reverses the original.
         is_return_invoice = bool(invoice_doc.get("is_return"))
+        if (
+            is_return_invoice
+            and doctype == "Sales Invoice"
+            and invoice_doc.get("return_against")
+            and invoice_doc.get("update_stock")
+            and not data.get("offline_id")  # already happened at the counter
+        ):
+            from ecs_posnext.api.kitchen_order import require_return_handling
+
+            require_return_handling(data.get("return_handling") or invoice.get("return_handling"))
 
         will_submit = (
             not is_call_center_invoice or force_submit or call_center_can_submit or is_talabat or is_return_invoice

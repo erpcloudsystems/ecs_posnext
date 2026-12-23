@@ -7,6 +7,7 @@
   "section_branch_approval",
   "enable_branch_return_approval",
   "past_grace_block_message",
+  "require_return_handling",
   "section_manager_password",
   "require_manager_password",
   "manager_approval_minutes",
@@ -35,6 +36,13 @@
    "label": "Past-Grace Refusal Message",
    "depends_on": "eval:!doc.enable_branch_return_approval",
    "description": "Shown to the cashier when a past-grace return is refused. Leave empty to use the default message."
+  },
+  {
+   "fieldname": "require_return_handling",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Stock or Wastage Must Be Chosen",
+   "description": "On: no return is saved from the POS before it says where the items go: back to stock, wastage or charged to an employee. A return without it puts everything back in stock."
   },
   {
    "fieldname": "section_manager_password",
@@ -87,7 +95,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 17:00:00.000000",
+ "modified": "2026-12-23 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Return Settings",
