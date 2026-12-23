@@ -51,10 +51,14 @@ SECTIONS = [
         ("POS Coupon", "DocType", "POS Coupon"),
         ("POS Packaging Rule", "DocType", "POS Packaging Rule"),
         ("POS Feature Access", "DocType", "POS Feature Access"),
+        ("Update Guard", "DocType", "Mumo Update Guard"),
     ]),
     ("Products", [
         ("Product Editor", "URL", "/pos/product-editor"),
         ("Item", "DocType", "Item"),
+        ("Item Group", "DocType", "Item Group"),
+        ("Code Families", "DocType", "Mumo Item Family"),
+        ("Item Settings", "DocType", "Mumo Item Settings"),
     ]),
     ("Reports", [
         ("Sales by Branch", "Page", "sales_by_branch"),

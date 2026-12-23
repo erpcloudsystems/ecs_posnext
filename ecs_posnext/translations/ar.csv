@@ -2138,3 +2138,4 @@ Section {0}: the minimum is more than the maximum.,القسم {0}: الحد ال
 Section {0}: item {1} does not exist.,القسم {0}: الصنف {1} غير موجود.
 "Section {0}: {1} is a disabled item, the POS will not offer it.",القسم {0}: {1} صنف موقوف ولن يظهر في نقطة البيع.
 Section {0}: {1} has no recipe.,القسم {0}: {1} بدون وصفة.
+Code Family,عائلة الكود

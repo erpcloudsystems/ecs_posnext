@@ -15,9 +15,17 @@ from ecs_posnext.api.feature_access import require_feature
 
 
 @frappe.whitelist()
-def suggest_item_code(item_group):
-	"""The next code of the group's most used series (BRW-SAU-011 after BRW-SAU-010), or ''."""
+def suggest_item_code(item_group, family=None):
+	"""{code, families}. An installed app may own the item codes (hook `pos_item_code`); `families` then
+	lists the code families to choose from first. Without one, the code follows the group's items."""
 	require_feature("product_editor")
+	for method in frappe.get_hooks("pos_item_code"):
+		return frappe.get_attr(method)(item_group, family)
+	return {"code": _next_in_series(item_group), "families": []}
+
+
+def _next_in_series(item_group):
+	"""The next code of the group's most used series (BRW-SAU-011 after BRW-SAU-010), or ''."""
 	series, width = Counter(), {}
 	for code in frappe.get_all("Item", filters={"item_group": item_group, "has_variants": 0}, pluck="name"):
 		match = re.match(r"^(.*?\D)(\d{2,})$", code)

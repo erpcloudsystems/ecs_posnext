@@ -177,7 +177,8 @@
 					</div>
 					<div class="mb-4"><label class="form-lbl">{{ __('Arabic Name') }} *</label><input v-model="product.item_name" type="text" class="form-input"/></div>
 					<div class="mb-4"><label class="form-lbl">{{ __('English Name') }}</label><input v-model="product.custom_item_name_english" type="text" class="form-input" dir="ltr"/></div>
-					<div class="mb-4"><label class="form-lbl">{{ __('الفئة') }} *</label><select v-model="product.item_group" @change="suggestCode" class="form-input"><option value="">{{ __('اختر الفئة') }}</option><option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}</option></select></div>
+					<div class="mb-4"><label class="form-lbl">{{ __('الفئة') }} *</label><select v-model="product.item_group" @change="codeFamily = ''; suggestCode()" class="form-input"><option value="">{{ __('اختر الفئة') }}</option><option v-for="c in categories" :key="c.name" :value="c.name">{{ c.name }}</option></select></div>
+					<div v-if="codeFamilies.length" class="mb-4"><label class="form-lbl">{{ __('Code Family') }}</label><select v-model="codeFamily" @change="suggestCode" class="form-input"><option value=""></option><option v-for="f in codeFamilies" :key="f.name" :value="f.name">{{ f.name }} — {{ f.family_name }}</option></select></div>
 					<div class="mb-4"><label class="form-lbl">{{ __('كود الصنف') }}<template v-if="!isEditing"> *</template></label><input v-model="product.item_code" :disabled="isEditing" type="text" class="form-input disabled:bg-gray-100 disabled:text-gray-600" dir="ltr"/></div>
 					<div v-if="classifications.length" class="mb-4"><label class="form-lbl">{{ __('Classification') }}</label><select v-model="product.custom_item_classification" class="form-input"><option value=""></option><option v-for="cl in classifications" :key="cl.name" :value="cl.name">{{ cl.name }}</option></select></div>
 					<div v-if="kdsStations.length" class="mb-4"><label class="form-lbl">{{ __('Kitchen Station') }}</label><select v-model="product.kds_station" class="form-input"><option value=""></option><option v-for="st in kdsStations" :key="st.name" :value="st.name">{{ st.name }}</option></select></div>
@@ -1016,6 +1017,9 @@ const optionState = ref({})
 const review = reactive({ show: false, errors: [], warnings: [], changes: [] })
 let copiedFrom = "" // the item a new one is being copied from
 let suggestedCode = ""
+// Some groups (packaging) have several code series: the user picks one of these families
+const codeFamilies = ref([])
+const codeFamily = ref("")
 let loadedItem = null // as the server had it: { modified, item_name, isCombo }
 let loadedSnapshot = {}
 const COPY_MARK = __("(copy)")
@@ -1220,13 +1224,17 @@ async function turnIntoCopy() {
 	await suggestCode()
 }
 
-// A code is suggested from the group until the user types one
+// A code is suggested from the group (and its code family) until the user types one
 async function suggestCode() {
-	if (isEditing.value || !product.item_group || (product.item_code && product.item_code !== suggestedCode)) return
+	if (isEditing.value) return
+	const group = product.item_group, family = codeFamily.value
+	if (!family) codeFamilies.value = []
+	if (!group || (product.item_code && product.item_code !== suggestedCode)) return
 	try {
-		const group = product.item_group
-		const code = await call("ecs_posnext.api.product_editor.suggest_item_code", { item_group: group })
-		if (group === product.item_group) product.item_code = suggestedCode = code || ""
+		const res = await call("ecs_posnext.api.product_editor.suggest_item_code", { item_group: group, family: family || undefined })
+		if (group !== product.item_group || family !== codeFamily.value) return
+		if (!family) codeFamilies.value = res?.families || []
+		product.item_code = suggestedCode = res?.code || ""
 	} catch (e) { console.error(e) }
 }
 
@@ -1262,7 +1270,7 @@ function resetEditor() {
 	product.product_type = "standard"; product.custom_fast_sell = false
 	product.custom_item_name_english = ""; product.custom_item_classification = ""; product.kds_station = ""
 	product.disabled = false; product.is_stock_item = false; product.stock_uom = "Unit"; product.ask_choices = true
-	recipeRows.value = []; copiedFrom = ""; suggestedCode = ""; loadedItem = null; loadedSnapshot = {}
+	recipeRows.value = []; copiedFrom = ""; suggestedCode = ""; codeFamilies.value = []; codeFamily.value = ""; loadedItem = null; loadedSnapshot = {}
 	review.show = false
 	product.attributes = []; product.variants = []; product.sections = []
 	product.addons = []; product.addons_label = ""
