@@ -218,8 +218,6 @@
 
 					<!-- Bottom Sidebar: Qty and Price -->
 					<div class="pt-2 border-t border-gray-200 space-y-2">
-						<!-- No quantity counter here: each add puts 1 in the cart (or the qty a scale
-						     barcode resolved); the quantity is changed in the cart only -->
 						<!-- Total Price Summary -->
 						<div class="bg-gray-900 rounded-xl p-3 text-white shadow-lg border border-gray-800">
 							<div class="flex justify-between items-center mb-1.5">
@@ -233,6 +231,9 @@
 								</span>
 							</div>
 						</div>
+						<!-- Only on the item sold: not inside a combo, and not for a unit of measure
+						     (a scale barcode already resolved its quantity) -->
+						<QuantityStepper v-if="mode === 'variant' && !nested" v-model="quantity" class="pt-1" />
 					</div>
 				</div>
 			</div>
@@ -257,6 +258,7 @@ import { Button, Dialog } from "frappe-ui"
 import { createResource } from "frappe-ui"
 import { computed, nextTick, ref, watch } from "vue"
 import TranslatedHTML from "../common/TranslatedHTML.vue"
+import QuantityStepper from "../common/QuantityStepper.vue"
 import { offlineState } from "@/utils/offline/offlineState"
 import { getCachedVariants, cacheItems } from "@/utils/offline/items"
 import { usePOSCartStore } from "@/stores/posCart"
@@ -269,6 +271,7 @@ const props = defineProps({
 		type: String, // 'uom' or 'variant'
 		default: "uom",
 	},
+	nested: Boolean, // opened from inside a combo
 	posProfile: String,
 	currency: {
 		type: String,
@@ -484,7 +487,9 @@ watch([() => props.mode, () => props.item], ([, newItem]) => {
  */
 async function loadOptions() {
 	selectedOption.value = null
-	quantity.value = props.item.resolved_qty || 1
+	// A variant can continue to the unit step: keep the quantity chosen for it
+	quantity.value =
+		props.item.resolved_qty || (props.mode === "uom" && cartStore.pendingItemQty) || 1
 	selectedAttributes.value = {} // Reset attribute selection
 	selectedAddons.value = props.item?.selected_addons ? [...props.item.selected_addons] : []
 	removedIngredients.value = props.item?.removed_ingredients ? [...props.item.removed_ingredients] : []

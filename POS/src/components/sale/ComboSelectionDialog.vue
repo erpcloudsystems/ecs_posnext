@@ -369,10 +369,14 @@
 							</div>
 							<div class="flex justify-between items-center pt-2">
 								<span class="text-sm font-bold text-gray-900">{{ __('Total Price') }}</span>
-								<span class="text-lg font-black text-blue-600">{{ formatCurrency(grandTotal) }}</span>
+								<span class="text-lg font-black text-blue-600">{{ formatCurrency(grandTotal * comboQty) }}</span>
+							</div>
+							<div v-if="comboQty > 1" class="text-end text-xs font-medium text-gray-600">
+								{{ comboQty }} × {{ formatCurrency(grandTotal) }}
 							</div>
 						</div>
-
+						<!-- Only on the item sold, never on a combo picked inside it -->
+						<QuantityStepper v-if="!nested" v-model="comboQty" class="pt-2 border-t border-gray-200" />
 					</div>
 				</div>
 			</div>
@@ -403,6 +407,7 @@
 		v-if="currentTemplateItem"
 		:item="currentTemplateItem"
 		mode="variant"
+		nested
 		:pos-profile="posProfile"
 		:currency="currency"
 		@option-selected="handleVariantSelected"
@@ -412,6 +417,7 @@
 	<ComboSelectionDialog
 		v-model="showNestedComboDialog"
 		v-if="currentNestedItem"
+		nested
 		:item="currentNestedItem"
 		:pos-profile="posProfile"
 		:price-list="priceList"
@@ -426,10 +432,12 @@ import { Dialog, Button } from "frappe-ui"
 import { call } from "@/utils/apiWrapper"
 import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import ItemSelectionDialog from "./ItemSelectionDialog.vue"
+import QuantityStepper from "@/components/common/QuantityStepper.vue"
 
 const props = defineProps({
 	modelValue: Boolean,
 	item: Object,
+	nested: Boolean, // opened from inside another combo
 	posProfile: String,
 	priceList: String,
 	currency: {
@@ -467,7 +475,7 @@ function toggleFixedRemoved(opt) {
 	else removedFixed.value[opt.key] = true
 }
 const selections = ref({}) // key: item_code, value: selection object
-// Always one combo per add: the quantity is changed in the cart only
+// How many of the whole combo to add. A nested combo always stays 1: the count is on the item sold.
 const comboQty = ref(1)
 
 const dialogTitle = computed(() => {
