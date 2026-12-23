@@ -1,0 +1,82 @@
+{
+ "actions": [],
+ "autoname": "field:reference_doctype",
+ "creation": "2026-12-23 21:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "reference_doctype",
+  "stopped",
+  "use_instead",
+  "reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "reference_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Screen",
+   "options": "DocType",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "description": "A stopped screen leaves the menus and takes no new records. The old records stay. Untick to open it again.",
+   "fieldname": "stopped",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Stopped"
+  },
+  {
+   "description": "Shown to anyone who tries to use the stopped screen.",
+   "fieldname": "use_instead",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Use Instead"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-23 21:00:00",
+ "modified_by": "Administrator",
+ "module": "POS Next",
+ "name": "POS Stopped Screen",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "POSNext Administrator",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

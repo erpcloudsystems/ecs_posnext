@@ -70,3 +70,5 @@ ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 item settings
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 no update guard
 ecs_posnext.patches.approvals_in_pos_feature_access
 ecs_posnext.patches.add_order_lookup_indexes
+ecs_posnext.patches.stop_duplicate_screens
+ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 stopped screens

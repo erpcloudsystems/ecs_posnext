@@ -5,6 +5,13 @@ frappe.pages["pos_super_closing"].on_page_load = function (wrapper) {
 		single_column: true,
 	});
 
+	const instead = frappe.boot.pos_stopped_screens?.["POS Super Closing"];
+	if (instead) {
+		const text = __("{0} is stopped. Please use {1} instead.", [__("POS Super Closing"), __(instead)]);
+		$('<div class="p-4 text-muted"></div>').text(text).appendTo(page.body);
+		return;
+	}
+
 	const $body = $(`
 		<div class="p-4">
 			<div class="form-column" style="max-width: 500px;">

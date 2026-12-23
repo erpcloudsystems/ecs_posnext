@@ -80,6 +80,7 @@ def open_dispatcher_shift(pos_profile):
 			for pm in payment_methods
 		],
 	})
+	shift.flags.from_pos = True
 	shift.insert(ignore_permissions=True)
 	shift.submit()
 

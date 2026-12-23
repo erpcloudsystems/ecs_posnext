@@ -159,6 +159,10 @@ def check_opening_shift(user=None):
 	data["pos_opening_shift"] = frappe.get_doc("POS Opening Shift", shift_data["name"])
 	data["pos_profile"] = frappe.get_doc("POS Profile", shift_data["pos_profile"])
 	data["company"] = frappe.get_doc("Company", data["pos_profile"].company)
+	# Set when closing from the POS is stopped (POS Stopped Screen): where a shift is closed
+	from ecs_posnext.api.stopped_screens import get_stopped
+
+	data["close_from"] = get_stopped().get("POS Closing Shift")
 	# Include server timestamp so frontend can compute shift duration
 	# without timezone mismatch (period_start_date is in server timezone)
 	data["server_now"] = str(get_datetime())
@@ -221,6 +225,7 @@ def create_opening_shift(pos_profile, company, balance_details):
 				"amount": detail.get("opening_amount", 0),
 			})
 
+	new_pos_opening.flags.from_pos = True
 	if new_pos_opening.name:
 		new_pos_opening.save(ignore_permissions=True)
 	else:
@@ -380,6 +385,7 @@ def prepare_opening_shift(user, pos_profile, cash_amount):
 			"amount": cash_amount
 		})
 
+	new_pos_opening.flags.from_pos = True
 	new_pos_opening.insert(ignore_permissions=True)
 
 	return new_pos_opening.name

@@ -235,6 +235,8 @@ after_install = "ecs_posnext.install.after_install"
 # after_migrate = "ecs_posnext.install.after_migrate"
 after_migrate = ["ecs_posnext.install.after_migrate"]
 
+extend_bootinfo = ["ecs_posnext.api.stopped_screens.add_to_boot"]
+
 # Uninstallation
 # ------------
 
@@ -371,7 +373,12 @@ doc_events = {
 	"POS Profile": {
 		"on_update": "ecs_posnext.realtime_events.emit_pos_profile_updated_event"
 	},
+	# Screens that do what another one does take no new records (POS Stopped Screen)
+	("POS Closing Shift", "POS Super Closing", "POS Shift Group Closing", "Dispatch Shift"): {
+		"before_insert": "ecs_posnext.api.stopped_screens.block_new_record"
+	},
 	"POS Opening Shift": {
+		"before_insert": "ecs_posnext.api.stopped_screens.block_new_record",
 		"on_submit": "ecs_posnext.api.cashier_shift.sync_cashier_shift_on_opening",
 		"on_cancel": "ecs_posnext.api.cashier_shift.void_cashier_shift_on_opening_cancel"
 	},

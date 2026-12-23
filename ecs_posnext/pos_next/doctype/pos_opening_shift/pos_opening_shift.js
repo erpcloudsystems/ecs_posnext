@@ -28,12 +28,22 @@ frappe.ui.form.on("POS Opening Shift", {
   },
 
   refresh(frm) {
+    const instead = frappe.boot.pos_stopped_screens?.["POS Opening Shift"];
+    if (instead && frm.is_new() && !frm.doc.amended_from) {
+      frm.disable_save();
+      frm.set_intro(
+        __("{0} is stopped. Please use {1} instead.", [__("POS Opening Shift"), __(instead)]),
+        "orange"
+      );
+    }
+
     // set default posting date / time
     if (frm.doc.docstatus == 0) {
       frm.trigger("set_posting_date_read_only");
     }
 
     if (
+      !frappe.boot.pos_stopped_screens?.["POS Closing Shift"] &&
       frm.doc.docstatus === 1 &&
       frm.doc.status === "Open" &&
       (frm.doc.user === frappe.session.user ||

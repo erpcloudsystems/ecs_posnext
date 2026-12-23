@@ -2,6 +2,8 @@ import json
 
 import frappe
 
+from ecs_posnext.api.stopped_screens import stopped_targets
+
 WORKSPACE = "POSNext"
 
 # (section title, [(shortcut label, type, target)]).  URL targets are relative on purpose:
@@ -51,6 +53,7 @@ SECTIONS = [
         ("POS Coupon", "DocType", "POS Coupon"),
         ("POS Packaging Rule", "DocType", "POS Packaging Rule"),
         ("POS Feature Access", "DocType", "POS Feature Access"),
+        ("Stopped Screens", "DocType", "POS Stopped Screen"),
     ]),
     ("Products", [
         ("Product Editor", "URL", "/pos/product-editor"),
@@ -76,26 +79,33 @@ def _block(kind, data):
     return {"id": frappe.generate_hash(length=10), "type": kind, "data": data}
 
 
+def _shortcut(label, kind, target):
+    row = {"label": label, "type": kind, "color": "Grey"}
+    if kind == "URL":
+        row["url"] = target
+    else:
+        row["link_to"] = target
+    if kind == "DocType" and not frappe.get_meta(target).issingle:
+        row["doc_view"] = "List"
+    return row
+
+
 def execute():
     """Rebuild the POSNext workspace from SECTIONS (replaces its shortcuts and layout)."""
     if not frappe.db.exists("Workspace", WORKSPACE):
         return
     ws = frappe.get_doc("Workspace", WORKSPACE)
     shortcuts, blocks, skipped = [], [], []
+    stopped = stopped_targets()
     for title, items in SECTIONS:
         section = []
         for label, kind, target in items:
             if kind in ("DocType", "Page") and not frappe.db.exists(kind, target):
                 skipped.append(f"{kind} {target}")
                 continue
-            row = {"label": label, "type": kind, "color": "Grey"}
-            if kind == "URL":
-                row["url"] = target
-            else:
-                row["link_to"] = target
-            if kind == "DocType" and not frappe.get_meta(target).issingle:
-                row["doc_view"] = "List"
-            shortcuts.append(row)
+            if target in stopped:
+                continue
+            shortcuts.append(_shortcut(label, kind, target))
             section.append(_block("shortcut", {"shortcut_name": label, "col": 3}))
         if section:
             blocks.append(_block("header", {"text": f'<span class="h4"><b>{title}</b></span>', "col": 12}))

@@ -150,7 +150,9 @@
             </div>
             <h3 class="text-lg font-medium text-gray-900 mb-2">{{ __('Existing Shift Found') }}</h3>
             <p class="text-sm text-gray-500 mb-6">
-              {{ __('You have an open shift. Would you like to resume it or close it and open a new one?') }}
+              {{ existingShift?.close_from
+                ? __('You have an open shift. Resume it, or have it closed from {0} before you open a new one.', [__(existingShift.close_from)])
+                : __('You have an open shift. Would you like to resume it or close it and open a new one?') }}
             </p>
 
             <div v-if="existingShift" class="bg-gray-50 rounded-lg p-4 mb-6">
@@ -172,6 +174,7 @@
                 {{ __('Resume Shift') }}
               </Button>
               <Button
+                v-if="!existingShift?.close_from"
                 variant="subtle"
                 theme="gray"
                 @click="closeAndOpenNew"
