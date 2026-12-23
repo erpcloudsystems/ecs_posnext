@@ -4500,6 +4500,9 @@ def delete_invoice(invoice):
     if frappe.db.get_value(doctype, invoice, "docstatus") != 0:
         frappe.throw(_("Cannot delete submitted invoice {0}").format(invoice))
 
+    from ecs_posnext.api.branch_scope import assert_own_branch
+    assert_own_branch(frappe.db.get_value(doctype, invoice, "branch"), invoice)
+
     frappe.delete_doc(doctype, invoice, force=1)
     return _("Invoice {0} Deleted").format(invoice)
 
@@ -4525,6 +4528,11 @@ def reject_order_payment(invoice_name, reason=None):
         update_modified=True,
     )
     frappe.db.commit()
+
+    # Who rejected it, when and why stays on the order
+    frappe.get_doc(doctype, invoice_name).add_comment(
+        "Info", _("Rejected by {0}: {1}").format(frappe.session.user, reason or "-")
+    )
 
     # db.set_value bypasses document hooks, so emit the realtime event manually
     try:
@@ -4601,28 +4609,41 @@ def return_order_to_need_my_action(invoice_name, payment_type=None, receipt_numb
     return {"message": _("Order {0} returned to Need My Action").format(invoice_name)}
 
 
+def _draft_hours(fieldname):
+    """0 keeps the drafts. A field never saved: 1 hour for carts, never for waiting orders."""
+    row = frappe.db.sql(
+        "SELECT `value` FROM `tabSingles` WHERE `doctype` = 'All Orders Settings' AND `field` = %s", fieldname
+    )
+    if row and row[0][0] not in (None, ""):
+        return cint(row[0][0])
+    return 1 if fieldname == "delete_draft_carts_after_hours" else 0
+
+
 @frappe.whitelist()
-def cleanup_old_drafts(pos_profile=None, max_age_hours=24):
+def cleanup_old_drafts(pos_profile=None, max_age_hours=None):
     """
-    Clean up old draft invoices to prevent stock reservation issues.
-    Deletes drafts older than max_age_hours (default 24 hours).
+    Delete the carts left as drafts on a POS Profile, after the hours set in All Orders Settings.
 
-    Uses batch SQL delete instead of per-document ORM delete for performance.
-    Draft invoices (docstatus=0) have no GL/stock/payment ledger entries,
-    so direct SQL is safe.
+    An order waiting on Need My Action or rejected there is not a forgotten cart: it has its own
+    setting, and stays for good by default. `max_age_hours` is kept for older screens and ignored.
+    Draft invoices have no GL/stock/payment ledger entries, so direct SQL is safe.
     """
-    from datetime import datetime, timedelta
+    if not pos_profile:
+        return {"deleted": 0, "message": "No POS Profile"}
 
-    cutoff_time = datetime.now() - timedelta(hours=int(max_age_hours))
-    cutoff_str = cutoff_time.strftime("%Y-%m-%d %H:%M:%S")
-
-    # Build WHERE clause
-    conditions = "si.docstatus = 0 AND si.modified < %(cutoff)s"
-    params = {"cutoff": cutoff_str}
-
-    if pos_profile:
-        conditions += " AND si.pos_profile = %(pos_profile)s"
-        params["pos_profile"] = pos_profile
+    waiting = "(LOWER(si.pos_profile) LIKE '%%call center%%' OR IFNULL(si.custom_is_rejected, 0) = 1)"
+    rules, params = [], {"pos_profile": pos_profile}
+    for key, condition in (
+        ("delete_draft_carts_after_hours", f"NOT {waiting}"),
+        ("delete_waiting_orders_after_hours", waiting),
+    ):
+        hours = _draft_hours(key)
+        if hours > 0:
+            params[key] = frappe.utils.add_to_date(frappe.utils.now_datetime(), hours=-hours)
+            rules.append(f"({condition} AND si.modified < %({key})s)")
+    if not rules:
+        return {"deleted": 0, "message": "Drafts are kept"}
+    conditions = f"si.docstatus = 0 AND si.pos_profile = %(pos_profile)s AND ({' OR '.join(rules)})"
 
     # Get draft names (limit 200 per run for safety)
     draft_names = frappe.db.sql(

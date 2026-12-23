@@ -51,7 +51,8 @@ def _day_invoice_scope(bd):
 	if opening_names:
 		drafts = frappe.get_all(
 			"Sales Invoice",
-			filters={"posa_pos_opening_shift": ["in", opening_names], "docstatus": 0},
+			# A rejected order was decided: it is kept for the record and holds nothing open
+			filters={"posa_pos_opening_shift": ["in", opening_names], "docstatus": 0, "custom_is_rejected": ["!=", 1]},
 			fields=["name", "grand_total", "owner", "posa_pos_opening_shift"],
 		)
 	return cashier_shifts, opening_names, submitted, drafts

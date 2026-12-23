@@ -5,7 +5,10 @@
  "engine": "InnoDB",
  "field_order": [
   "user_date_ranges_section",
-  "user_date_ranges"
+  "user_date_ranges",
+  "section_drafts",
+  "delete_draft_carts_after_hours",
+  "delete_waiting_orders_after_hours"
  ],
  "fields": [
   {
@@ -18,12 +21,31 @@
    "fieldtype": "Table",
    "label": "User Date Ranges",
    "options": "All Orders User Date Range"
+  },
+  {
+   "fieldname": "section_drafts",
+   "fieldtype": "Section Break",
+   "label": "Draft Orders"
+  },
+  {
+   "fieldname": "delete_draft_carts_after_hours",
+   "fieldtype": "Int",
+   "default": "1",
+   "label": "Delete Forgotten Carts After (hours)",
+   "description": "Orders held on the selling screen and never paid. 0: keep them."
+  },
+  {
+   "fieldname": "delete_waiting_orders_after_hours",
+   "fieldtype": "Int",
+   "default": "0",
+   "label": "Delete Waiting or Rejected Orders After (hours)",
+   "description": "Call Center orders waiting on Need My Action, and rejected orders. 0: keep them."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2024-02-03 00:00:00.000000",
+ "modified": "2026-12-23 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "All Orders Settings",
