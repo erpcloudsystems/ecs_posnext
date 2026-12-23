@@ -1096,6 +1096,36 @@ def _human_table(invoice):
     return invoice.get("custom_table_no") or invoice.get("custom_table_number")
 
 
+GRAM_UOMS = ("Gram", "جرام")
+
+
+def _add_units(orders):
+    """Mark the rows whose quantity is a weight, so 400 g of rice does not read as 400 pieces.
+
+    A meal's part is often an item counted in pieces that stands for one gram of the real one
+    (a Product Bundle of a single gram)."""
+    codes = list({i["item_code"] for o in orders for i in o.get("items") or [] if i.get("item_code")})
+    if not codes:
+        return
+    grams = set(frappe.get_all(
+        "Item", filters={"name": ["in", codes], "stock_uom": ["in", GRAM_UOMS]}, pluck="name"
+    ))
+    parts = {}
+    for row in frappe.get_all(
+        "Product Bundle Item",
+        filters={"parent": ["in", codes], "parenttype": "Product Bundle"},
+        fields=["parent", "qty", "uom"],
+    ):
+        parts.setdefault(row.parent, []).append(row)
+    for code, rows in parts.items():
+        if len(rows) == 1 and flt(rows[0].qty) == 1 and rows[0].uom in GRAM_UOMS:
+            grams.add(code)
+    for order in orders:
+        for item in order.get("items") or []:
+            if item.get("item_code") in grams:
+                item["unit"] = "جم"
+
+
 def _start_from_addition(orders):
     """An order the kitchen had finished is back only for what was added to it.
 
@@ -1186,6 +1216,7 @@ def get_active_orders(branch=None):
                 if driver:
                     order["rider"] = frappe.db.get_value("Driver", driver, "full_name") or driver
 
+    _add_units(orders)
     return _start_from_addition(orders)
 
 
@@ -1248,6 +1279,7 @@ def get_station_orders(station, branch=None):
                 ) or {}
             )
 
+    _add_units(orders)
     return _start_from_addition(orders)
 
 

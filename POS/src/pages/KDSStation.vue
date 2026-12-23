@@ -75,7 +75,7 @@
             <span class="text-lg font-black tracking-wide">➕ ITEMS ADDED</span>
             <button @click="dismissAddition(order)" class="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-sm font-bold shrink-0">✓ Checked</button>
           </div>
-          <div v-if="order.table_number" class="bg-gray-950 text-white px-4 py-1 text-center text-3xl font-black">TABLE {{ order.table_number }}</div>
+          <div v-if="order.table_number" class="bg-gray-950 text-white px-4 py-1 text-center font-black" style="font-size: 2.5rem; line-height: 1.2">TABLE {{ order.table_number }}</div>
           <div
             class="px-4 py-3 flex items-center justify-between"
             :class="{
@@ -109,7 +109,7 @@
                     <span class="text-xl font-semibold">{{ group.item.item_name }}</span>
                     <span v-if="group.item.is_special" class="ml-2 text-xs text-red-300 bg-red-900 px-2 py-0.5 rounded font-bold">SPECIAL</span>
                   </div>
-                  <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ group.item.qty }}</span>
+                  <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ group.item.qty }}{{ group.item.unit ? " " + group.item.unit : "" }}</span>
                 </div>
                 <!-- Ingredients: active (•) and removed (✕ struck through) -->
                 <template v-if="computeIngredients(group.item.ingredients, group.item.removed_ingredients).active.length || computeIngredients(group.item.ingredients, group.item.removed_ingredients).removed.length">
@@ -145,7 +145,7 @@
                         <span class="text-xl font-semibold">{{ child.item_name }}</span>
                         <span v-if="child.is_special" class="ml-2 text-xs text-red-300 bg-red-900 px-2 py-0.5 rounded font-bold">SPECIAL</span>
                       </div>
-                      <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ child.qty }}</span>
+                      <span class="text-2xl font-bold text-yellow-300 shrink-0">×{{ child.qty }}{{ child.unit ? " " + child.unit : "" }}</span>
                     </div>
                     <div v-if="child.component_options" class="text-base text-sky-200 ml-2">{{ child.component_options }}</div>
                     <div v-if="parseRemoved(child.addons).length" class="text-base font-bold text-emerald-300 ml-2">+ {{ parseRemoved(child.addons).join(", ") }}</div>

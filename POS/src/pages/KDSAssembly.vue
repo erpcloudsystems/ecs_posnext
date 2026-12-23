@@ -180,7 +180,7 @@
             <!-- Order type first -->
             <div class="px-3.5 py-1.5 text-center text-base font-black tracking-wider" :style="{ background: baseTypeMeta(order).color, color: '#fff' }">
               {{ baseTypeMeta(order).label }}
-              <div v-if="baseTypeKey(order) === 'dinein' && order.table_number" class="text-4xl leading-tight tracking-normal">TABLE {{ order.table_number }}</div>
+              <div v-if="baseTypeKey(order) === 'dinein' && order.table_number" class="leading-tight tracking-normal" style="font-size: 2.5rem">TABLE {{ order.table_number }}</div>
             </div>
 
             <!-- Card header — background tinted by the timer state (green / amber / red) -->
@@ -249,7 +249,7 @@
                   <div v-for="(row, ri) in componentRows(group)" :key="ri" class="flex items-stretch">
                     <span v-for="n in row.level - 1" :key="'g' + n" class="w-3 shrink-0 border-s-2 border-neutral-500"></span>
                     <div class="flex-1 min-w-0">
-                      <div class="text-lg leading-snug break-words whitespace-normal" :class="row.ready ? 'text-neutral-400' : 'text-white'">
+                      <div class="text-lg leading-snug break-words whitespace-normal" :class="order.status === 'Returned' ? 'text-red-400 line-through' : row.ready ? 'text-neutral-400' : 'text-white'">
                         <span v-if="row.isAddition" class="inline-block bg-sky-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded ml-1 align-middle">NEW</span>
                         <span class="font-bold">{{ row.name }}</span>
                         <span v-if="row.qty > 1" class="font-black text-yellow-300"> ×{{ fmtQty(row.qty) }}</span>
@@ -297,7 +297,7 @@
             <div v-if="itemSummary.length === 0" class="text-neutral-600 text-sm text-center pt-6">—</div>
             <div v-for="item in itemSummary" :key="item.item_name" class="flex items-center justify-between gap-2 bg-neutral-900 rounded-lg px-3 py-2">
               <span class="text-neutral-200 text-sm leading-tight text-right flex-1" dir="rtl">{{ item.item_name }}</span>
-              <span class="bg-yellow-400 text-black rounded-full px-2 py-0.5 text-xs font-black shrink-0">{{ fmtQty(item.qty) }}</span>
+              <span class="bg-yellow-400 text-black rounded-full px-2 py-0.5 text-xs font-black shrink-0">{{ fmtQty(item.qty) }}{{ item.unit ? " " + item.unit : "" }}</span>
             </div>
           </div>
         </aside>

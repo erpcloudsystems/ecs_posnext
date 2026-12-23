@@ -43,7 +43,7 @@
       <div v-else class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))">
         <div v-for="row in totals" :key="row.key"
           class="rounded-2xl bg-neutral-900 border border-neutral-800 p-4 flex items-center gap-4">
-          <div class="text-4xl font-black text-yellow-300 tabular-nums shrink-0 w-16 text-center">×{{ fmtQty(row.qty) }}</div>
+          <div class="text-4xl font-black text-yellow-300 tabular-nums shrink-0 w-16 text-center">×{{ fmtQty(row.qty) }}<span v-if="row.unit" class="text-base"> {{ row.unit }}</span></div>
           <div class="min-w-0 flex-1 text-right" dir="rtl">
             <div class="text-lg font-bold leading-tight break-words">{{ row.item_name }}</div>
             <div v-if="row.station" class="text-[11px] text-neutral-500 mt-1">🏷 {{ row.station }}</div>

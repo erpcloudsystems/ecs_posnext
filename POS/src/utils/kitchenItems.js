@@ -32,7 +32,7 @@ function isHeading(row, parts) {
 	return parts.length > 0 && !row.kds_station
 }
 
-/** What the kitchen has to make for one order: [{ item_name, station, qty }].
+/** What the kitchen has to make for one order: [{ item_name, station, unit, qty }].
  * A component's quantity is for one piece of its item. Returned orders, cancelled items and
  * items finished before an addition are not counted. */
 export function prepLines(order) {
@@ -41,6 +41,7 @@ export function prepLines(order) {
 	const add = (row, qty) => lines.push({
 		item_name: row.item_name || row.item_code || "?",
 		station: row.kds_station || "",
+		unit: row.unit || "",
 		qty,
 	})
 	for (const group of groupKitchenItems(order.items)) {
@@ -52,16 +53,10 @@ export function prepLines(order) {
 			continue
 		}
 		if (!isHeading(group, group.selected_components ? rows : [])) add(group, qty)
-		rows.forEach((row, i) => {
-			const level = row.component_level || 1
-			const inside = []
-			for (const next of rows.slice(i + 1)) {
-				if ((next.component_level || 1) <= level) break
-				inside.push(next)
-			}
-			if (row.is_cancelled || isHeading(row, inside.filter((r) => !r.is_fixed))) return
-			add(row, (Number(row.qty) || 0) * qty)
-		})
+		// A pick with its own picks (a large risotto and its sauce) is still something to make
+		for (const row of rows) {
+			if (!row.is_cancelled) add(row, (Number(row.qty) || 0) * qty)
+		}
 	}
 	return lines
 }
@@ -72,7 +67,7 @@ export function sumPrepLines(orders, { byStation = false } = {}) {
 	for (const order of orders || []) {
 		for (const line of prepLines(order)) {
 			const key = byStation ? `${line.station}||${line.item_name}` : line.item_name
-			const row = map.get(key) || { key, item_name: line.item_name, station: line.station, qty: 0 }
+			const row = map.get(key) || { key, item_name: line.item_name, station: line.station, unit: line.unit, qty: 0 }
 			row.qty += line.qty
 			map.set(key, row)
 		}
