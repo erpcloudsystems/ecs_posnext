@@ -15,7 +15,16 @@
   "pickup_target_minutes",
   "delivery_target_minutes",
   "dine_in_target_minutes",
-  "talabat_target_minutes"
+  "talabat_target_minutes",
+  "section_screen_access",
+  "limit_to_branch_users",
+  "screen_users",
+  "section_alerts",
+  "alarm_on_return",
+  "alarm_seconds",
+  "column_break_alerts",
+  "restart_timer_on_addition",
+  "show_finished_items"
  ],
  "fields": [
   {
@@ -89,10 +98,66 @@
    "fieldname": "talabat_target_minutes",
    "fieldtype": "Int",
    "label": "Talabat (min)"
+  },
+  {
+   "fieldname": "section_screen_access",
+   "fieldtype": "Section Break",
+   "label": "Who Opens This Branch's Kitchen Screens"
+  },
+  {
+   "default": "1",
+   "description": "On: only this branch's own users (their open shift, or their POS Profile) and the users listed here. Off: any user can open them.",
+   "fieldname": "limit_to_branch_users",
+   "fieldtype": "Check",
+   "label": "Only This Branch's Users"
+  },
+  {
+   "description": "Logins that have no POS Profile, such as one made only for the kitchen screen.",
+   "fieldname": "screen_users",
+   "fieldtype": "Table",
+   "label": "Screen Users",
+   "options": "KDS Screen User"
+  },
+  {
+   "fieldname": "section_alerts",
+   "fieldtype": "Section Break",
+   "label": "Alerts"
+  },
+  {
+   "default": "1",
+   "description": "Sound and a banner on top of the screen when an order is returned or cancelled while the kitchen still has it.",
+   "fieldname": "alarm_on_return",
+   "fieldtype": "Check",
+   "label": "Alarm on Returned or Cancelled Orders"
+  },
+  {
+   "default": "30",
+   "description": "How long the return and addition alarms keep sounding.",
+   "fieldname": "alarm_seconds",
+   "fieldtype": "Int",
+   "label": "Alarm Length (sec)"
+  },
+  {
+   "fieldname": "column_break_alerts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "When items are added to an order the kitchen already finished, its timer counts from the addition, not from the original order.",
+   "fieldname": "restart_timer_on_addition",
+   "fieldtype": "Check",
+   "label": "Restart Timer on Addition"
+  },
+  {
+   "default": "1",
+   "description": "On: items finished before the addition stay on the ticket, faded and marked as prepared. Off: only the added items show.",
+   "fieldname": "show_finished_items",
+   "fieldtype": "Check",
+   "label": "Show Items Finished Before the Addition"
   }
  ],
  "links": [],
- "modified": "2026-06-10 16:29:40.584153",
+ "modified": "2026-12-23 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "KDS Settings",

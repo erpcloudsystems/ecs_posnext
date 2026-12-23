@@ -2046,3 +2046,13 @@ Mixed,مختلط
 Hide the contents,إخفاء المكونات
 Choose for each content ({0}),اختر لكل مكوّن ({0})
 Back to Stock on Return,يرجع إلى المخزن عند المرتجع
+Order {0} belongs to {1}. Only that branch can do this.,الطلب {0} تابع لفرع {1}. الفرع نفسه فقط هو اللي يقدر يعمل دا.
+You can only open the orders of your own branch.,تقدر تفتح طلبات فرعك فقط.
+"This user cannot open the kitchen of {0}. Add the user in KDS Settings, Screen Users.",اليوزر دا مش مسموح له يفتح مطبخ {0}. يتضاف من KDS Settings في جدول Screen Users.
+Who Opens This Branch's Kitchen Screens,مين يفتح شاشات مطبخ الفرع
+Only This Branch's Users,يوزرات الفرع فقط
+Screen Users,يوزرات الشاشة
+Alarm on Returned or Cancelled Orders,إنذار عند المرتجع أو الإلغاء
+Alarm Length (sec),مدة الإنذار (ثانية)
+Restart Timer on Addition,العداد يبدأ من وقت الإضافة
+Show Items Finished Before the Addition,إظهار الأصناف اللي اتحضرت قبل الإضافة
