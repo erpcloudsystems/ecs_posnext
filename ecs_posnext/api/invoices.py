@@ -951,19 +951,58 @@ def _picked_packed_rows(components, factor=1.0):
     return rows
 
 
+def _picks_of_line(item):
+    """[(item_code, qty, uom)] of the picks saved on an invoice line, without what the customer removed."""
+    try:
+        picks = frappe.parse_json(item.get("custom_selected_components")) or []
+        removed = frappe.parse_json(item.get("removed_ingredients") or "[]") or []
+    except (ValueError, TypeError):
+        return []
+    return _picked_packed_rows(
+        [c for c in picks if isinstance(c, dict) and c.get("item_code") not in removed]
+        if isinstance(picks, list) else []
+    )
+
+
 def _complete_combo_lines(invoice_doc, saved_items=None, offline=False):
     """A combo line must never reach stock without its contents.
 
     Stock is deducted from packed_items only, so a combo that arrives without its picks
-    sells and deducts nothing. In order: take the picks saved on the draft being edited;
+    sells and deducts nothing. In order: take the picks on the line itself, when only their
+    stock rows are missing; else the picks saved on the draft being edited;
     else, when nothing in the combo is left to choose, take its Fixed / Default Selected
     items; else refuse the order. An offline sale already happened, so it is only logged."""
     if invoice_doc.get("is_return"):
         return
     covered = {cstr(p.get("posa_row_id")) for p in invoice_doc.get("packed_items", []) if p.get("posa_row_id")}
+    unnamed = {p.get("parent_item") for p in invoice_doc.get("packed_items", []) if not p.get("posa_row_id")}
+
+    def add_rows(item, rows):
+        if not rows:
+            return
+        if not item.get("posa_row_id"):
+            item.posa_row_id = "row-srv-{0}".format(frappe.generate_hash(length=10))
+        for item_code, qty, uom in rows:
+            # Per unit of the line; multiplied by the line qty in _prepare_invoice_doc
+            invoice_doc.append("packed_items", {
+                "parent_item": item.item_code,
+                "item_code": item_code,
+                "qty": qty,
+                "posa_row_id": item.posa_row_id,
+                "warehouse": item.get("warehouse"),
+                "uom": uom or frappe.get_cached_value("Item", item_code, "stock_uom"),
+                "conversion_factor": 1.0,
+                "rate": 0,
+            })
+
     for item in invoice_doc.get("items", []):
         row_id = cstr(item.get("posa_row_id"))
-        if not item.item_code or item.get("custom_selected_components") or (row_id and row_id in covered):
+        if not item.item_code or (row_id and row_id in covered):
+            continue
+        if item.get("custom_selected_components"):
+            # Picked on the line, but its stock rows did not come with it
+            if item.item_code not in unnamed:
+                add_rows(item, _picks_of_line(item))
             continue
         options = frappe.get_all(
             "Combo Component",
@@ -1002,21 +1041,7 @@ def _complete_combo_lines(invoice_doc, saved_items=None, offline=False):
             frappe.log_error(message, "POS Combo Without Picks")
             continue
 
-        if not row_id:
-            item.posa_row_id = row_id = "row-srv-{0}".format(frappe.generate_hash(length=10))
-        covered.add(row_id)
-        for item_code, qty, uom in rows:
-            # Per unit of the line; multiplied by the line qty in _prepare_invoice_doc
-            invoice_doc.append("packed_items", {
-                "parent_item": item.item_code,
-                "item_code": item_code,
-                "qty": qty,
-                "posa_row_id": row_id,
-                "warehouse": item.get("warehouse"),
-                "uom": uom or frappe.get_cached_value("Item", item_code, "stock_uom"),
-                "conversion_factor": 1.0,
-                "rate": 0,
-            })
+        add_rows(item, rows)
 
 
 def _add_missing_line_packed_items(invoice_doc):
