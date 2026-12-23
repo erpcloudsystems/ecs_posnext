@@ -2139,3 +2139,203 @@ Section {0}: item {1} does not exist.,القسم {0}: الصنف {1} غير مو
 "Section {0}: {1} is a disabled item, the POS will not offer it.",القسم {0}: {1} صنف موقوف ولن يظهر في نقطة البيع.
 Section {0}: {1} has no recipe.,القسم {0}: {1} بدون وصفة.
 Code Family,عائلة الكود
+Product Editor,محرر الأصناف
+Normal,عادي
+Bundle,كومبو
+Template,قالب
+ITEM CODE,كود الصنف
+ITEM NAME,اسم الصنف
+GROUP,المجموعة
+CLASSIFICATION,التصنيف
+PRICE,السعر
+TYPE,النوع
+ACTIONS,إجراءات
+of,من
+Back to the list,العودة إلى القائمة
+New Item,صنف جديد
+Not saved yet,لم يُحفظ بعد
+Copy this item,نسخ هذا الصنف
+Review and Save,مراجعة وحفظ
+"The variants are being saved, please wait...",جارٍ حفظ المتغيرات، يرجى الانتظار...
+Item Details,بيانات الصنف
+Item Type,نوع الصنف
+Normal Item,صنف عادي
+Combo,كومبو
+Choose the group,اختر المجموعة
+Prices,الأسعار
+"Each variant has its own prices, from the price button beside it.",لكل متغير أسعاره، من زر الأسعار بجانبه.
+Leave a price list empty when the item has no price on it.,اترك الخانة فارغة إذا لم يكن للصنف سعر في القائمة.
+Recipe,الوصفة
+What leaves the stock when one of this item is sold.,ما يُخصم من المخزون عند بيع وحدة من هذا الصنف.
+Add materials to the recipe,إضافة خامات إلى الوصفة
+The cashier sees it in the item and can ask for the item without it.,يراها الكاشير في الصنف ويمكنه طلب الصنف بدونها.
+Shown in the POS,تظهر في نقطة البيع
+A basic part: the cashier cannot remove it.,مكوّن أساسي: لا يمكن للكاشير حذفه.
+Write it in {0},كتابتها بوحدة {0}
+Variants,المتغيرات
+Attributes,الخصائص
+No attributes yet,لا توجد خصائص
+This will make,سيتم إنشاء
+variants from the attributes,متغير من الخصائص
+Adds only the variants that are missing,يضيف المتغيرات الناقصة فقط
+Make the missing ones,إنشاء الناقص
+Make all,إنشاء الكل
+"Add the attributes, then click Make all",أضف الخصائص ثم اضغط إنشاء الكل
+No price,لا يوجد سعر
+Packaging: its own,التغليف: خاص بالمتغير
+Packaging: same as the main item,التغليف: مثل الصنف الأساسي
+Show in the POS,إظهار في نقطة البيع
+Disabled: click to enable,موقوف: اضغط للتفعيل
+Enabled: click to disable,مفعّل: اضغط للإيقاف
+Add a variant,إضافة متغير
+Switch this on for an item with sizes or types.,فعّل هذا الاختيار للصنف الذي له أحجام أو أنواع.
+No packaging for these orders.,لا يوجد تغليف لهذه الطلبات.
+Copy to {0},نسخ إلى {0}
+"{0} variants have their own packaging, the packaging above is not used for them.",{0} من المتغيرات لها تغليف خاص، والتغليف السابق لا يُطبّق عليها.
+Use this packaging for all the variants,استخدام هذا التغليف لكل المتغيرات
+"Extras the cashier can add to this item, each at its own price.",إضافات يمكن للكاشير إضافتها إلى الصنف، ولكل منها سعر.
+Title of the add-ons,عنوان الإضافات
+All sizes,كل الأحجام
+All values,كل القيم
+Recipe of:,وصفة:
+Search for a material,ابحث عن خامة
+Choose,اختر
+No results,لا توجد نتائج
+Add a material,إضافة خامة
+Copy this recipe to every variant,نسخ هذه الوصفة إلى كل المتغيرات
+Copy to all variants,نسخ لكل المتغيرات
+Save Recipe,حفظ الوصفة
+Add an attribute,إضافة خاصية
+Attribute Name,اسم الخاصية
+Choose...,اختر...
+Values (separated by commas),القيم (مفصولة بفاصلة)
+"Small, Medium, Large","صغير, وسط, كبير"
+Add a new variant,إضافة متغير جديد
+Write a value or choose one,اكتب قيمة أو اختر من القائمة
+Variant Prices,أسعار المتغير
+Click + to add a price,اضغط + لإضافة سعر
+Add a price on another list,إضافة سعر لقائمة أخرى
+Save Prices,حفظ الأسعار
+Variant Packaging,تغليف المتغير
+Same as the main item,مثل الصنف الأساسي
+The POS uses the packaging of the main item for this variant,تستخدم نقطة البيع تغليف الصنف الأساسي لهذا المتغير
+Its own packaging,تغليف خاص بالمتغير
+For example a box of another size. It replaces the packaging of the main item.,مثل علبة بمقاس مختلف. يحل محل تغليف الصنف الأساسي.
+Saved together with the item,يُحفظ مع الصنف
+"Takeaway, delivery and Talabat",تيك أواي وتوصيل وطلبات
+Item with variants,صنف بمتغيرات
+Leave without saving?,هل تريد الخروج دون حفظ؟
+What you changed on this item will be lost.,ستفقد ما غيّرته في هذا الصنف.
+Leave without saving,الخروج دون حفظ
+Turn this item into a combo?,هل تريد تحويل الصنف إلى كومبو؟
+Turn this combo into a normal item?,هل تريد تحويل الكومبو إلى صنف عادي؟
+"A combo takes its contents out of stock from its sections, its own recipe is not used.",يُخصم محتوى الكومبو من المخزون حسب أقسامه، ولا تُستخدم وصفته.
+The sections of the combo are removed when you save.,تُحذف أقسام الكومبو عند الحفظ.
+Continue,متابعة
+Replace: {0},استبدال: {0}
+The quantity stays as it is. Check it when the new item has another unit.,تبقى الكمية كما هي. راجعها إذا كانت وحدة الصنف الجديد مختلفة.
+The other item has nothing to copy.,لا يوجد في الصنف الآخر ما يُنسخ.
+There is already a list here,توجد قائمة هنا بالفعل
+Copied: {0},المنسوخ: {0}
+Add what is missing,إضافة الناقص
+Replace the list,استبدال القائمة
+Copy the recipe of,نسخ وصفة صنف آخر
+Copy the packaging of,نسخ تغليف صنف آخر
+Copied to {0},تم النسخ إلى {0}
+Replace it in {0} too?,هل تريد استبداله في {0} أيضًا؟
+{0} is there too.,{0} موجود هناك أيضًا.
+Replace it there too,استبداله هناك أيضًا
+Something went wrong. Try again.,حدث خطأ. حاول مرة أخرى.
+The packaging of {0} variants is removed and they use the packaging of the main item. It is applied when you save. Continue?,سيُحذف التغليف الخاص من {0} من المتغيرات وتستخدم تغليف الصنف الأساسي. يُطبّق عند الحفظ. هل تريد المتابعة؟
+It is applied when you save.,يُطبّق عند الحفظ.
+Write the attribute name and its values,اكتب اسم الخاصية وقيمها
+Write a value for every attribute,اكتب قيمة لكل خاصية
+This variant is already there,هذا المتغير موجود بالفعل
+Add at least one material,أضف خامة واحدة على الأقل
+Recipe saved,تم حفظ الوصفة
+Recipe copied to {0} variants,تم نسخ الوصفة إلى {0} من المتغيرات
+The recipe could not be copied,تعذّر نسخ الوصفة
+The data could not be loaded,تعذّر تحميل البيانات
+Combo Sections,أقسام الكومبو
+Section Name,اسم القسم
+Choice,الاختيار
+Must choose,اختيار إلزامي
+Added automatically,يُضاف تلقائيًا
+Can be removed,يمكن حذفه
+Chosen by default,محدد مسبقًا
+The same price list is written twice.,قائمة الأسعار نفسها مكررة.
+A price cannot be negative.,لا يمكن أن يكون السعر سالبًا.
+Saved.,تم الحفظ.
+The variants could not be saved.,تعذّر حفظ المتغيرات.
+"The variants are still being made, they will show in the list soon.",ما زال إنشاء المتغيرات جاريًا، وستظهر في القائمة قريبًا.
+This item code is already used.,كود الصنف مستخدم بالفعل.
+Write the code of every variant.,اكتب كود كل متغير.
+The prices of the variant were saved,تم حفظ أسعار المتغير
+The prices could not be saved,تعذّر حفظ الأسعار
+Paused: the cashier does not see this section.,موقوف مؤقتًا: لا يظهر هذا القسم للكاشير.
+No items yet.,لا توجد أصناف بعد.
+The cashier must choose one of {0}.,يجب أن يختار الكاشير واحدًا من {0}.
+The cashier must choose {0} of {1}.,يجب أن يختار الكاشير {0} من {1}.
+"The cashier must choose from {0} to {1}, out of {2}.",يجب أن يختار الكاشير من {0} إلى {1}، من بين {2}.
+"The cashier may choose up to {0} of {1}, or nothing.",يمكن للكاشير اختيار حتى {0} من {1}، أو عدم الاختيار.
+"{0} added automatically, without a choice.",تُضاف {0} تلقائيًا دون اختيار.
+Others,قوائم أخرى
+Replace,استبدال
+Copy from another item,نسخ من صنف آخر
+Not a stock item,ليس صنفًا مخزنيًا
+"Written in {0}, but the stock is in {1}",مكتوبة بوحدة {0} والمخزون بوحدة {1}
+Search by name or code,ابحث بالاسم أو الكود
+Try again,حاول مرة أخرى
+No item matches the search.,لا يوجد صنف مطابق للبحث.
+Already added,مضاف بالفعل
+Show more ({0} left),عرض المزيد (باقي {0})
+{0} chosen,تم اختيار {0}
+Stock items,أصناف مخزنية
+Items for sale,أصناف البيع
+Combos,كومبو
+The items could not be loaded.,تعذّر تحميل الأصناف.
+Each section is one question the cashier asks the customer.,كل قسم سؤال واحد يسأله الكاشير للعميل.
+Copy sections from another combo,نسخ أقسام من كومبو آخر
+Open all,فتح الكل
+Close all,طي الكل
+Open,فتح
+"Section name, for example: Choose the sauce",اسم القسم، مثل: اختر الصوص
+Move up,نقل لأعلى
+Move down,نقل لأسفل
+At least,الحد الأدنى
+At most,الحد الأقصى
+No extra price,بدون سعر إضافي
+"Added to every order without asking, shown in the kitchen and taken out of stock.",يُضاف إلى كل طلب دون سؤال، ويظهر في المطبخ ويُخصم من المخزون.
+Already chosen when the window opens. The cashier can change it.,محدد عند فتح النافذة، ويمكن للكاشير تغييره.
+"The customer can ask for the order without it, like lettuce. Switch it off for what the dish cannot be made without, like bread.",يمكن للعميل طلب الصنف بدونه مثل الخس. أوقفه لما لا يُحضّر الصنف بدونه مثل الخبز.
+{0} variants,{0} من المتغيرات
+"Lock group: write the same word on the options that go together, for example Regular or Spicy.",مجموعة القيد: اكتب الكلمة نفسها للأصناف المتوافقة معًا، مثل ريجيولار أو سبايسي.
+Lock group,مجموعة القيد
+Add items to this section,إضافة أصناف إلى القسم
+Add a new section,إضافة قسم جديد
+Sections of {0},أقسام {0}
+Add items to: {0},إضافة أصناف إلى: {0}
+New section,قسم جديد
+"The quantity, the extra price and the other choices stay as they are.",تبقى الكمية والسعر الإضافي وباقي الاختيارات كما هي.
+Delete this section?,هل تريد حذف القسم؟
+"{0} and its {1} items leave the combo when you save. To hide it for a while, use Pause.",سيُحذف {0} وأصنافه ({1}) من الكومبو عند الحفظ. لإخفائه مؤقتًا استخدم الإيقاف المؤقت.
+"Choose the combo, then its sections.",اختر الكومبو ثم أقسامه.
+Extra Price,السعر الإضافي
+Added to the price of the combo when the cashier chooses: {0},يُضاف إلى سعر الكومبو عندما يختار الكاشير: {0}
+Any other price list,أي قائمة أسعار أخرى
+Use the same extra price for the whole section,استخدام السعر الإضافي نفسه لكل القسم
+The recipe must keep at least one material.,يجب أن تحتوي الوصفة على خامة واحدة على الأقل.
+"Recipe: {0} is written in {1}, but {2} is what leaves the stock.",الوصفة: {0} مكتوبة بوحدة {1}، لكن ما يُخصم من المخزون هو {2}.
+Recipe: write the quantity of {0}.,الوصفة: اكتب كمية {0}.
+Recipe: {0} is written twice.,الوصفة: {0} مكررة.
+Packaging: write the quantity of {0}.,التغليف: اكتب كمية {0}.
+Packaging: {0} is written twice.,التغليف: {0} مكرر.
+Add-on: {0} is disabled or does not exist.,الإضافات: {0} موقوف أو غير موجود.
+Section {0}: {1} is written twice.,القسم {0}: {1} مكرر.
+Section {0}: a quantity or an extra price is not right.,القسم {0}: توجد كمية أو سعر إضافي غير صحيح.
+"Section {0}: every option is paused, the cashier does not see the section.",القسم {0}: كل اختياراته موقوفة، ولن يظهر للكاشير.
+Section {0}: more options are chosen by default than the cashier can choose.,القسم {0}: المحدد مسبقًا أكثر مما يمكن للكاشير اختياره.
+The price of another item was sent.,أُرسل سعر صنف آخر.
+Order of the list,الترتيب
+Value,القيمة
+Write the English name of the item.,اكتب الاسم الإنجليزي للصنف.
