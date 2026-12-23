@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.utils import now_datetime, flt, get_datetime
@@ -1090,6 +1092,47 @@ def _resolve_shift_for_invoice(assignment_doc):
 	return None
 
 
+def _assert_collects_own_branch(assignment_doc, shift):
+	"""The collection is booked without a Payment Entry permission, so the shift it lands in
+	must belong to the order's branch. A shift with no branch (Call Center) sees them all."""
+	profile = frappe.db.get_value("POS Opening Shift", shift, "pos_profile")
+	branch = frappe.db.get_value("POS Profile", profile, "branch") if profile else None
+	order_branch = frappe.db.get_value("Sales Invoice", assignment_doc.order_reference, "branch")
+	if branch and order_branch and branch != order_branch:
+		frappe.throw(
+			_("Order {0} belongs to {1}. Only that branch can collect it.").format(
+				assignment_doc.order_reference, order_branch
+			)
+		)
+
+
+@contextmanager
+def _booked_by_system():
+	"""Book a collection for a branch manager who has no Payment Entry permission.
+
+	ERPNext checks the user's own permission on Payment Entry and Customer inside
+	get_payment_entry() and again on save, with no way to skip it. Only the user name is
+	switched, never the session itself, and it is always switched back."""
+	user = frappe.session.user
+	frappe.session.user = "Administrator"
+	frappe.local.user_perms = None
+	try:
+		yield user
+	finally:
+		frappe.session.user = user
+		frappe.local.user_perms = None
+
+
+def _save_collection(pe):
+	"""Insert and submit a collection, kept in the name of the user who collected it."""
+	with _booked_by_system() as user:
+		pe.insert(ignore_permissions=True)
+		pe.submit()
+	frappe.db.set_value(
+		"Payment Entry", pe.name, {"owner": user, "modified_by": user}, update_modified=False
+	)
+
+
 def _create_cod_payment_entries(assignment_doc, payments=None):
 	"""
 	Create Payment Entry(ies) for a COD delivery so they appear in POS Closing Shift
@@ -1114,6 +1157,8 @@ def _create_cod_payment_entries(assignment_doc, payments=None):
 			"your shift and retry — the collection lands in the drawer of the user "
 			"collecting it."
 		).format(assignment_doc.name))
+
+	_assert_collects_own_branch(assignment_doc, shift)
 
 	# Save shift back onto the assignment if it was missing
 	if not assignment_doc.shift:
@@ -1189,7 +1234,8 @@ def _create_cod_payment_entries(assignment_doc, payments=None):
 			left -= take
 
 		anchor = allocations[0][0] if allocations else chain_order[0]
-		pe = get_payment_entry("Sales Invoice", anchor)
+		with _booked_by_system():
+			pe = get_payment_entry("Sales Invoice", anchor)
 		pe.mode_of_payment = mode_of_payment
 		pe.paid_to = paid_to
 		pe.paid_amount = amount
@@ -1212,8 +1258,7 @@ def _create_cod_payment_entries(assignment_doc, payments=None):
 			assignment_doc.name, assignment_doc.driver or _("Talabat"), mode_of_payment, settles or anchor
 		)
 		_stamp_pos_links(pe, shift)
-		pe.insert(ignore_permissions=True)
-		pe.submit()
+		_save_collection(pe)
 
 
 def _resolve_cash_mode(pos_profile):
@@ -1512,7 +1557,8 @@ def close_dispatch_shift(shift_name, force_close=False):
 				paid_to = _resolve_cash_account(mode_of_payment, da_company) or settings.driver_cash_clearing_account
 				if not paid_to:
 					continue
-				pe = get_payment_entry("Sales Invoice", da.order_reference)
+				with _booked_by_system():
+					pe = get_payment_entry("Sales Invoice", da.order_reference)
 				pe.mode_of_payment = mode_of_payment
 				pe.paid_to = paid_to
 				pe.paid_amount = flt(da.amount_collected or da.amount_to_collect)
@@ -1521,8 +1567,7 @@ def close_dispatch_shift(shift_name, force_close=False):
 				pe.reference_date = frappe.utils.today()
 				pe.remarks = _("COD Collection — Delivery Assignment {0}").format(da.name)
 				_stamp_pos_links(pe, shift_name)
-				pe.insert(ignore_permissions=True)
-				pe.submit()
+				_save_collection(pe)
 			except Exception as e:
 				frappe.log_error(
 					f"PE creation failed for DA {da.name}: {e}",
