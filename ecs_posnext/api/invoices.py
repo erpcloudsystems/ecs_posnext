@@ -3574,7 +3574,16 @@ def get_all_orders(
 		conds.append("IFNULL(si.is_return, 0) = 0")
 	if f.get("driver"):
 		params["f_driver"] = f.driver
-		conds.append("si.driver = %(f_driver)s")
+		# As shown on the row: the driver set here, else the one the Dispatcher sent it with
+		conds.append(
+			"""(si.driver = %(f_driver)s OR (IFNULL(si.driver, '') = '' AND si.name IN (
+				SELECT da.order_reference FROM `tabDelivery Assignment` da
+				WHERE da.driver = %(f_driver)s AND da.order_doctype = 'Sales Invoice' AND da.docstatus != 2
+				  AND NOT EXISTS (SELECT 1 FROM `tabDelivery Assignment` later
+					WHERE later.order_reference = da.order_reference
+					  AND later.order_doctype = 'Sales Invoice' AND later.docstatus != 2
+					  AND later.creation > da.creation))))"""
+		)
 
 	if not paged:
 		# Legacy flat list (older client): same filters, capped, newest first.
@@ -3863,10 +3872,10 @@ def _enrich_all_orders(invoices):
 			):
 				owner_name_map[u.name] = u.full_name
 
-		# Latest non-cancelled Delivery Assignment status per invoice (delivery flow)
-		da_status_map = {}
+		# Latest non-cancelled Delivery Assignment per invoice (delivery flow): its status
+		# and its driver. The Dispatcher keeps the driver there, not on the invoice.
 		da_rows = frappe.db.sql(f"""
-			SELECT da.order_reference, da.status
+			SELECT da.order_reference, da.status, da.driver
 			FROM `tabDelivery Assignment` da
 			INNER JOIN (
 				SELECT order_reference, MAX(creation) AS mx
@@ -3877,7 +3886,7 @@ def _enrich_all_orders(invoices):
 			) latest ON latest.order_reference = da.order_reference AND latest.mx = da.creation
 			WHERE da.order_doctype = 'Sales Invoice' AND da.docstatus != 2
 		""", tuple(invoice_names), as_dict=True)
-		da_status_map = {r.order_reference: r.status for r in da_rows}
+		da_map = {r.order_reference: r for r in da_rows}
 
 		# What each ORDER still owes, additions included. An addition is a separate
 		# supplement invoice, so a parent row's own outstanding understates the order and
@@ -3912,7 +3921,9 @@ def _enrich_all_orders(invoices):
 			inv.returned_items = returned.get("items", [])
 			inv.owner_name = owner_name_map.get(inv.owner) or inv.owner
 			# Delivery status from the Delivery Assignment (empty for non-delivery orders)
-			inv.delivery_status = da_status_map.get(inv.name)
+			delivery = da_map.get(inv.name) or {}
+			inv.delivery_status = delivery.get("status")
+			inv.driver = inv.driver or delivery.get("driver")
 
 			# Whole-order figure for the row that IS the order; an addition row keeps its
 			# own amount so paying it directly never double-charges the order.
