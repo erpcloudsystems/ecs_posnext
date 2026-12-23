@@ -51,7 +51,6 @@ SECTIONS = [
         ("POS Coupon", "DocType", "POS Coupon"),
         ("POS Packaging Rule", "DocType", "POS Packaging Rule"),
         ("POS Feature Access", "DocType", "POS Feature Access"),
-        ("Update Guard", "DocType", "Mumo Update Guard"),
     ]),
     ("Products", [
         ("Product Editor", "URL", "/pos/product-editor"),

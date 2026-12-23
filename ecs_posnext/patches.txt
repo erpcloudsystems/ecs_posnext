@@ -67,3 +67,4 @@ ecs_posnext.patches.seed_kds_screen_users
 ecs_posnext.patches.enforce_pos_feature_access
 ecs_posnext.patches.retire_item_manager
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 item settings
+ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 no update guard
