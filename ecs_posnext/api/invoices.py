@@ -2626,6 +2626,12 @@ def submit_invoice(invoice=None, data=None):
             if return_handling and invoice_doc.docstatus == 1:
                 from ecs_posnext.api.kitchen_order import apply_return_handling
                 wastage_stock_entry = apply_return_handling(invoice_doc, return_handling)
+                # Additions returned with the order follow the same choice. Without this their
+                # items went back to stock even when the order was wasted or charged.
+                for addition_return in invoice_doc.flags.get("returned_additions") or []:
+                    apply_return_handling(
+                        frappe.get_doc("Sales Invoice", addition_return), return_handling
+                    )
 
         # Complete the offline sync record
         if sync_record_name:

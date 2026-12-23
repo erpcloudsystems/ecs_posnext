@@ -296,6 +296,8 @@ def return_additions_with_order(doc, method=None):
 			)
 
 	if created:
+		# submit_invoice applies the return's stock / wastage / employee choice to these too
+		doc.flags.returned_additions = [ret_name for addition, ret_name in created]
 		lines = "".join(
 			"<li><b>{0}</b> — {1} &rarr; {2}</li>".format(
 				a.custom_number_order or a.name, fmt_money(flt(a.grand_total)), ret_name
