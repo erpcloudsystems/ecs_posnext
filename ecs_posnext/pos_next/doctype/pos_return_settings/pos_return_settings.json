@@ -8,6 +8,7 @@
   "enable_branch_return_approval",
   "past_grace_block_message",
   "require_return_handling",
+  "write_off_packaging",
   "section_manager_password",
   "require_manager_password",
   "manager_approval_minutes",
@@ -43,6 +44,13 @@
    "default": "1",
    "label": "Stock or Wastage Must Be Chosen",
    "description": "On: no return is saved from the POS before it says where the items go: back to stock, wastage or charged to an employee. A return without it puts everything back in stock."
+  },
+  {
+   "fieldname": "write_off_packaging",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Used Packaging Does Not Go Back to Stock",
+   "description": "On: when items are returned to stock after the kitchen finished the order, their boxes and paper are written off as wastage. An order the kitchen has not finished puts its packaging back."
   },
   {
    "fieldname": "section_manager_password",
@@ -95,7 +103,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 17:30:00.000000",
+ "modified": "2026-12-24 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Return Settings",

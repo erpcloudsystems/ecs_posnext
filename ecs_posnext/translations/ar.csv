@@ -2407,3 +2407,5 @@ Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الد�
 "A shift has been prepared for you. Please verify the opening amounts and click ""Approve & Open"" to confirm.","جُهزت لك وردية. راجع مبلغ العهدة ثم اضغط ""موافقة وفتح"" للتأكيد.",""
 "Approve & Open","موافقة وفتح",""
 "Invoice {0} created","تم إنشاء الفاتورة {0}",""
+"Used Packaging Does Not Go Back to Stock","التغليف المستخدم لا يعود إلى المخزن",""
+"On: when items are returned to stock after the kitchen finished the order, their boxes and paper are written off as wastage. An order the kitchen has not finished puts its packaging back.","عند التشغيل: إذا عادت الأصناف إلى المخزن بعد أن أنهى المطبخ الطلب، تُسجل العلب والأوراق هالكًا. والطلب الذي لم ينهه المطبخ يعود تغليفه إلى المخزن.",""

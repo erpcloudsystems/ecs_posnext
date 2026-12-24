@@ -73,3 +73,4 @@ ecs_posnext.patches.add_order_lookup_indexes
 ecs_posnext.patches.stop_duplicate_screens
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 stopped screens
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 accounting settings
+ecs_posnext.patches.used_packaging_not_restocked

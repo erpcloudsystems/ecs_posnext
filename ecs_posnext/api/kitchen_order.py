@@ -141,12 +141,24 @@ def _record_item_handling(return_doc, method, method_of, content_methods):
                                 value, update_modified=False)
 
 
+def _packaging_was_used(return_doc):
+    """True when the packaging of what goes back to stock is written off: the kitchen had
+    finished the order, so its boxes and paper were already used (POS Return Settings)."""
+    if not frappe.get_cached_doc("POS Return Settings").get("write_off_packaging"):
+        return False
+    sold = return_doc.get("return_against")
+    root = frappe.db.get_value("Sales Invoice", sold, "custom_parent_order") or sold
+    return bool(frappe.db.exists(
+        "KDS Order", {"sales_invoice": ["in", [sold, root]], "completed_time": ["is", "set"]}
+    ))
+
+
 def apply_return_handling(return_doc, handling):
     """Post the Stock Entry for a submitted return's chosen handling method.
 
     The return itself puts back exactly what the sale deducted (its packed items mirror
     the sale's). Then, by method:
-      - "stock"   : the items stay in stock — no entry;
+      - "stock"   : the items stay in stock. Only the packaging the kitchen used is written off;
       - "wastage" : written off — a هالك (Material Issue) entry consumes them again;
       - "loaded"  : charged to an employee — a "Loaded" (Material Issue) entry, with the
                     employee, consumes them again.
@@ -191,7 +203,8 @@ def apply_return_handling(return_doc, handling):
 
     # Remember the choice per returned item, even when everything went back to stock.
     _record_item_handling(return_doc, method, method_of, content_methods)
-    if method == "stock":
+    used_packaging = method != "loaded" and _packaging_was_used(return_doc)
+    if method == "stock" and not used_packaging:
         return None
 
     # What the return put back: its stock rows (in stock units), per returned line, item and
@@ -210,13 +223,17 @@ def apply_return_handling(return_doc, handling):
     for it in lines:
         by_code.setdefault(it.item_code, it)
     back = {}
+    packaging = {}
     for p in return_doc.get("packed_items") or []:
         row_id = str(p.get("posa_row_id") or "")
         line = by_row_id.get(row_id[4:] if row_id.startswith("pkg:") else row_id) or by_code.get(p.parent_item)
         found = back.setdefault(line.name if line else None, {})
         if frappe.get_cached_value("Item", p.item_code, "is_stock_item"):
             key = (p.item_code, p.warehouse)
-            found[key] = found.get(key, 0) + abs(flt(p.qty))
+            if used_packaging and row_id.startswith("pkg:"):
+                packaging[key] = packaging.get(key, 0) + abs(flt(p.qty))
+            else:
+                found[key] = found.get(key, 0) + abs(flt(p.qty))
     # A plain stock item (no bundle / recipe) has no packed rows: the item row itself is
     # what went back to stock.
     for it in lines:
@@ -224,8 +241,8 @@ def apply_return_handling(return_doc, handling):
             back[it.name] = {(it.item_code, it.warehouse): abs(flt(it.stock_qty or it.qty))}
 
     # The wasted part of each line: all of it or none, turned around for the contents that go
-    # the other way. The packaging was used, so it stays with the item.
-    rows = {}
+    # the other way. Used packaging never goes back; otherwise it stays with its item.
+    rows = dict(packaging)
     by_name = {it.name: it for it in lines}
     for name, found in back.items():
         it = by_name.get(name)
