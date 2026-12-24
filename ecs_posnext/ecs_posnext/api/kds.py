@@ -251,7 +251,8 @@ def _return_row_flavor(row):
         return ""
     try:
         import json as _json
-        names = [c.get("item_name") or c.get("item_code") for c in _json.loads(raw) if isinstance(c, dict)]
+        names = [c.get("item_name") or c.get("item_code") for c in _json.loads(raw)
+                 if isinstance(c, dict) and not int(flt(c.get("removed")))]
     except Exception:
         return ""
     return ", ".join(n for n in names if n)
