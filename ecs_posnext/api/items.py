@@ -1719,7 +1719,7 @@ def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20,
 
 		# Batch query stock for all items at once using Query Builder
 		stock_map = {}
-		if item_codes and pos_profile_doc.warehouse:
+		if item_codes and effective_warehouse:
 			stock_items = [item["item_code"] for item in items if item.get("is_stock_item")]
 			if stock_items:
 				Bin = DocType("Bin")
@@ -1753,13 +1753,13 @@ def get_items(pos_profile, search_term=None, item_group=None, start=0, limit=20,
 		# Performance: Single bulk calculation for ALL bundles (not per-item)
 		# This is done BEFORE the item enrichment loop for efficiency.
 		bundle_availability_map = {}
-		if item_codes and pos_profile_doc.warehouse:
+		if item_codes and effective_warehouse:
 			# Bulk calculate availability for all items (bundles auto-detected)
 			bundle_availability_map = _calculate_bundle_availability_bulk(
 				item_codes,
-				pos_profile_doc.warehouse
+				effective_warehouse
 			)
-		elif item_codes and not pos_profile_doc.warehouse:
+		elif item_codes and not effective_warehouse:
 			# Warning: Bundles require warehouse for component stock lookup
 			# Without warehouse, bundles will show as unavailable (qty = 0)
 			has_bundles = frappe.db.exists("Product Bundle", {"new_item_code": ["in", item_codes]})
