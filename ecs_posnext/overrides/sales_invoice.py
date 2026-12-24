@@ -146,7 +146,30 @@ class CustomSalesInvoice(SalesInvoice):
 						}
 					)
 				)
-		return il
+		return self._one_row_per_item(il)
+
+	@staticmethod
+	def _one_row_per_item(rows):
+		"""An ingredient or a bag that several items of the order share leaves the stock in one movement.
+
+		With two movements of one item in one voucher, ERPNext queues a Repost Item Valuation to redo its
+		value in the background: thousands a day, for orders that change nothing in the past."""
+		merged = {}
+		for i, row in enumerate(rows):
+			tracked = row.batch_no or row.serial_no
+			key = i if tracked else (row.item_code, row.warehouse, row.target_warehouse)
+			first = merged.get(key)
+			if not first:
+				merged[key] = row
+				continue
+			qty = first.qty + row.qty
+			if qty:
+				first.incoming_rate = (
+					flt(first.incoming_rate) * first.qty + flt(row.incoming_rate) * row.qty
+				) / qty
+			first.qty = qty
+			first.uom = frappe.get_cached_value("Item", first.item_code, "stock_uom")
+		return list(merged.values())
 
 	def get_voucher_details(self, default_expense_account, default_cost_center, sle_map):
 		"""The rows whose stock is written to the accounts.
