@@ -55,10 +55,10 @@ class POSAccountingSettings(Document):
 		if before and cint(before.post_cost_of_goods_sold) and str(before.cost_start_date) == str(self.cost_start_date):
 			return
 		notes = []
-		no_cost = frappe.db.count("Item", {"is_stock_item": 1, "disabled": 0, "valuation_rate": ["<=", 1]})
+		no_cost = frappe.db.count("Item", {"is_stock_item": 1, "disabled": 0, "valuation_rate": ["in", [0, 1]]})
 		if no_cost:
 			notes.append(
-				_("{0} active stock items have a cost of 1 or less. Their cost is recorded as it stands in the stock.").format(no_cost)
+				_("{0} active stock items have a cost of 0 or 1, so nobody may have entered it. Their cost is recorded as it stands in the stock.").format(no_cost)
 			)
 		if getdate(self.cost_start_date) < getdate(nowdate()):
 			notes.append(

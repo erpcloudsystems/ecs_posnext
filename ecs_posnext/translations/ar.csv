@@ -2400,6 +2400,6 @@ Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الد�
 "Inventory account of warehouse {0}","حساب المخزون للمخزن {0}",""
 "The cost of goods sold cannot be recorded for {0} yet. Complete these first:","لا يمكن تسجيل تكلفة البضاعة المباعة لشركة {0} بعد. أكمل ما يلي أولًا:",""
 "Accounts Missing","حسابات ناقصة",""
-"{0} active stock items have a cost of 1 or less. Their cost is recorded as it stands in the stock.","{0} صنف مخزون فعّال تكلفته 1 أو أقل. ستُسجل تكلفته كما هي في المخزون.",""
+"{0} active stock items have a cost of 0 or 1, so nobody may have entered it. Their cost is recorded as it stands in the stock.","{0} صنف مخزون فعّال تكلفته 0 أو 1، وقد لا تكون مُدخلة. ستُسجل تكلفته كما هي في المخزون.",""
 "Orders already saved from {0} on do not get a cost entry by themselves.","الطلبات المحفوظة من {0} لا يُضاف لها قيد التكلفة تلقائيًا.",""
 "Before You Rely on the Profit Figures","قبل الاعتماد على أرقام الأرباح",""
