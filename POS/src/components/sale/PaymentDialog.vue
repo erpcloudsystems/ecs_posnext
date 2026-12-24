@@ -3112,16 +3112,12 @@ function completePayment() {
 	const isFullyUnpaid = effectivePaid === 0 && props.grandTotal > 0
 
 	if (needsReceipt.value && !receiptNumber.value) {
-		showWarning({
-			message: __("Receipt Number is mandatory"),
-		})
+		showWarning(__("Receipt Number is mandatory"))
 		return
 	}
 
 	if (isCallCenterInvoice.value && !cartStore.selectedBranch) {
-		showWarning({
-			message: __("Please select a Target Branch"),
-		})
+		showWarning(__("Please select a Target Branch"))
 		return
 	}
 
@@ -3132,7 +3128,7 @@ function completePayment() {
 		!selectedTerritory.value &&
 		!cartStore.deliveryCharge?.territory
 	) {
-		showWarning({ message: __("Select the delivery zone for this order before checkout.") })
+		showWarning(__("Select the delivery zone for this order before checkout."))
 		return
 	}
 
@@ -3142,19 +3138,13 @@ function completePayment() {
 	if (cartStore.orderType === "Delivery" && selectedTerritory.value) {
 		const charge = cartStore.deliveryCharge
 		if (charge?.load_failed || (charge?.territory && charge.territory !== selectedTerritory.value)) {
-			showWarning({
-				message: __("The delivery fee for the selected zone is not loaded. Please re-select the delivery zone and check the total before checkout."),
-			})
+			showWarning(__("The delivery fee for the selected zone is not loaded. Please re-select the delivery zone and check the total before checkout."))
 			return
 		}
 	}
 
 	if (isTalabat.value && !referenceNumber.value) {
-		showWarning({
-			message: __(
-				"Third Party Reference Number is mandatory for Talabat orders",
-			),
-		})
+		showWarning(__("Third Party Reference Number is mandatory for Talabat orders"))
 		return
 	}
 

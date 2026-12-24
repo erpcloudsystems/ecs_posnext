@@ -122,7 +122,6 @@ export function useShift() {
 				employee_name: null,
 			}
 			localStorage.removeItem("pos_shift_data")
-			localStorage.removeItem("pos_default_order_type")
 			localStorage.removeItem("pos_selected_price_list")
 		},
 		onError(error) {

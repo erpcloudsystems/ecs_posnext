@@ -2403,3 +2403,7 @@ Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الد�
 "{0} active stock items have a cost of 0 or 1, so nobody may have entered it. Their cost is recorded as it stands in the stock.","{0} صنف مخزون فعّال تكلفته 0 أو 1، وقد لا تكون مُدخلة. ستُسجل تكلفته كما هي في المخزون.",""
 "Orders already saved from {0} on do not get a cost entry by themselves.","الطلبات المحفوظة من {0} لا يُضاف لها قيد التكلفة تلقائيًا.",""
 "Before You Rely on the Profit Figures","قبل الاعتماد على أرقام الأرباح",""
+"Prepared by Supervisor","جهّزها المشرف",""
+"A shift has been prepared for you. Please verify the opening amounts and click ""Approve & Open"" to confirm.","جُهزت لك وردية. راجع مبلغ العهدة ثم اضغط ""موافقة وفتح"" للتأكيد.",""
+"Approve & Open","موافقة وفتح",""
+"Invoice {0} created","تم إنشاء الفاتورة {0}",""

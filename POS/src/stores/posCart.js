@@ -149,9 +149,10 @@ export const usePOSCartStore = defineStore("posCart", () => {
 	const parentInvoiceName = ref(null)
 	const autoCheckoutOnResume = ref(false)
 	const targetDoctype = ref("Sales Invoice")
-	const orderType = ref(
-		localStorage.getItem("pos_default_order_type") || "Pickup",
-	)
+	// Every new order starts as Pickup, never as the order before it. On the Talabat price list it is a Talabat order.
+	const newOrderType = () =>
+		localStorage.getItem("pos_selected_price_list") === "Talabat" ? "Talabat" : "Pickup"
+	const orderType = ref(newOrderType())
 	const customerAddress = ref(null)
 	const deliveryNote = ref("")
 	const selectedBranch = ref(null)
@@ -306,7 +307,7 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		parentInvoiceName.value = null
 		autoCheckoutOnResume.value = false
 		targetDoctype.value = "Sales Invoice"
-		orderType.value = localStorage.getItem("pos_default_order_type") || "Pickup"
+		orderType.value = newOrderType()
 		customerAddress.value = null
 		deliveryNote.value = ""
 		deliveryCharge.value = null
@@ -548,7 +549,6 @@ export const usePOSCartStore = defineStore("posCart", () => {
 
 	function setOrderType(type) {
 		orderType.value = type
-		localStorage.setItem("pos_default_order_type", type)
 
 		// Reset address if not delivery
 		if (type !== "Delivery") {

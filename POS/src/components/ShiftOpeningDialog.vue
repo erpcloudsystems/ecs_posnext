@@ -64,7 +64,7 @@
               <div>
                 <p class="text-sm font-bold text-amber-800">{{ __('Prepared by Supervisor') }}</p>
                 <p class="text-xs text-amber-700 mt-1">
-                  {{ __('A shift has been prepared for you. Please verify the opening amounts and click "Open Shift" to confirm.') }}
+                  {{ __('A shift has been prepared for you. Please verify the opening amounts and click "Approve & Open" to confirm.') }}
                 </p>
               </div>
             </div>
@@ -107,29 +107,6 @@
               <p class="text-sm">{{ __('No payment methods configured for this POS Profile') }}</p>
             </div>
           </div>
-
-          <!-- Default Order Type -->
-          <!-- <div>
-            <label class="block text-sm font-medium text-gray-700 mb-3 text-start">
-              {{ __('Default Order Type') }}
-            </label>
-            <div class="flex gap-2">
-              <button
-                v-for="type in orderTypes"
-                :key="type.value"
-                @click="selectedOrderType = type.value"
-                :class="[
-                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 text-sm font-medium transition-all',
-                  selectedOrderType === type.value
-                    ? 'border-blue-500 bg-blue-50 text-blue-700'
-                    : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50'
-                ]"
-              >
-                <span>{{ type.icon }}</span>
-                <span>{{ __(type.label) }}</span>
-              </button>
-            </div>
-          </div> -->
 
           <div v-if="dialogDataResource.error" class="rounded-md bg-red-50 p-4">
             <p class="text-sm text-red-800">{{ dialogDataResource.error }}</p>
@@ -261,13 +238,6 @@ const existingShift = ref(null)
 const showClosingDialog = ref(false)
 const closingExistingShift = ref(false)
 const restartProfileName = ref(null)
-const selectedOrderType = ref("Pickup")
-
-const orderTypes = [
-	{ value: "Pickup", label: "Pickup", icon: "\uD83D\uDECD\uFE0F" },
-	{ value: "Delivery", label: "Delivery", icon: "\uD83D\uDE9A" },
-	{ value: "Talabat", label: "Talabat", icon: "\uD83D\uDCF1" },
-]
 
 // Get POS Profiles
 const profilesResource = createResource({
@@ -362,7 +332,6 @@ function resetDialog() {
 	step.value = 1
 	selectedProfile.value = null
 	openingBalances.value = {}
-	selectedOrderType.value = "Pickup"
 	existingShift.value = null
 	profilesResource.reset()
 	dialogDataResource.reset()
@@ -400,7 +369,6 @@ async function openShift() {
 			balance_details,
 		})
 
-		localStorage.setItem("pos_default_order_type", selectedOrderType.value)
 		emit("shift-opened")
 		closeDialog("shift-opened")
 	} catch (error) {
@@ -409,11 +377,6 @@ async function openShift() {
 }
 
 function resumeShift() {
-	// Restore order type from cache if available, otherwise keep current
-	const cached = localStorage.getItem("pos_default_order_type")
-	if (!cached) {
-		localStorage.setItem("pos_default_order_type", "Pickup")
-	}
 	emit("shift-opened")
 	closeDialog("resumed")
 }
