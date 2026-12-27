@@ -451,6 +451,18 @@ def compute_cash_figures(opening_shift_name):
 		)
 		row["expected_amount"] = flt(row["expected_amount"]) + flt(amt)
 
+	# Cash a manager took from the drawer during the shift is not there to be counted
+	from ecs_posnext.api.drawer import cash_taken_out
+
+	cash_withdrawals = cash_taken_out(opening_shift_name)
+	cash_withdrawn = sum(flt(r.get("amount")) for r in cash_withdrawals)
+	if cash_withdrawn:
+		row = reconciliation.setdefault(
+			cash_mode,
+			{"mode_of_payment": cash_mode, "opening_amount": 0, "expected_amount": 0, "closing_amount": 0, "difference": 0},
+		)
+		row["expected_amount"] = flt(row["expected_amount"]) - cash_withdrawn
+
 	return frappe._dict(
 		{
 			"pos_profile": pos_profile,
@@ -460,6 +472,8 @@ def compute_cash_figures(opening_shift_name):
 			"cash_sales": flt(cash_sales),
 			"cash_refunds": flt(cash_refunds),
 			"call_center_cash_collected": flt(call_center_cash_collected),
+			"cash_withdrawn": flt(cash_withdrawn),
+			"cash_withdrawals": cash_withdrawals,
 			"payment_reconciliation": list(reconciliation.values()),
 			"pos_transactions": pos_transactions,
 			"pos_payment_entries": pos_payment_entries,

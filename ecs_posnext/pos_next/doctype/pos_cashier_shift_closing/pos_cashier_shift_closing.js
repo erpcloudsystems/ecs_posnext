@@ -14,6 +14,7 @@ frappe.ui.form.on("POS Cashier Shift Closing", {
 		// breakdown is part of the reveal — showing it before the count would hand the
 		// supervisor a chunk of the expected figure.
 		frm.toggle_display("section_pos_payment_entries", counted);
+		frm.toggle_display("section_cash_withdrawals", counted && !!(frm.doc.cash_withdrawals || []).length);
 
 		if (frm.doc.docstatus === 0 && frm.doc.difference_requires_approval && !frm.doc.approved_by) {
 			// Who may approve is set in POS Feature Access (Cash Difference Approval)

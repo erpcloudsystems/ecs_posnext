@@ -31,6 +31,7 @@ _RECOMPUTED_FIELDS = (
 	"cash_sales",
 	"call_center_cash_collected",
 	"cash_refunds",
+	"cash_withdrawn",
 	"expected_cash",
 	"difference",
 	"shortage",
@@ -132,7 +133,11 @@ def _recompute_closing(closing_name):
 	fig = compute_cash_figures(opening)
 
 	expected_cash = (
-		flt(fig.opening_cash) + flt(fig.cash_sales) + flt(fig.call_center_cash_collected) - flt(fig.cash_refunds)
+		flt(fig.opening_cash)
+		+ flt(fig.cash_sales)
+		+ flt(fig.call_center_cash_collected)
+		- flt(fig.cash_refunds)
+		- flt(fig.cash_withdrawn)
 	)
 	difference = flt(c.actual_counted_cash) - expected_cash
 
@@ -145,6 +150,7 @@ def _recompute_closing(closing_name):
 		"cash_sales": flt(fig.cash_sales),
 		"call_center_cash_collected": flt(fig.call_center_cash_collected),
 		"cash_refunds": flt(fig.cash_refunds),
+		"cash_withdrawn": flt(fig.cash_withdrawn),
 		"expected_cash": expected_cash,
 		"difference": difference,
 		"shortage": abs(difference) if difference < 0 else 0,

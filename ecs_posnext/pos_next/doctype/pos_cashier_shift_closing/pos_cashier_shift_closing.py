@@ -93,6 +93,8 @@ class POSCashierShiftClosing(Document):
 		self.cash_sales = fig.cash_sales
 		self.cash_refunds = fig.cash_refunds
 		self.call_center_cash_collected = fig.call_center_cash_collected
+		self.cash_withdrawn = fig.cash_withdrawn
+		self.set("cash_withdrawals", fig.cash_withdrawals)
 		if not self.shift_start:
 			self.shift_start = fig.shift_start
 		if not self.shift_end:
@@ -149,11 +151,13 @@ class POSCashierShiftClosing(Document):
 	def calculate_reconciliation(self):
 		# Expected Cash =
 		#   Opening Cash + POS Cash Sales + Call Center Cash Collected - Cash Refunds
+		#   - Cash Taken Out by a manager during the shift
 		self.expected_cash = (
 			flt(self.opening_cash)
 			+ flt(self.cash_sales)
 			+ flt(self.call_center_cash_collected)
 			- flt(self.cash_refunds)
+			- flt(self.cash_withdrawn)
 		)
 
 		# Call Center agents never hold a physical drawer — the money is collected by the

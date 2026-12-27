@@ -615,19 +615,7 @@
 					</div>
 					<div v-if="wastageStockEntryType === 'Loaded'" class="space-y-2 pb-2">
 						<label class="block text-xs font-bold text-gray-600 uppercase tracking-wider">{{ __("Select Employee") }} <span class="text-red-500">*</span></label>
-						<div class="relative">
-							<input v-model="employeeSearch" type="text" :placeholder="__('Search employee...')"
-								class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-								@input="searchEmployees" />
-							<div v-if="employees.length" class="absolute z-[60] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-auto">
-								<button v-for="emp in employees" :key="emp.name"
-									@click="selectedEmployee = emp.name; employeeSearch = emp.employee_name; employees = []"
-									class="w-full text-start px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-50 last:border-0">
-									<span class="font-medium text-gray-900">{{ emp.employee_name }}</span>
-									<span class="text-xs text-gray-400 ms-2">{{ emp.name }}</span>
-								</button>
-							</div>
-						</div>
+						<EmployeePicker v-model="selectedEmployee" :sales-invoice="branchWastageInvoice || orderToDelete?.order_reference" />
 					</div>
 					<p class="text-sm text-gray-600">{{ __("Select items to return to stock. Unselected items will be marked as wastage.") }}</p>
 					<table class="w-full text-sm border border-gray-200 rounded-lg overflow-hidden">
@@ -805,6 +793,7 @@ import { useItemSearchStore } from "@/stores/itemSearch"
 import { useStockStore } from "@/stores/stock"
 import { useBootstrapStore } from "@/stores/bootstrap"
 import { useToast } from "@/composables/useToast"
+import EmployeePicker from "@/components/common/EmployeePicker.vue"
 import PaymentDialog from "@/components/sale/PaymentDialog.vue"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
@@ -890,8 +879,6 @@ const showWastageItems = ref(false)
 const wastageItems = ref([])
 const wastageStockEntryType = ref("Consumptions")
 const selectedEmployee = ref(null)
-const employeeSearch = ref("")
-const employees = ref([])
 const showChargeDriverDialog = ref(false)
 const chargeDriverAmount = ref(0)
 const chargeDriverNotes = ref("")
@@ -1523,17 +1510,6 @@ const proceedWithCancellation = async (isWastage, itemsToReturn = [], wastageIte
 		wastageStockEntryType.value = "Consumptions"
 		selectedEmployee.value = null
 	}
-}
-
-const searchEmployees = async () => {
-	if (!employeeSearch.value || employeeSearch.value.length < 2) { employees.value = []; return }
-	try {
-		const result = await call("frappe.desk.search.search_link", {
-			txt: employeeSearch.value, doctype: "Employee", ignore_user_permissions: 0,
-			reference_doctype: "Sales Invoice", filters: JSON.stringify({ status: "Active" }), page_length: 20,
-		})
-		employees.value = (result || []).map(r => ({ name: r.value, employee_name: r.description || r.value }))
-	} catch { employees.value = [] }
 }
 
 const takeAction = async (order) => {

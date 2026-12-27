@@ -750,26 +750,7 @@
 						<!-- Employee selector for Loaded type -->
 						<div v-if="wastageStockEntryType === 'Loaded'" class="space-y-2 pb-2">
 							<label class="block text-xs font-bold text-gray-600 uppercase tracking-wider">{{ __("Select Employee") }} <span class="text-red-500">*</span></label>
-							<div class="relative">
-								<input
-									v-model="employeeSearch"
-									type="text"
-									:placeholder="__('Search employee by ID or name...')"
-									class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-									@input="searchEmployees"
-								/>
-								<div v-if="employees.length" class="absolute z-[60] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-auto">
-									<button
-										v-for="emp in employees"
-										:key="emp.name"
-										@click="selectedEmployee = emp.name; employeeSearch = emp.employee_name; employees = []"
-										class="w-full text-start px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-50 last:border-0 transition-colors"
-									>
-										<span class="font-medium text-gray-900">{{ emp.employee_name }}</span>
-										<span class="text-xs text-gray-400 ms-2">{{ emp.name }}</span>
-									</button>
-								</div>
-							</div>
+							<EmployeePicker v-model="selectedEmployee" :sales-invoice="wastageTargetInvoice || orderToDelete?.name" />
 						</div>
 
 						<!-- Wastage reason (required) — saved on the stock entry -->
@@ -1124,6 +1105,7 @@
 </template>
 
 <script setup>
+import EmployeePicker from "@/components/common/EmployeePicker.vue"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import { amountDue, grossTotal, returnedQty, returnedTotal } from "@/utils/orderSummary"
 import { getSalesPrintFormat } from "@/utils/printFormats"
@@ -1293,8 +1275,6 @@ const wastageItems = ref([])
 const wastageStockEntryType = ref("هالك")
 const wastageReason = ref("")
 const selectedEmployee = ref(null)
-const employees = ref([])
-const employeeSearch = ref("")
 
 // Active drivers list (fetched from API)
 const activeDrivers = ref([])
@@ -2035,31 +2015,6 @@ async function proceedWithCancellation(isWastage, itemsToReturn = [], wastageIte
 }
 
 
-// ===== EMPLOYEE SEARCH (for wastage Loaded type) =====
-async function searchEmployees() {
-	if (!employeeSearch.value || employeeSearch.value.length < 2) {
-		employees.value = []
-		return
-	}
-	try {
-		const result = await call("frappe.desk.search.search_link", {
-			txt: employeeSearch.value,
-			doctype: "Employee",
-			ignore_user_permissions: 0,
-			reference_doctype: "Sales Invoice",
-			filters: JSON.stringify({ status: "Active" }),
-			page_length: 20,
-		})
-		// search_link returns list of { value, description }
-		employees.value = (result || []).map(r => ({
-			name: r.value,
-			employee_name: r.description || r.value
-		}))
-	} catch (e) {
-		employees.value = []
-	}
-}
-
 // ===== LOAD POS PROFILE & OPENING SHIFT =====
 async function loadPosProfile() {
 	try {
@@ -2139,8 +2094,6 @@ function goBack() {
 
 watch(wastageStockEntryType, () => {
 	selectedEmployee.value = null
-	employeeSearch.value = ""
-	employees.value = []
 })
 
 // ── Realtime ──────────────────────────────────────────────────────────────────

@@ -595,6 +595,10 @@ def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock
     existing = _existing_wastage_entry(reference)
     if existing:
         return existing
+    other_branch_manager = None
+    if stock_entry_type == LOADED_STOCK_ENTRY_TYPE:
+        from ecs_posnext.api.charge_employee import check
+        other_branch_manager = check(employee, reference)
     if stock_entry_type == LOADED_STOCK_ENTRY_TYPE:
         # "Loaded" (charged to an employee) was offered by the POS but never existed as a
         # Stock Entry Type, so every such entry failed on its link check.
@@ -644,6 +648,13 @@ def _create_wastage_stock_entry(company, default_warehouse, wastage_items, stock
     se.flags.ignore_permissions = True
     se.insert()
     se.submit()
+    if other_branch_manager and reference:
+        frappe.get_doc("Sales Invoice", reference).add_comment(
+            "Info",
+            _("Charged to {0}, an employee of another branch. Approved by {1}.").format(
+                frappe.db.get_value("Employee", employee, "employee_name") or employee, other_branch_manager
+            ),
+        )
     return se.name
 
 

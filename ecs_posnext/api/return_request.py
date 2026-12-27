@@ -107,6 +107,8 @@ def request_delivery_return(
 	if data_payload and not isinstance(data_payload, str):
 		data_payload = json.dumps(data_payload)
 	if invoice_payload:
+		from ecs_posnext.api.charge_employee import check_request
+		check_request(data_payload, sales_invoice)
 		parsed = json.loads(invoice_payload)
 		if not parsed.get("is_return") or parsed.get("return_against") != sales_invoice:
 			frappe.throw(_("The prepared return does not belong to order {0}.").format(sales_invoice))

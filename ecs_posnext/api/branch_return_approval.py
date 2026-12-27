@@ -41,6 +41,9 @@ def request_branch_return_approval(sales_invoice, invoice_payload, data_payload=
 		frappe.throw(_("Sales Invoice {0} not found.").format(sales_invoice))
 	# Whoever approves later trusts the manager named here
 	approval.approved_manager((frappe.parse_json(data_payload) or {}).get("cancelled_by_manager"))
+	from ecs_posnext.api.charge_employee import check_request
+
+	check_request(data_payload, sales_invoice)
 
 	inv = frappe.db.get_value(
 		"Sales Invoice", sales_invoice,

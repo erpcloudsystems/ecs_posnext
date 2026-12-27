@@ -89,6 +89,16 @@
 							{{ offlineStore.pendingInvoicesCount }}
 						</span>
 					</button>
+					<button
+						v-if="shiftStore.hasOpenShift && bootstrapStore.hasFeature('drawer_withdraw')"
+						@click="showDrawerWithdraw = true"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-green-50 flex items-center gap-3 transition-colors relative"
+					>
+						<svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+						</svg>
+						<span>{{ __("Take Cash From Drawer") }}</span>
+					</button>
 				</template>
 				<template #additional-actions>
 					
@@ -423,6 +433,8 @@
 				:opening-shift="shiftStore.currentShift?.name"
 				@shift-closed="handleShiftClosed"
 			/>
+
+			<DrawerWithdrawDialog v-model="showDrawerWithdraw" />
 
 			<!-- Draft Invoices Dialog -->
 			<DraftInvoicesDialog
@@ -916,6 +928,7 @@ import BatchSerialDialog from "@/components/sale/BatchSerialDialog.vue";
 import CouponDialog from "@/components/sale/CouponDialog.vue";
 import CreateCustomerDialog from "@/components/sale/CreateCustomerDialog.vue";
 import CustomerDialog from "@/components/sale/CustomerDialog.vue";
+import DrawerWithdrawDialog from "@/components/sale/DrawerWithdrawDialog.vue";
 import DraftInvoicesDialog from "@/components/sale/DraftInvoicesDialog.vue";
 import InvoiceCart from "@/components/sale/InvoiceCart.vue";
 import InvoiceHistoryDialog from "@/components/sale/InvoiceHistoryDialog.vue";
@@ -978,6 +991,7 @@ const itemStore = useItemSearchStore();
 const stockStore = useStockStore();
 const customerSearchStore = useCustomerSearchStore();
 const bootstrapStore = useBootstrapStore();
+const showDrawerWithdraw = ref(false);
 // Note: settingsStore is an alias to posSettingsStore (same Pinia store singleton)
 const settingsStore = posSettingsStore;
 

@@ -40,6 +40,7 @@
   "column_break_movement",
   "call_center_cash_collected",
   "cash_refunds",
+  "cash_withdrawn",
   "section_reveal",
   "expected_cash",
   "difference",
@@ -54,6 +55,8 @@
   "approval_datetime",
   "section_reconciliation",
   "payment_reconciliation",
+  "section_cash_withdrawals",
+  "cash_withdrawals",
   "section_pos_payment_entries",
   "pos_payment_entries",
   "section_transactions",
@@ -206,6 +209,14 @@
    "fieldname": "cash_refunds",
    "fieldtype": "Currency",
    "label": "Cash Refunds",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "cash_withdrawn",
+   "fieldtype": "Currency",
+   "label": "Cash Taken Out",
    "permlevel": 1,
    "read_only": 1
   },
@@ -398,6 +409,18 @@
    "permlevel": 1
   },
   {
+   "fieldname": "section_cash_withdrawals",
+   "fieldtype": "Section Break",
+   "label": "Cash Taken Out During the Shift"
+  },
+  {
+   "fieldname": "cash_withdrawals",
+   "fieldtype": "Table",
+   "options": "POS Shift Cash Withdrawal",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "section_pos_payment_entries",
    "fieldtype": "Section Break",
    "label": "POS Payment Entries",
@@ -438,7 +461,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-08 16:00:00.000000",
+ "modified": "2026-12-27 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Cashier Shift Closing",

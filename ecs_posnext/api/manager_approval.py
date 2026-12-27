@@ -33,8 +33,9 @@ def _key(kind):
 	return f"pos_manager_{kind}:{frappe.session.user}"
 
 
-def verify(password, pos_profile=None):
-	"""Match the password to a manager of this POS Profile and remember the approval."""
+def verify(password, pos_profile=None, purpose="approval"):
+	"""Match the password to a manager of this POS Profile and remember the approval for that
+	purpose only. Without a purpose nothing is remembered: it is used at once."""
 	password = (password or "").strip()
 	if not password:
 		return {"valid": False}
@@ -60,18 +61,19 @@ def verify(password, pos_profile=None):
 		if get_decrypted_password("POS Manager", manager.name, "password", raise_exception=False) == password:
 			name = manager.manager_name or manager.name
 			frappe.cache.delete_value(_key("failed"))
-			frappe.cache.set_value(
-				_key("approval"), name, expires_in_sec=max(_setting("manager_approval_minutes"), 1) * 60
-			)
+			if purpose:
+				frappe.cache.set_value(
+					_key(purpose), name, expires_in_sec=max(_setting("manager_approval_minutes"), 1) * 60
+				)
 			return {"valid": True, "manager": name}
 
 	frappe.cache.set_value(_key("failed"), failed + 1, expires_in_sec=lock * 60)
 	return {"valid": False}
 
 
-def recent_manager():
+def recent_manager(purpose="approval"):
 	"""The manager who gave the password to this user in the last few minutes, if any."""
-	return frappe.cache.get_value(_key("approval"), expires=True)
+	return frappe.cache.get_value(_key(purpose), expires=True)
 
 
 def approved_manager(claimed=None, required=False):

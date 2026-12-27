@@ -286,28 +286,13 @@
 							:class="handling === opt.value ? opt.activeClass : 'border-gray-200 bg-white text-gray-700'"
 						>{{ opt.label }}</button>
 					</div>
-					<div v-if="handling === 'loaded'" class="relative mt-2">
-						<input
-							v-model="handlingEmployeeSearch"
-							type="text"
-							:placeholder="__('Search employee...')"
-							class="w-full px-3 py-2.5 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-							:class="handlingEmployee ? 'border-green-400' : 'border-gray-300'"
-							@input="searchHandlingEmployees"
-						/>
-						<div v-if="handlingEmployees.length" class="absolute z-[60] left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-48 overflow-auto">
-							<button
-								v-for="emp in handlingEmployees"
-								:key="emp.value"
-								type="button"
-								@click="handlingEmployee = emp.value; handlingEmployeeSearch = emp.description || emp.value; handlingEmployees = []"
-								class="w-full text-start px-3 py-2 text-sm hover:bg-blue-50 border-b border-gray-50 last:border-0"
-							>
-								<span class="font-medium text-gray-900">{{ emp.description || emp.value }}</span>
-								<span class="text-xs text-gray-400 ms-2">{{ emp.value }}</span>
-							</button>
-						</div>
-					</div>
+					<EmployeePicker
+						v-if="handling === 'loaded'"
+						v-model="handlingEmployee"
+						class="mt-2"
+						:sales-invoice="groups[0]?.name"
+						:pos-profile="posProfile"
+					/>
 				</div>
 
 				<!-- 3. Why -->
@@ -439,6 +424,7 @@
 </template>
 
 <script setup>
+import EmployeePicker from "@/components/common/EmployeePicker.vue"
 import { useOffline } from "@/composables/useOffline"
 import { useToast } from "@/composables/useToast"
 import { getPaymentIcon } from "@/utils/payment"
@@ -531,30 +517,12 @@ const reasonOptions = computed(() => {
 // differ (item.destination). Wastage first: cooked food rarely goes back to the shelf.
 const handling = ref("wastage")
 const handlingEmployee = ref(null)
-const handlingEmployeeSearch = ref("")
-const handlingEmployees = ref([])
 const handlingOptions = [
 	{ value: "wastage", label: __("Wastage"), activeClass: "border-amber-500 bg-amber-50 text-amber-800" },
 	{ value: "stock", label: __("Back to Stock"), activeClass: "border-blue-500 bg-blue-50 text-blue-800" },
 	{ value: "loaded", label: __("Charge to Employee"), activeClass: "border-red-500 bg-red-50 text-red-800" },
 ]
 
-async function searchHandlingEmployees() {
-	handlingEmployee.value = null
-	const txt = (handlingEmployeeSearch.value || "").trim()
-	if (txt.length < 2) {
-		handlingEmployees.value = []
-		return
-	}
-	try {
-		handlingEmployees.value = (await call("frappe.desk.search.search_link", {
-			txt, doctype: "Employee", ignore_user_permissions: 0,
-			reference_doctype: "Sales Invoice", filters: JSON.stringify({ status: "Active" }), page_length: 20,
-		})) || []
-	} catch {
-		handlingEmployees.value = []
-	}
-}
 const paymentMethods = ref([])
 // same = back the way each invoice was paid | a mode of payment | credit = customer credit
 const refundMethod = ref("same")
@@ -1427,8 +1395,6 @@ function resetForm() {
 	returnReasonDetails.value = ""
 	handling.value = "wastage"
 	handlingEmployee.value = null
-	handlingEmployeeSearch.value = ""
-	handlingEmployees.value = []
 	refundMethod.value = "same"
 	showRefundOptions.value = false
 
