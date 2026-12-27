@@ -1070,7 +1070,7 @@ def update_invoice(data):
         # _save_with_grand_total_correction below for the safety net that
         # actually fixes this at submit-time.
         grand_total_rounding_tolerance = 0.05
-        for _ in range(3):
+        for _attempt in range(3):  # not `_`: that would shadow the translate function
             if flt(invoice_doc.grand_total) >= 0:
                 break
             shortfall = abs(flt(invoice_doc.grand_total))

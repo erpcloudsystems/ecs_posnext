@@ -78,7 +78,10 @@ def _set_status(name, status, txn_id=None, url=None):
 
 
 def _send_link_sms(si, payment_url, amount):
-    mobile = frappe.db.get_value("Customer", si.customer, "mobile_no")
+    from ecs_vim.customer_contact import contactable_mobile
+
+    # Some customers have their name saved as the mobile: no SMS can go there.
+    mobile = contactable_mobile(frappe.db.get_value("Customer", si.customer, "mobile_no"))
     if not (mobile and payment_url):
         return False, mobile
     try:

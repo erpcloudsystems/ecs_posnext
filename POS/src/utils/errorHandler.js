@@ -93,16 +93,18 @@ export function parseError(error) {
 		Array.isArray(error.messages) &&
 		error.messages.length > 0
 	) {
-		context.message = cleanErrorMessage(error.messages[0])
+		// The thrown error is the last message; earlier ones are notices such as
+		// "Payment methods refreshed" that would hide the real reason.
+		context.message = cleanErrorMessage(error.messages[error.messages.length - 1])
 	} else if (error._server_messages) {
 		try {
 			const serverMessages = JSON.parse(error._server_messages)
 			if (serverMessages && serverMessages.length > 0) {
-				const firstMessage = JSON.parse(serverMessages[0])
+				const thrown = JSON.parse(serverMessages[serverMessages.length - 1])
 				context.message = cleanErrorMessage(
-					firstMessage.message || firstMessage.title,
+					thrown.message || thrown.title,
 				)
-				if (firstMessage.title) context.title = firstMessage.title
+				if (thrown.title) context.title = thrown.title
 			}
 		} catch (parseError) {
 			console.error("Error parsing _server_messages:", parseError)
