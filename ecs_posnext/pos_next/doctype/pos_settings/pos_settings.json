@@ -74,7 +74,9 @@
   "enable_auto_cash_transfer",
   "branch_cash_account",
   "column_break_cash_transfer",
-  "branch_manager_cash_account"
+  "branch_manager_cash_account",
+  "invoice_type",
+  "post_change_gl_entries"
  ],
  "fields": [
   {
@@ -551,11 +553,29 @@
    "fieldtype": "Link",
    "label": "Branch Manager Cash Account",
    "options": "Account"
+  },
+  {
+   "description": "Site-wide value read by ERPNext v16 (stored in Singles, not per POS Profile)",
+   "fieldname": "invoice_type",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Invoice Type Created via POS Screen",
+   "options": "Sales Invoice\nPOS Invoice",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Site-wide value read by ERPNext v16 (stored in Singles, not per POS Profile)",
+   "fieldname": "post_change_gl_entries",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Create Ledger Entries for Change Amount",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 12:00:00.000000",
+ "modified": "2026-12-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Settings",
