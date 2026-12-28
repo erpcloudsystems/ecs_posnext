@@ -7,3 +7,4 @@ ecs_posnext.patches.v1_16_0.set_pos_invoice_type_for_v16
 # Patches added in this section will be executed after doctypes are migrated
 ecs_posnext.patches.v1_7_0.reinstall_workspace
 ecs_posnext.patches.v1_15_0.item_child_links_ignore_user_permissions #2026-10-29
+ecs_posnext.patches.v1_16_0.print_formats_local_fonts

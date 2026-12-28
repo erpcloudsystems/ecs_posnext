@@ -4,6 +4,7 @@
 
 from __future__ import unicode_literals
 import json
+import re
 import frappe
 from frappe import _
 from frappe.utils import flt, cint, nowdate, nowtime, get_datetime, cstr
@@ -2316,7 +2317,13 @@ def _local_qr_data_uri(data, target_px=150):
 
 		import pyqrcode
 
-		code = pyqrcode.create(data, error="L")
+		data = cstr(data)
+		try:
+			data.encode("iso-8859-1")
+			code = pyqrcode.create(data, error="L")
+		except UnicodeEncodeError:
+			# e.g. an Arabic branch name in a closing shift's name
+			code = pyqrcode.create(data, error="L", mode="binary", encoding="utf-8")
 
 		# Largest integer scale that still fits the size the print format asked
 		# the remote service for. The receipt CSS pins the <img> to 90x90px, so
@@ -2366,6 +2373,32 @@ def _qr_data_uri_for(url):
 	target = cint(size.split("x")[0].strip()) or 150
 
 	return _local_qr_data_uri(data, target_px=min(max(target, 40), 600))
+
+
+_GOOGLE_FONT_LINK_RE = re.compile(r"<link\b[^>]*fonts\.googleapis\.com[^>]*>", re.IGNORECASE)
+# The URL itself holds ';' (wght@600;700), so match up to the closing ')' / quote.
+_GOOGLE_FONT_IMPORT_RE = re.compile(
+	r"@import\s+(?:url\(\s*)?[\"']?https?://fonts\.googleapis\.com/[^\"')\s]+[\"']?\s*\)?\s*;?",
+	re.IGNORECASE,
+)
+
+
+def _strip_remote_fonts(html):
+	"""
+	Drop Google Fonts <link>/@import references from print HTML bound for a PDF.
+
+	Since Frappe 15.131 `get_pdf` pins wkhtmltopdf to a dead proxy for every host
+	but the site's own, so a receipt that loads its fonts from Google fails the
+	whole PDF with "UnknownNetworkError" (OSError) and the cashier gets no
+	receipt. The server's wkhtmltopdf (unpatched Qt) never applied those web
+	fonts anyway - the PDF was always set in the local fonts - so removing them
+	changes nothing on paper. The browser print path keeps them.
+	"""
+	if not html or "fonts.googleapis.com" not in html:
+		return html
+
+	html = _GOOGLE_FONT_LINK_RE.sub("", html)
+	return _GOOGLE_FONT_IMPORT_RE.sub("", html)
 
 
 def _inline_print_images(html):
@@ -2546,9 +2579,9 @@ def get_invoice_print_pdf(
 <body>{body}</body>
 </html>""".format(
 		base=get_url().rstrip("/"),
-		style=rendered["style"],
+		style=_strip_remote_fonts(rendered["style"]),
 		page_style=page_style,
-		body=rendered["html"],
+		body=_strip_remote_fonts(rendered["html"]),
 	)
 
 	# Let QtWebKit reuse the print format's remote stylesheet and font files
@@ -2673,6 +2706,12 @@ def get_receipt_pdf(
 		letterhead=letterhead,
 		no_letterhead=no_letterhead,
 		inline_assets=1,
+	)
+	# Once here, not per build(): the page-height retry renders twice.
+	rendered = dict(
+		rendered,
+		style=_strip_remote_fonts(rendered["style"]),
+		html=_strip_remote_fonts(rendered["html"]),
 	)
 
 	cache_dir = _wkhtmltopdf_cache_dir()

@@ -79,10 +79,10 @@ _asset_version = get_build_version()
 # ----------
 
 # add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "ecs_posnext.utils.jinja_methods",
-# 	"filters": "ecs_posnext.utils.jinja_filters"
-# }
+jinja = {
+	# Local QR for print formats: wkhtmltopdf may not fetch api.qrserver.com (Frappe 15.131).
+	"methods": ["ecs_posnext.print_assets.qr_data_uri"],
+}
 
 # Fixtures
 # --------
