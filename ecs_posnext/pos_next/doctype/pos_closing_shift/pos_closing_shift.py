@@ -865,8 +865,10 @@ def _create_cash_transfer_payment_entry(closing_shift_doc):
     POS Profile name — no manual configuration required.
     """
     try:
+        from ecs_posnext.api.stopped_screens import is_stopped
+
         pos_profile = closing_shift_doc.pos_profile
-        if not pos_profile:
+        if not pos_profile or is_stopped("POS Cash Transfer"):
             return
 
         # Get POS Settings for this profile

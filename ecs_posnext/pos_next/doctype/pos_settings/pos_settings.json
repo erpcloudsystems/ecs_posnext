@@ -551,6 +551,7 @@
    "options": "POS Barcode Rules"
   },
   {
+   "depends_on": "eval:!(frappe.boot.pos_stopped_screens || {})['POS Cash Transfer']",
    "fieldname": "section_break_cash_transfer",
    "fieldtype": "Section Break",
    "label": "Cash Transfer on Shift Close"
@@ -563,6 +564,7 @@
    "label": "Enable Auto Cash Transfer"
   },
   {
+   "depends_on": "eval:!(frappe.boot.pos_stopped_screens || {})['POS Cash Transfer']",
    "fieldname": "section_break_cash_custody",
    "fieldtype": "Section Break",
    "label": "Cash Custody Accounts"
@@ -669,7 +671,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-06 12:30:00.000000",
+ "modified": "2026-12-28 22:20:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Settings",

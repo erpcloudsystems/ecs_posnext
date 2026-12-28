@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 from frappe.utils import flt
+from ecs_posnext.api.stopped_screens import refuse_if_stopped
 from ecs_posnext.pos_next.doctype.pos_closing_shift.pos_closing_shift import _auto_detect_cash_accounts
 
 def _get_cash_accounts_from_profile(pos_profile, company):
@@ -58,6 +59,7 @@ def transfer_cash(pos_profile, company, amount, to_account=None, remarks=None):
     Transfer cash from the branch cash account to another account (default manager account).
     """
     _require_cash_management_access()
+    refuse_if_stopped("POS Cash Transfer")
     amount = flt(amount)
     if amount <= 0:
         frappe.throw(_("Amount to transfer must be greater than zero."))

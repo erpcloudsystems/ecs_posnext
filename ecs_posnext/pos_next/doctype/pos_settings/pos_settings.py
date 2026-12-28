@@ -93,6 +93,8 @@ def get_pos_settings(pos_profile):
 	"""
 	from frappe import _
 
+	from ecs_posnext.api.stopped_screens import is_stopped
+
 	if not pos_profile:
 		return None
 
@@ -121,6 +123,7 @@ def get_pos_settings(pos_profile):
 	settings["_global_allow_negative_stock"] = cint(
 		frappe.db.get_single_value("Stock Settings", "allow_negative_stock") or 0
 	)
+	settings["_cash_transfer_stopped"] = is_stopped("POS Cash Transfer")
 
 	return settings
 

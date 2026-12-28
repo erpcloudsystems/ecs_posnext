@@ -16,6 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, today
 
+from ecs_posnext.api.stopped_screens import is_stopped, refuse_if_stopped
 from ecs_posnext.pos_next.doctype.pos_cash_transfer.pos_cash_transfer import (
 	DRAWER_TO_SAFE,
 	SAFE_TO_MASTER,
@@ -192,6 +193,8 @@ def _existing_transfer(business_day, transfer_type):
 @frappe.whitelist()
 def get_cash_custody_state(business_day):
 	"""Everything the Business Day form needs to render the two transfer buttons."""
+	if is_stopped("POS Cash Transfer"):
+		return {"can_transfer": False}
 	day = frappe.get_doc("POS Business Day", business_day)
 	accounts = resolve_accounts(day.pos_profile, day.company)
 	figures = get_day_cash_figures(business_day)
@@ -252,6 +255,7 @@ def _make_transfer(day, transfer_type, from_account, to_account, amount, **extra
 def transfer_drawer_to_safe(business_day, remarks=None):
 	"""Hand the day's physically counted cash from the cashier drawer to the branch safe."""
 	_require_transfer_access()
+	refuse_if_stopped("POS Cash Transfer")
 	day = frappe.get_doc("POS Business Day", business_day)
 	_assert_closed(day)
 
@@ -308,6 +312,7 @@ def transfer_drawer_to_safe(business_day, remarks=None):
 def transfer_safe_to_master(business_day, amount=None, remarks=None):
 	"""Move cash on from the branch safe to the master treasury."""
 	_require_transfer_access()
+	refuse_if_stopped("POS Cash Transfer")
 	day = frappe.get_doc("POS Business Day", business_day)
 	_assert_closed(day)
 

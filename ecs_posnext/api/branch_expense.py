@@ -17,6 +17,7 @@ from frappe.utils import flt, getdate, today
 
 from ecs_posnext.api.cash_management import _get_user_branch_scope
 from ecs_posnext.api.cash_transfer import TRANSFER_ROLES, _account_balance, resolve_accounts
+from ecs_posnext.api.stopped_screens import refuse_if_stopped
 from ecs_posnext.pos_next.doctype.pos_branch_expense.pos_branch_expense import get_expense_account
 
 
@@ -163,6 +164,7 @@ def record_expense(
 	books.
 	"""
 	_require_expense_access()
+	refuse_if_stopped("POS Branch Expense")
 	_assert_branch_allowed(pos_profile)
 
 	if not receipt:

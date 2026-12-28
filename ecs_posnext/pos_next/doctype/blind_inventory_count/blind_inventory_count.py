@@ -6,9 +6,6 @@ The manager enters the physically counted quantities WITHOUT seeing the system's
 expected quantities. The expected (system) qty and the resulting variance are captured
 and revealed ONLY when the document is submitted. This is an AUDIT record: it does NOT
 move stock — it just records what was counted versus what the system believed.
-
-A submitted count for the current open POS Business Day is REQUIRED before that day can
-be closed (see ecs_posnext.api.business_day / POS Business Day.close).
 """
 
 import frappe
@@ -175,22 +172,3 @@ def get_warehouse_count_items(warehouse):
 		}
 		for r in rows
 	]
-
-
-def assert_business_day_counted(business_day):
-	"""Raise unless a SUBMITTED Blind Inventory Count exists for this business day.
-	Called by POS Business Day.close() to enforce the mandatory end-of-day count."""
-	if not business_day:
-		return
-	# exists = frappe.db.exists(
-	# 	"Blind Inventory Count",
-	# 	{"pos_business_day": business_day, "docstatus": 1},
-	# )
-	# if not exists:
-	# 	frappe.throw(
-	# 		_(
-	# 			"A submitted Blind Inventory Count is required before this Business Day can be "
-	# 			"closed. Please complete and submit the end-of-day stock count first."
-	# 		),
-	# 		title=_("Inventory Count Required"),
-	# 	)

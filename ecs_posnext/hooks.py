@@ -374,7 +374,10 @@ doc_events = {
 		"on_update": "ecs_posnext.realtime_events.emit_pos_profile_updated_event"
 	},
 	# Screens that do what another one does take no new records (POS Stopped Screen)
-	("POS Closing Shift", "POS Super Closing", "POS Shift Group Closing", "Dispatch Shift"): {
+	(
+		"POS Closing Shift", "POS Super Closing", "POS Shift Group Closing", "Dispatch Shift",
+		"Blind Inventory Count", "POS Cash Transfer", "POS Branch Expense",
+	): {
 		"before_insert": "ecs_posnext.api.stopped_screens.block_new_record"
 	},
 	"POS Opening Shift": {

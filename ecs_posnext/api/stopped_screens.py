@@ -22,7 +22,13 @@ STOPPABLE = {
 	"POS Shift Group Closing": ("POS Business Day", "The day is closed from POS Business Day."),
 	"Dispatch Shift": ("Dispatcher", "The Dispatcher works on the POS shift of its user."),
 }
-PAGES = {"POS Super Closing": ("pos_super_closing",)}
+# Screens another app may replace. They are stopped only when that app calls stop_screens() for them,
+# so a site without the replacement keeps them.
+REPLACEABLE = ("Blind Inventory Count", "POS Cash Transfer", "POS Branch Expense")
+PAGES = {
+	"POS Super Closing": ("pos_super_closing",),
+	"POS Branch Expense": ("pos-branch-expenses",),
+}
 WORKSPACE = "POSNext"
 
 
@@ -43,6 +49,34 @@ def is_stopped(doctype):
 	)
 
 
+def stop_screens(screens):
+	"""Stop each {doctype: (what to use instead, why)}. A record that is there already is kept as it is,
+	so a screen opened again from the Desk stays open."""
+	for doctype, (use_instead, reason) in screens.items():
+		if not frappe.db.exists("DocType", doctype) or frappe.db.exists("POS Stopped Screen", doctype):
+			continue
+		frappe.get_doc(
+			{
+				"doctype": "POS Stopped Screen",
+				"reference_doctype": doctype,
+				"stopped": 1,
+				"use_instead": use_instead,
+				"reason": reason,
+			}
+		).insert(ignore_permissions=True)
+
+
+def refuse_if_stopped(doctype):
+	"""For the calls that do the work of a stopped screen without making its record."""
+	if is_stopped(doctype):
+		frappe.throw(
+			_("{0} is stopped. Please use {1} instead.").format(
+				_(doctype), _(frappe.db.get_value("POS Stopped Screen", doctype, "use_instead"))
+			),
+			title=_("Screen Stopped"),
+		)
+
+
 def stopped_targets():
 	"""The DocTypes and pages the menus leave out."""
 	stopped = get_stopped()
@@ -50,17 +84,11 @@ def stopped_targets():
 
 
 def block_new_record(doc, method=None):
-	"""before_insert of every DocType in STOPPABLE."""
+	"""before_insert of every DocType in STOPPABLE and REPLACEABLE."""
 	# The POS and Pos Super Opening set the flag. An amended record corrects an old one.
 	if doc.flags.from_pos or doc.get("amended_from") or frappe.flags.in_migrate or frappe.flags.in_patch:
 		return
-	if is_stopped(doc.doctype):
-		frappe.throw(
-			_("{0} is stopped. Please use {1} instead.").format(
-				_(doc.doctype), _(frappe.db.get_value("POS Stopped Screen", doc.doctype, "use_instead"))
-			),
-			title=_("Screen Stopped"),
-		)
+	refuse_if_stopped(doc.doctype)
 
 
 def add_to_boot(bootinfo):

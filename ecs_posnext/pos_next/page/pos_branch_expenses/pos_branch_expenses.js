@@ -5,6 +5,13 @@ frappe.pages["pos-branch-expenses"].on_page_load = function (wrapper) {
 		single_column: true,
 	});
 
+	const instead = frappe.boot.pos_stopped_screens?.["POS Branch Expense"];
+	if (instead) {
+		const text = __("{0} is stopped. Please use {1} instead.", [__("POS Branch Expense"), __(instead)]);
+		$('<div class="p-4 text-muted"></div>').text(text).appendTo(page.body);
+		return;
+	}
+
 	const state = { branches: [], current: null };
 
 	const branch_field = page.add_field({

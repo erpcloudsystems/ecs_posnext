@@ -2,12 +2,12 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from ecs_posnext.api.stopped_screens import STOPPABLE, update_workspace
+from ecs_posnext.api.stopped_screens import REPLACEABLE, STOPPABLE, update_workspace
 
 
 class POSStoppedScreen(Document):
 	def validate(self):
-		if self.reference_doctype not in STOPPABLE:
+		if self.reference_doctype not in (*STOPPABLE, *REPLACEABLE):
 			frappe.throw(_("{0} cannot be stopped from here.").format(_(self.reference_doctype)))
 		if self.stopped and not self.use_instead:
 			frappe.throw(_("Write what to use instead of {0}.").format(_(self.reference_doctype)))
