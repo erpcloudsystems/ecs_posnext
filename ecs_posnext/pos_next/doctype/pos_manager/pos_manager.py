@@ -62,3 +62,15 @@ def generate_password():
 	}
 	free = [code for code in (f"{n:04d}" for n in range(10000)) if code not in taken and code not in _EASY]
 	return secrets.choice(free)
+
+
+@frappe.whitelist(methods=["POST"])
+def show_password(name):
+	"""The saved password, for a System Manager. It approves in the manager's name, so the record
+	keeps who saw it."""
+	frappe.only_for("System Manager")
+	password = password_of(name)
+	if not password:
+		frappe.throw(_("This password cannot be read. Generate a new one."))
+	frappe.get_doc("POS Manager", name).add_comment("Info", _("saw the password"))
+	return password
