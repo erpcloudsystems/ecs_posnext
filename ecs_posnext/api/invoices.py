@@ -1501,6 +1501,9 @@ def _prepare_invoice_doc(data):
     doctype = data.get("doctype") or "Sales Invoice"
     if doctype in ["None", "null", "", False]:
         doctype = "Sales Invoice"
+    # Saved without permissions later: the browser may not choose another document
+    if doctype not in ("Sales Invoice", "POS Invoice"):
+        frappe.throw(_("Only an invoice can be saved from the POS."), frappe.PermissionError)
     data["doctype"] = doctype
 
     # Normalize pricing_rules before document creation

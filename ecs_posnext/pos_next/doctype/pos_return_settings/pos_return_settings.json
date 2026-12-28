@@ -69,7 +69,7 @@
    "fieldtype": "Int",
    "default": "15",
    "label": "Password Stays Valid For (min)",
-   "description": "Time to finish the return after the password was given."
+   "description": "Time to finish the order after the password was given. One password covers one order."
   },
   {
    "fieldname": "column_break_password",

@@ -43,6 +43,12 @@ DEFAULT_FEATURES = {
             "POSNext Operations Manager",
         ],
     },
+    "close_own_shift": {
+        "title": "Close Own Shift",
+        "description": "Count and close a cashier shift opened under the same user, and approve its cash difference. "
+        "Without it somebody else has to close the shift.",
+        "roles": [],
+    },
     "call_center_return_approval": {
         "title": "Call Center Return Approval",
         "description": "Approve or reject the return requests that branches send to the Call Center.",

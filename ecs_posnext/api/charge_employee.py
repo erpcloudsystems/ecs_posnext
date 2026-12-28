@@ -36,10 +36,10 @@ def _sees_all():
 	return own_branches() is None
 
 
-def _approver():
+def _approver(sales_invoice=None):
 	from ecs_posnext.api.manager_approval import recent_manager
 
-	return recent_manager(PURPOSE)
+	return recent_manager(PURPOSE, order=sales_invoice)
 
 
 @frappe.whitelist()
@@ -47,7 +47,7 @@ def search(txt=None, sales_invoice=None, other_branches=0):
 	from ecs_posnext.api.branch_scope import own_branches
 
 	if frappe.utils.cint(other_branches):
-		if not (_sees_all() or _approver()):
+		if not (_sees_all() or _approver(sales_invoice)):
 			frappe.throw(_("An employee of another branch needs the manager password."), frappe.PermissionError)
 		branch = None
 	else:
@@ -88,12 +88,15 @@ def check(employee, sales_invoice):
 	# A request approved later was checked when the branch sent it
 	if is_checked() or _sees_all():
 		return None
-	manager = _approver()
+	manager = _approver(sales_invoice)
 	if not manager:
 		frappe.throw(
 			_("{0} works in another branch. Choose Employee of Another Branch and enter the manager password.").format(employee),
 			title=_("Approval Needed"),
 		)
+	from ecs_posnext.api.manager_approval import use_approval
+
+	use_approval(sales_invoice, purpose=PURPOSE)
 	return manager
 
 

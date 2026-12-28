@@ -34,7 +34,21 @@ class POSCashierShiftClosing(Document):
 			self._populate_from_shift()
 			self._ensure_credit_rows()
 			self.calculate_reconciliation()
+		self._drop_outdated_approval()
 		self.set_status()
+
+	def _drop_outdated_approval(self):
+		"""The approval is for the difference the manager saw: a new count needs a new one. It is
+		given with Approve Difference only, never written on the form."""
+		if self.flags.approving_difference:
+			return
+		before = self.get_doc_before_save()
+		approver = before.approved_by if before else None
+		same = before and all(
+			flt(before.get(f), 2) == flt(self.get(f), 2) for f in ("difference", "credit_difference")
+		)
+		self.approved_by = approver if same else None
+		self.approval_datetime = before.approval_datetime if same else None
 
 	def _ensure_credit_rows(self):
 		"""One Actual Non-Cash row per non-cash mode (card, wallet, …), entered separately.
@@ -222,6 +236,9 @@ class POSCashierShiftClosing(Document):
 			self.status = "Counted"
 
 	def before_submit(self):
+		from ecs_posnext.api.shift_owner import assert_not_own_shift
+
+		assert_not_own_shift(self.pos_cashier_shift)
 		if not self.cash_counted:
 			frappe.throw(_("Count the drawer and confirm 'Cash Counted' before closing the shift."))
 		if self.difference_requires_approval and not self.approved_by:
@@ -290,6 +307,10 @@ def approve_difference(pos_cashier_shift_closing, reason=None):
 
 	require_feature("cash_difference_approval")
 	doc = frappe.get_doc("POS Cashier Shift Closing", pos_cashier_shift_closing)
+	from ecs_posnext.api.shift_owner import assert_not_own_shift
+
+	assert_not_own_shift(doc.pos_cashier_shift)
+	doc.flags.approving_difference = True
 	doc.approved_by = frappe.session.user
 	doc.approval_datetime = now_datetime()
 	if reason:

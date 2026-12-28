@@ -59,7 +59,12 @@ export function markLocalLogout() {
 export async function completeLocalLogout() {
 	markLocalLogout()
 	broadcastLogout()
-	await clearLocalSessionData()
+	// The customers may still be downloading into the same store, and clearing waits for them:
+	// open the login page anyway
+	await Promise.race([
+		clearLocalSessionData(),
+		new Promise((resolve) => setTimeout(resolve, 2000)),
+	])
 	window.location.replace(LOGIN_URL)
 }
 

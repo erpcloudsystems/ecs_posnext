@@ -1,8 +1,10 @@
 """The manager's password (POS Manager) for a return, a cancellation or a payment change.
 
 The screen asks for it, but the server remembers who gave it: a request that only names a
-manager is not an approval."""
+manager is not an approval. One password covers one return, cancellation or payment change of one
+order, with the wastage entry of that return. The next order needs the password again."""
 
+import time
 from contextlib import contextmanager
 
 import frappe
@@ -54,7 +56,10 @@ def verify(password, pos_profile=None, purpose="approval"):
 		)
 		or pos_profile
 	)
-	for manager in frappe.get_all("POS Manager", filters={"enabled": 1}, fields=["name", "manager_name"]):
+	for manager in frappe.get_all("POS Manager", filters={"enabled": 1}, fields=["name", "manager_name", "user"]):
+		# The password stops with the user: somebody who left cannot approve
+		if not manager.user or not frappe.db.get_value("User", manager.user, "enabled"):
+			continue
 		profiles = frappe.get_all("POS Manager POS Profile", filters={"parent": manager.name}, pluck="pos_profile")
 		if profiles and pos_profile and pos_profile not in profiles:
 			continue
@@ -62,8 +67,11 @@ def verify(password, pos_profile=None, purpose="approval"):
 			name = manager.manager_name or manager.name
 			frappe.cache.delete_value(_key("failed"))
 			if purpose:
+				minutes = max(_setting("manager_approval_minutes"), 1)
 				frappe.cache.set_value(
-					_key(purpose), name, expires_in_sec=max(_setting("manager_approval_minutes"), 1) * 60
+					_key(purpose),
+					{"manager": name, "order": None, "done": [], "until": time.time() + minutes * 60},
+					expires_in_sec=minutes * 60,
 				)
 			return {"valid": True, "manager": name}
 
@@ -71,21 +79,74 @@ def verify(password, pos_profile=None, purpose="approval"):
 	return {"valid": False}
 
 
-def recent_manager(purpose="approval"):
-	"""The manager who gave the password to this user in the last few minutes, if any."""
-	return frappe.cache.get_value(_key(purpose), expires=True)
+def _approval(purpose="approval"):
+	found = frappe.cache.get_value(_key(purpose), expires=True)
+	return found if isinstance(found, dict) else None
 
 
-def approved_manager(claimed=None, required=False):
-	"""The manager to record. Refuses a name that did not give the password, and, where one is
-	required, an action without a manager."""
+def _order_of(invoice):
+	"""The original order: a return and an addition belong to the order they came from."""
+	from ecs_posnext.api.order_chain import order_chain_root
+
+	if not invoice:
+		return None
+	return order_chain_root(frappe.db.get_value("Sales Invoice", invoice, "return_against") or invoice)
+
+
+def recent_manager(purpose="approval", order=None, action="order"):
+	"""The manager who gave the password to this user in the last few minutes and whose approval
+	still covers this action on this order, if any."""
+	found = _approval(purpose)
+	if not found:
+		return None
+	order = _order_of(order)
+	if found["order"] and order and found["order"] != order:
+		return None
+	if action in found["done"] and (purpose, order, action) not in (frappe.flags.get("pos_approvals_used") or ()):
+		return None
+	return found["manager"]
+
+
+def use_approval(order, action="order", purpose="approval"):
+	"""The approval is spent once the request is saved. A refused request leaves it, so the user
+	can correct the return without asking the manager again."""
+	order = _order_of(order)
+	used = frappe.flags.get("pos_approvals_used") or set()
+	if (purpose, order, action) in used:
+		return
+	# An order returned with its additions asks several times in the same request
+	used.add((purpose, order, action))
+	frappe.flags.pos_approvals_used = used
+	key = _key(purpose)
+	given = _approval(purpose)
+
+	def spend():
+		found = frappe.cache.get_value(key, expires=True)
+		# A password given meanwhile is another approval
+		if not isinstance(found, dict) or not given or found["until"] != given["until"]:
+			return
+		found["order"] = order
+		found["done"] = [*found["done"], action]
+		frappe.cache.set_value(key, found, expires_in_sec=max(int(found["until"] - time.time()), 1))
+
+	frappe.db.after_commit.add(spend)
+
+
+def approved_manager(claimed=None, required=False, order=None, action="order"):
+	"""The manager to record. Refuses a name that did not give the password for this order, and,
+	where one is required, an action without a manager."""
 	if frappe.flags.get("pos_approval_checked"):
 		return claimed or None
-	manager = recent_manager()
+	manager = recent_manager(order=order, action=action)
 	if claimed and claimed != manager:
-		frappe.throw(_("The approval of {0} has expired. Enter the manager password again.").format(claimed))
+		frappe.throw(
+			_("The approval of {0} has expired or was used for another order. Enter the manager password again.").format(claimed),
+			title=_("Approval Needed"),
+		)
 	if not claimed and required and _setting("require_manager_password"):
 		frappe.throw(_("This needs a manager password. Do it from All Orders."), title=_("Approval Needed"))
+	if claimed:
+		use_approval(order, action)
 	return claimed or None
 
 
@@ -104,8 +165,8 @@ def is_checked():
 	return bool(frappe.flags.get("pos_approval_checked"))
 
 
-def return_manager(original_invoice, claimed=None):
-	"""The manager of a return. A failed delivery goes back from Need My Action without a
+def return_manager(original_invoice, claimed=None, action="order"):
+	"""The manager of a return, or of its wastage entry. A failed delivery goes back from Need My Action without a
 	password: opening that page is the permission."""
 	from ecs_posnext.api.feature_access import has_feature_access
 
@@ -113,4 +174,4 @@ def return_manager(original_invoice, claimed=None):
 		"Delivery Assignment", {"order_reference": original_invoice, "status": "Failed"}
 	)
 	exempt = bool(failed_delivery) and has_feature_access("need_my_action")
-	return approved_manager(claimed, required=not exempt)
+	return approved_manager(claimed, required=not exempt, order=original_invoice, action=action)

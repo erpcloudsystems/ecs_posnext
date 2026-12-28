@@ -270,7 +270,9 @@ class POSBusinessDay(Document):
 		# never block the day (no manual count needed for Call Center).
 		from ecs_posnext.api.cashier_shift import auto_close_call_center_shifts
 
-		auto_close_call_center_shifts(self.name)
+		if auto_close_call_center_shifts(self.name):
+			# Closing a shift saves this day too: go on from what it saved
+			self.reload()
 
 		# A submitted end-of-day Blind Inventory Count is mandatory before closing (unless the
 		# close is force-overridden by a manager).

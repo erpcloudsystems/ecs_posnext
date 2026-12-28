@@ -172,7 +172,7 @@ def change_payment_method(invoice_name, payments, approved_by=None, receipt_numb
 	"""
 	from ecs_posnext.api.manager_approval import approved_manager
 
-	approved_by = approved_manager(approved_by, required=True)
+	approved_by = approved_manager(approved_by, required=True, order=invoice_name)
 	payments = frappe.parse_json(payments) if isinstance(payments, str) else payments
 	receipt_number = (receipt_number or "").strip()
 	# Two screens on the same order wait for each other: the second one sees the new method

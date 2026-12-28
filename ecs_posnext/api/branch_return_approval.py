@@ -40,7 +40,7 @@ def request_branch_return_approval(sales_invoice, invoice_payload, data_payload=
 	if not frappe.db.exists("Sales Invoice", sales_invoice):
 		frappe.throw(_("Sales Invoice {0} not found.").format(sales_invoice))
 	# Whoever approves later trusts the manager named here
-	approval.approved_manager((frappe.parse_json(data_payload) or {}).get("cancelled_by_manager"))
+	approval.approved_manager((frappe.parse_json(data_payload) or {}).get("cancelled_by_manager"), order=sales_invoice)
 	from ecs_posnext.api.charge_employee import check_request
 
 	check_request(data_payload, sales_invoice)
@@ -138,11 +138,12 @@ def get_pending_branch_return_approvals():
 def approve_branch_return_approval(name):
 	"""Approve → replay the stored return payload (branch-approved) to create the credit note."""
 	_require_approver()
-	# The page asked for the password just before
-	manager = approval.approved_manager(approval.recent_manager(), required=True)
 	req = frappe.get_doc("Branch Return Approval", name)
 	if req.status != "Pending":
 		frappe.throw(_("This request is already {0}.").format(req.status))
+	# The page asked for the password just before
+	order = req.sales_invoice
+	manager = approval.approved_manager(approval.recent_manager(order=order), required=True, order=order)
 
 	# If already returned meanwhile, just link + close.
 	existing_return = frappe.db.get_value(

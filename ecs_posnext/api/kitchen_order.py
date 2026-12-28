@@ -352,7 +352,7 @@ def _create_employee_charge_journal_entry(return_doc, employee):
 def cancel_sales_invoice_with_wastage(sales_invoice, is_wastage=False, items_to_return="[]", wastage_items="[]", stock_entry_type="Consumptions", employee=None, cancelled_by_manager=None):
     """Cancel Sales Invoice with wastage handling - create stock entry for wastage items."""
     from ecs_posnext.api.manager_approval import approved_manager
-    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True, order=sales_invoice)
 
     
     is_wastage = is_wastage if isinstance(is_wastage, bool) else is_wastage == "true" or is_wastage == True
@@ -496,6 +496,33 @@ def _existing_wastage_entry(reference):
     return frappe.db.get_value(
         "Stock Entry", {"custom_wastage_invoice": reference, "docstatus": 1}, "name"
     )
+
+
+def _returned_items_only(return_doc, wastage_items):
+    """The wasted rows, limited to what this return put back: no other item, no larger quantity,
+    and out of the warehouse it went into. A row's unit is the one the return screen listed."""
+    left = {}
+    for row in get_stock_items_for_wastage(return_doc.name):
+        left.setdefault((row["item_code"], row["uom"]), []).append([flt(row["qty"]), row["warehouse"]])
+    rows = []
+    for item in wastage_items:
+        qty = flt(item.get("qty"))
+        if qty <= 0:
+            continue
+        for part in left.get((item.get("item_code"), item.get("uom")), []):
+            take = min(qty, part[0])
+            if take <= 0:
+                continue
+            rows.append({**item, "qty": take, "warehouse": part[1]})
+            part[0] = flt(part[0] - take, 6)
+            qty = flt(qty - take, 6)
+        if qty > 0.001:
+            frappe.throw(
+                _("{0}: the wasted quantity is more than what return {1} put back.").format(
+                    item.get("item_name") or item.get("item_code"), return_doc.name
+                )
+            )
+    return rows
 
 
 def _invoice_cost_center_and_branch(invoice):
@@ -677,7 +704,7 @@ def return_sales_invoice_with_wastage(
     today's cashier (its cash counts as a Cash Refund on the current cashier shift).
     """
     from ecs_posnext.api.manager_approval import approved_manager
-    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True, order=sales_invoice)
 
     from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
     from ecs_posnext.api.business_day import apply_business_day_to_invoice, log_pos_event
@@ -1207,7 +1234,10 @@ def cancel_sales_order_and_invoices(sales_order, cancelled_by_manager=None):
        If an invoice name is passed, cancel it and its linked Sales Order.
     """
     from ecs_posnext.api.manager_approval import approved_manager
-    cancelled_by_manager = approved_manager(cancelled_by_manager, required=True)
+    cancelled_by_manager = approved_manager(
+        cancelled_by_manager, required=True,
+        order=sales_order if frappe.db.exists("Sales Invoice", sales_order) else None,
+    )
 
     so_name = sales_order
     invoices_to_cancel = []
@@ -1298,12 +1328,21 @@ def create_wastage_stock_entry_for_invoice(sales_invoice, wastage_items, stock_e
     Return: the returned items go back to stock via that credit note, and this consumes
     the wasted ones out again (net: refunded, not restocked). Reuses the shared helper.
     """
-    from ecs_posnext.api.manager_approval import recent_manager
-    # Follows a return that was approved already: only a name that gave the password is recorded
-    cancelled_by_manager = recent_manager() if cancelled_by_manager else None
+    from ecs_posnext.api.manager_approval import recent_manager, return_manager
 
-    wastage_items = json.loads(wastage_items) if isinstance(wastage_items, str) else (wastage_items or [])
     doc = frappe.get_doc("Sales Invoice", sales_invoice)
+    if doc.docstatus != 1 or not doc.is_return:
+        frappe.throw(_("Wastage is recorded on a submitted return only."))
+    existing = _existing_wastage_entry(sales_invoice)
+    if existing:
+        return {"wastage_stock_entry": existing}
+    # The password given for the return covers its wastage entry, once
+    cancelled_by_manager = return_manager(
+        doc.return_against, recent_manager(order=sales_invoice, action="wastage"), action="wastage"
+    )
+    wastage_items = _returned_items_only(
+        doc, json.loads(wastage_items) if isinstance(wastage_items, str) else (wastage_items or [])
+    )
     default_warehouse = (doc.items[0].warehouse if doc.items else None) or \
         frappe.db.get_single_value("Stock Settings", "default_warehouse")
     se = _create_wastage_stock_entry(

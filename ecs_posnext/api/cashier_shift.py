@@ -488,6 +488,21 @@ def compute_cash_figures(opening_shift_name):
 def prepare_cashier_shift_closing(pos_cashier_shift):
 	"""Create (or fetch) a draft closing for a cashier shift, WITHOUT revealing
 	expected figures. Only the non-blind fields are returned."""
+	_assert_may_close(pos_cashier_shift)
+	return _prepare_closing(pos_cashier_shift)
+
+
+def _assert_may_close(pos_cashier_shift):
+	"""Whoever approves cash differences closes the shifts of the branch. A Call Center shift has
+	no drawer: it balances by itself and its agent may close it."""
+	from ecs_posnext.api.feature_access import require_feature
+	from ecs_posnext.api.shift_owner import is_call_center_shift
+
+	if not is_call_center_shift(pos_cashier_shift):
+		require_feature("cash_difference_approval", _("You are not allowed to close a cashier shift."))
+
+
+def _prepare_closing(pos_cashier_shift):
 	shift = frappe.get_doc("POS Cashier Shift", pos_cashier_shift)
 	if shift.status == "Closed":
 		frappe.throw(_("This cashier shift is already closed."))
@@ -519,6 +534,17 @@ def submit_cashier_shift_closing(
 	``actual_amounts`` is {mode_of_payment: amount} for each non-cash mode. ``actual_credit``
 	(a single total) is only accepted when the shift has one non-cash mode.
 	"""
+	_assert_may_close(
+		frappe.db.get_value("POS Cashier Shift Closing", pos_cashier_shift_closing, "pos_cashier_shift")
+	)
+	return _submit_closing(
+		pos_cashier_shift_closing, counts, actual_credit, difference_reason, actual_amounts
+	)
+
+
+def _submit_closing(
+	pos_cashier_shift_closing, counts=None, actual_credit=0, difference_reason=None, actual_amounts=None
+):
 	counts = frappe.parse_json(counts) if isinstance(counts, str) else (counts or {})
 	actual_amounts = frappe.parse_json(actual_amounts) if isinstance(actual_amounts, str) else (actual_amounts or {})
 	doc = frappe.get_doc("POS Cashier Shift Closing", pos_cashier_shift_closing)
@@ -559,8 +585,8 @@ def auto_close_call_center_shifts(business_day=None):
 	closed = []
 	for name in frappe.get_all("POS Cashier Shift", filters=filters, pluck="name"):
 		try:
-			doc = prepare_cashier_shift_closing(name)
-			submit_cashier_shift_closing(doc["name"], counts={}, actual_credit=0)
+			doc = _prepare_closing(name)
+			_submit_closing(doc["name"], counts={}, actual_credit=0)
 			closed.append(name)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), f"Auto-close Call Center shift {name} failed")

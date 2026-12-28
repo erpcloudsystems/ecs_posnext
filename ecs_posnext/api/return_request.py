@@ -109,6 +109,10 @@ def request_delivery_return(
 	if invoice_payload:
 		from ecs_posnext.api.charge_employee import check_request
 		check_request(data_payload, sales_invoice)
+		# The password given for this return is spent by sending it
+		approval.approved_manager(
+			(frappe.parse_json(data_payload) or {}).get("cancelled_by_manager"), order=sales_invoice
+		)
 		parsed = json.loads(invoice_payload)
 		if not parsed.get("is_return") or parsed.get("return_against") != sales_invoice:
 			frappe.throw(_("The prepared return does not belong to order {0}.").format(sales_invoice))
@@ -303,7 +307,10 @@ def approve_delivery_return_request(
 	comes here as invoice_payload / data_payload. With neither, the whole order is returned,
 	keeping the delivery fee unless refund_delivery_fee."""
 	_require_approver()
-	approved_manager = approval.approved_manager(approved_manager or approval.recent_manager(), required=True)
+	order = frappe.db.get_value("Delivery Return Request", name, "sales_invoice")
+	approved_manager = approval.approved_manager(
+		approved_manager or approval.recent_manager(order=order), required=True, order=order
+	)
 	# Two approvers pressing at the same time: the second waits, then finds it approved
 	frappe.db.get_value("Delivery Return Request", name, "name", for_update=True)
 	req = frappe.get_doc("Delivery Return Request", name)

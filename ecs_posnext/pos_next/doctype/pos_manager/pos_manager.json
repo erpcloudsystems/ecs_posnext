@@ -7,22 +7,52 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
+  "user",
   "manager_name",
+  "full_name",
+  "employee",
   "enabled",
   "column_break_main",
   "password",
+  "generate_password",
   "profiles_section",
   "pos_profiles",
   "profiles_help"
  ],
  "fields": [
   {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "User",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The password stops working when this user is disabled."
+  },
+  {
    "fieldname": "manager_name",
    "fieldtype": "Data",
-   "in_list_view": 1,
+   "in_list_view": 0,
    "label": "Manager Name",
-   "reqd": 1,
-   "unique": 1
+   "reqd": 0,
+   "unique": 1,
+   "read_only": 1,
+   "description": "Written on returns and cash withdrawals. Set from the user."
+  },
+  {
+   "fieldname": "full_name",
+   "fieldtype": "Data",
+   "label": "Full Name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "label": "Employee",
+   "read_only": 1
   },
   {
    "default": "1",
@@ -39,7 +69,13 @@
    "fieldname": "password",
    "fieldtype": "Password",
    "label": "Password",
-   "reqd": 1
+   "reqd": 1,
+   "description": "Different from the user's login password, and from the password of every other manager."
+  },
+  {
+   "fieldname": "generate_password",
+   "fieldtype": "Button",
+   "label": "Generate Password"
   },
   {
    "fieldname": "profiles_section",
@@ -61,7 +97,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-07-05 00:00:00.000000",
+ "modified": "2026-12-28 21:15:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Manager",
@@ -82,5 +118,8 @@
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
- "track_changes": 1
+ "track_changes": 1,
+ "title_field": "full_name",
+ "search_fields": "full_name,user",
+ "show_title_field_in_link": 1
 }

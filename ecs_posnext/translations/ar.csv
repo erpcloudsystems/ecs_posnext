@@ -2435,3 +2435,18 @@ Payment method changed by {0}{1}: {2} -> {3}.,غيّر {0}{1} طريقة الد�
 "{0} works in another branch. Choose Employee of Another Branch and enter the manager password.","{0} يعمل في فرع آخر. اختر «موظف من فرع آخر» وأدخل كلمة مرور المدير.",""
 "Charged to {0}, an employee of another branch. Approved by {1}.","تم التحميل على {0}، موظف من فرع آخر. بموافقة {1}.",""
 "Return asked to be charged to {0}, an employee of another branch. Approved by {1}.","طلب مرتجع محمّل على {0}، موظف من فرع آخر. بموافقة {1}.",""
+The approval of {0} has expired or was used for another order. Enter the manager password again.,انتهت موافقة {0} أو استُخدمت لطلب آخر. أدخل كلمة مرور المدير مرة أخرى.,""
+Wastage is recorded on a submitted return only.,يُسجَّل الهالك على مرتجع معتمد فقط.,""
+{0}: the wasted quantity is more than what return {1} put back.,{0}: كمية الهالك أكبر مما أعاده المرتجع {1}.,""
+Only a POS Closing Shift can be submitted here.,لا يمكن من هنا اعتماد إلا مستند إغلاق وردية.,""
+You can only close your own shift.,يمكنك إغلاق ورديتك فقط.,""
+Only an invoice can be saved from the POS.,لا يمكن من نقطة البيع حفظ إلا الفواتير.,""
+You are not allowed to close a cashier shift.,ليست لديك صلاحية إغلاق وردية كاشير.,""
+You cannot close your own shift. Another manager or the accountant has to count it.,لا يمكنك إغلاق ورديتك بنفسك. يجب أن يعدّها مدير آخر أو المحاسب.,""
+Own Shift,وردية المستخدم نفسه,""
+User {0} already has a manager password: {1}.,للمستخدم {0} كلمة مرور مدير مسجلة بالفعل: {1}.,""
+"User {0} is disabled, so this manager cannot be enabled.",المستخدم {0} موقوف، لذلك لا يمكن تفعيل هذا المدير.,""
+Another manager uses this password. Choose a different one.,كلمة المرور هذه مستخدمة لمدير آخر. اختر كلمة مختلفة.,""
+Generate Password,إنشاء كلمة مرور,
+New Manager Password,كلمة مرور المدير الجديدة,
+Give it to the manager now: it is not shown again. It works after you save.,سلّمها للمدير الآن، فلن تظهر مرة أخرى. وتعمل بعد الحفظ.,
