@@ -35,6 +35,16 @@ def _key(kind):
 	return f"pos_manager_{kind}:{frappe.session.user}"
 
 
+def password_of(manager):
+	"""The saved password, or None. One that cannot be read (a site restored without its encryption
+	key) is no password: the user is not shown the framework's message for each of them."""
+	shown = len(frappe.local.message_log or [])
+	try:
+		return get_decrypted_password("POS Manager", manager, "password", raise_exception=False)
+	finally:
+		frappe.local.message_log = (frappe.local.message_log or [])[:shown]
+
+
 def verify(password, pos_profile=None, purpose="approval"):
 	"""Match the password to a manager of this POS Profile and remember the approval for that
 	purpose only. Without a purpose nothing is remembered: it is used at once."""
@@ -63,7 +73,7 @@ def verify(password, pos_profile=None, purpose="approval"):
 		profiles = frappe.get_all("POS Manager POS Profile", filters={"parent": manager.name}, pluck="pos_profile")
 		if profiles and pos_profile and pos_profile not in profiles:
 			continue
-		if get_decrypted_password("POS Manager", manager.name, "password", raise_exception=False) == password:
+		if password_of(manager.name) == password:
 			name = manager.manager_name or manager.name
 			frappe.cache.delete_value(_key("failed"))
 			if purpose:

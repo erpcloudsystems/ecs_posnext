@@ -6,7 +6,8 @@ import secrets
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils.password import get_decrypted_password
+
+from ecs_posnext.api.manager_approval import password_of
 
 
 class POSManager(Document):
@@ -35,13 +36,13 @@ class POSManager(Document):
 			return
 		password = self.password
 		if not password or self.is_dummy_password(password):
-			password = get_decrypted_password("POS Manager", self.name, "password", raise_exception=False)
+			password = password_of(self.name)
 		if not password:
 			return
 		for name in frappe.get_all(
 			"POS Manager", filters={"enabled": 1, "name": ["!=", self.name or ""]}, pluck="name"
 		):
-			if get_decrypted_password("POS Manager", name, "password", raise_exception=False) == password.strip():
+			if password_of(name) == password.strip():
 				frappe.throw(_("Another manager uses this password. Choose a different one."))
 
 
@@ -56,7 +57,7 @@ def generate_password():
 	"""Four digits that no manager has, enabled or not."""
 	frappe.has_permission("POS Manager", "write", throw=True)
 	taken = {
-		get_decrypted_password("POS Manager", name, "password", raise_exception=False)
+		password_of(name)
 		for name in frappe.get_all("POS Manager", pluck="name")
 	}
 	free = [code for code in (f"{n:04d}" for n in range(10000)) if code not in taken and code not in _EASY]
