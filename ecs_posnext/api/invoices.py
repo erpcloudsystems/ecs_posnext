@@ -2230,7 +2230,7 @@ def _get_print_image_response(url, is_same_site, cookies):
 	import requests
 
 	if is_same_site:
-		from urllib.parse import urlsplit, urlunsplit
+		from urllib.parse import urljoin, urlsplit, urlunsplit
 
 		parts = urlsplit(url)
 		port = frappe.conf.get("webserver_port") or 8000
@@ -2239,13 +2239,27 @@ def _get_print_image_response(url, is_same_site, cookies):
 		)
 
 		try:
-			return requests.get(
+			response = requests.get(
 				local_url,
 				timeout=5,
 				cookies=cookies,
 				# The site is resolved from the Host header, so it has to survive.
 				headers={"Host": parts.netloc},
 				stream=True,
+				# requests would carry our Host header to the redirect target. The S3
+				# file proxy answers with a signed S3 URL, and S3 rejects that request
+				# (400) when the Host is not its own.
+				allow_redirects=False,
+			)
+			if not response.is_redirect:
+				return response
+
+			target = urljoin(url, response.headers["Location"])
+			response.close()
+			# The session cookie is for this site only, never for the storage host.
+			same_host = urlsplit(target).netloc == parts.netloc
+			return requests.get(
+				target, timeout=5, cookies=cookies if same_host else None, stream=True
 			)
 		except requests.RequestException as e:
 			frappe.logger().debug(

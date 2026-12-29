@@ -55,7 +55,9 @@ function compile(source) {
 			.replace(/[\r\t\n]/g, " ")
 			.split("{%")
 			.join("\t")
-			.replace(/((^|%})[^\t]*)'/g, "$1\r")
+			// Every single quote of the text, not just the last one as the desk does:
+			// one left bare (a CSS font name) ends the string and breaks the template
+			.replace(/(^|%})[^\t]*/g, (text) => text.replace(/\\?'/g, "\r"))
 			.replace(/\t=(.*?)%}/g, "',$1,'")
 			.split("\t")
 			.join("');\n")
