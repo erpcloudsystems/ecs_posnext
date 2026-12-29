@@ -58,7 +58,13 @@ function cleanErrorMessage(rawMessage) {
  * @returns {{message: string, title?: string}|null}
  */
 export function pickServerMessage(error) {
-	if (!error?._server_messages) return null
+	if (!error?._server_messages) {
+		// call() of frappe-ui hands the same messages over as plain texts, in the same order
+		const texts = (Array.isArray(error?.messages) ? error.messages : []).filter(
+			(m) => typeof m === "string" && m && m !== "Internal Server Error",
+		)
+		return texts.length ? { message: sanitizeHtml(texts[texts.length - 1]) } : null
+	}
 	try {
 		const entries = JSON.parse(error._server_messages)
 			.map((m) => {

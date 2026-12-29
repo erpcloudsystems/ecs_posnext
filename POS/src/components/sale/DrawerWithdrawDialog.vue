@@ -66,7 +66,7 @@
 
 <script setup>
 import { useToast } from "@/composables/useToast"
-import { pickServerMessage } from "@/utils/errorHandler"
+import { parseError, pickServerMessage } from "@/utils/errorHandler"
 import { Button, Dialog, call } from "frappe-ui"
 import { computed, ref, watch } from "vue"
 
@@ -121,7 +121,9 @@ async function submit() {
 		remarks.value = ""
 		load()
 	} catch (e) {
-		error.value = pickServerMessage(e) || __("The cash was not taken. Please try again.")
+		error.value = pickServerMessage(e)
+			? parseError(e).message
+			: __("The cash was not taken. Please try again.")
 	} finally {
 		password.value = ""
 		saving.value = false
