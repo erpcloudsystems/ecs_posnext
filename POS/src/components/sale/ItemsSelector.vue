@@ -322,7 +322,7 @@
 				>
 					<!-- Group Image or Folder Icon -->
 					<div class="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-indigo-50 flex items-center justify-center mb-2 group-hover:bg-indigo-100 transition-colors overflow-hidden">
-						<img v-if="group.image" :src="group.image" :alt="group.item_group" class="w-full h-full object-cover rounded-lg" />
+						<img v-if="group.image && !brokenImages[group.image]" :src="group.image" :alt="group.item_group" @error="brokenImages[group.image] = true" class="w-full h-full object-cover rounded-lg" />
 						<svg v-else class="w-6 h-6 sm:w-7 sm:h-7 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
 						</svg>
@@ -918,6 +918,7 @@ const displayPriceLists = computed(() => {
 
 // Local state
 const viewMode = ref("grid")
+const brokenImages = ref({}) // Images whose file is missing: the icon is shown instead
 const itemThreshold = ref(50) // Threshold for auto-switching to list view
 const userManuallySetView = ref(false) // Track if user manually changed view mode
 const lastAutoSwitchCount = ref(0)

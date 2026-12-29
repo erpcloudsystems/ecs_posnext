@@ -99,6 +99,16 @@
 						</svg>
 						<span>{{ __("Take Cash From Drawer") }}</span>
 					</button>
+					<button
+						v-if="bootstrapStore.hasFeature('return_to_desk')"
+						@click="returnToDesk"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-3 transition-colors relative"
+					>
+						<svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+						</svg>
+						<span>{{ __("Return To Desk") }}</span>
+					</button>
 				</template>
 				<template #additional-actions>
 					
@@ -435,6 +445,19 @@
 			/>
 
 			<DrawerWithdrawDialog v-model="showDrawerWithdraw" />
+			<Dialog v-model="showLeaveForDesk" :options="{ title: __('Return To Desk'), size: 'sm' }">
+				<template #body-content>
+					<p class="text-sm text-gray-700">
+						{{ __("There are items in the cart. They will not be here when you come back.") }}
+					</p>
+				</template>
+				<template #actions>
+					<div class="flex gap-2">
+						<Button class="flex-1" @click="showLeaveForDesk = false">{{ __("Stay Here") }}</Button>
+						<Button class="flex-1" variant="solid" theme="red" @click="goToDesk">{{ __("Return To Desk") }}</Button>
+					</div>
+				</template>
+			</Dialog>
 
 			<!-- Draft Invoices Dialog -->
 			<DraftInvoicesDialog
@@ -992,6 +1015,7 @@ const stockStore = useStockStore();
 const customerSearchStore = useCustomerSearchStore();
 const bootstrapStore = useBootstrapStore();
 const showDrawerWithdraw = ref(false);
+const showLeaveForDesk = ref(false);
 // Note: settingsStore is an alias to posSettingsStore (same Pinia store singleton)
 const settingsStore = posSettingsStore;
 
@@ -2746,6 +2770,16 @@ function restoreBodyStyles() {
 }
 
 // Management and Promotion handlers
+// The Desk is another page: what is in the cart does not come back with the user
+function returnToDesk() {
+	if (cartStore.isEmpty) goToDesk();
+	else showLeaveForDesk.value = true;
+}
+
+function goToDesk() {
+	window.location.href = "/app";
+}
+
 function handleManagementMenuClick(menuItem) {
 	if (menuItem === "promotions") {
 		showPromotionManagement.value = true;
@@ -2768,6 +2802,10 @@ function handleManagementMenuClick(menuItem) {
 		router.push({ name: "CompleteOrders" });
 	} else if (menuItem === "return-orders") {
 		router.push({ name: "ReturnOrders" });
+	} else if (menuItem === "dispatcher") {
+		router.push({ name: "Dispatcher" });
+	} else if (menuItem === "kitchen") {
+		router.push({ name: "KDSAssembly" });
 	} else if (menuItem === "need-my-action") {
 		router.push({ name: "NeedMyAction" });
 	} else if (menuItem === "complaints") {

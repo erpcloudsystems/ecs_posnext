@@ -121,6 +121,32 @@
 			</div>
 		</button>
 
+		<!-- Dispatcher -->
+		<button
+			v-if="canSeeDispatcher"
+			@click="handleMenuClick('dispatcher')"
+			class="w-12 h-12 rounded-lg flex items-center justify-center transition-all relative group text-gray-600 hover:bg-blue-100 hover:text-blue-600"
+			:title="__('Dispatcher')"
+		>
+			<FeatherIcon name="truck" class="w-5 h-5" />
+			<div class="absolute start-full ms-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50">
+				{{ __('Dispatcher') }}
+			</div>
+		</button>
+
+		<!-- Kitchen Screen -->
+		<button
+			v-if="canSeeKitchen"
+			@click="handleMenuClick('kitchen')"
+			class="w-12 h-12 rounded-lg flex items-center justify-center transition-all relative group text-gray-600 hover:bg-orange-100 hover:text-orange-600"
+			:title="__('Kitchen Screen')"
+		>
+			<FeatherIcon name="monitor" class="w-5 h-5" />
+			<div class="absolute start-full ms-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50">
+				{{ __('Kitchen Screen') }}
+			</div>
+		</button>
+
 		<!-- Need My Action -->
 		<button
 			v-if="canSeeNeedMyAction"
@@ -221,6 +247,8 @@ const hasManagementAccess = computed(() => !bootstrapStore.hasRole("Cashier"))
 // Who can open Need My Action is set in POS Feature Access (feature "need_my_action").
 const canSeeNeedMyAction = computed(() => bootstrapStore.hasFeature("need_my_action"))
 const canSeeReturnOrders = computed(() => bootstrapStore.hasFeature("return_orders"))
+const canSeeDispatcher = computed(() => bootstrapStore.hasFeature("dispatcher_shortcut"))
+const canSeeKitchen = computed(() => bootstrapStore.hasFeature("kitchen_shortcut"))
 
 const props = defineProps({
 	pendingCount: {

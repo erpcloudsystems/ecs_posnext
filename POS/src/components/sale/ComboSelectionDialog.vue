@@ -177,7 +177,7 @@
 									</div>
 
 									<div class="h-16 w-full bg-gray-100 flex items-center justify-center overflow-hidden">
-										<img v-if="group.image" :src="group.image" class="w-full h-full object-cover" />
+										<img v-if="group.image && !brokenImages[group.image]" :src="group.image" @error="brokenImages[group.image] = true" class="w-full h-full object-cover" />
 										<svg v-else class="w-7 h-7 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 											<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
 										</svg>
@@ -434,6 +434,7 @@ import { DEFAULT_CURRENCY, formatCurrency as formatCurrencyUtil } from "@/utils/
 import ItemSelectionDialog from "./ItemSelectionDialog.vue"
 import QuantityStepper from "@/components/common/QuantityStepper.vue"
 
+const brokenImages = ref({}) // Images whose file is missing: the icon is shown instead
 const props = defineProps({
 	modelValue: Boolean,
 	item: Object,

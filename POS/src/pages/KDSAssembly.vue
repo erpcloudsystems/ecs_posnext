@@ -6,6 +6,7 @@
       <h1 class="text-4xl font-bold">Kitchen Display — Assembly</h1>
       <p v-if="noBranch" class="text-amber-400 text-xl text-center max-w-xl" dir="rtl">هذا المستخدم غير مرتبط بمطبخ أي فرع. يُضاف من KDS Settings ← Screen Users.</p>
       <p v-else class="text-gray-400 text-xl">Select a branch for this screen</p>
+      <button v-if="cameFromPOS" @click="$router.push('/')" class="text-gray-400 hover:text-white px-4 py-2 rounded-lg bg-gray-800">← Back</button>
       <div class="grid gap-4 w-full max-w-md">
         <button
           v-for="branch in branches"
@@ -49,6 +50,11 @@
         </div>
 
         <div class="flex items-center gap-2.5">
+          <button
+            v-if="cameFromPOS"
+            @click="$router.push('/')"
+            class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-neutral-900 border border-neutral-700 text-white hover:bg-neutral-800"
+          >← Back</button>
           <button
             @click="soundOn = !soundOn"
             class="flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors border"
@@ -359,6 +365,8 @@ const orderColors = new Map()
 const knownOrderNames = new Set()
 
 const soundOn = ref(true)
+// Opened from the sale screen: show the way back. A screen that hangs in the kitchen has none.
+const cameFromPOS = !!window.history.state?.back
 const showFilter = ref(false)
 const typeFilter = ref(new Set())
 const showSummary = ref(true)

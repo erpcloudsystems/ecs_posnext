@@ -75,7 +75,7 @@ ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 stopped screens
 ecs_posnext.patches.refresh_posnext_navigation #2026-12-23 accounting settings
 ecs_posnext.patches.used_packaging_not_restocked
 ecs_posnext.patches.link_pos_managers_to_users
-ecs_posnext.patches.seed_pos_feature_access #2026-12-28 close own shift
+ecs_posnext.patches.seed_pos_feature_access #2026-12-29 shortcuts and return to desk
 ecs_posnext.patches.add_shift_lookup_indexes
 ecs_posnext.patches.index_pos_invoice_lists
 ecs_posnext.patches.blind_shift_closing_drafts
