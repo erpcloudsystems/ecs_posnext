@@ -30,6 +30,8 @@ _IMPORT_RE = re.compile(
 	r"@import\s+(?:url\(\s*)?[\"']?(https?://fonts\.googleapis\.com/[^\"')\s]+)[\"']?\s*\)?\s*;?",
 	re.IGNORECASE,
 )
+# The rules `font_faces` wrote with the family in single quotes (28 Dec 2026).
+_OWN_FONT_FACE_RE = re.compile(r"(@font-face\{font-family:)'([^'{}]+)'(?=[^{}]*" + re.escape(FONTS_PATH) + ")")
 _QR_SRC_RE = re.compile(
 	r"https?://api\.qrserver\.com/v1/create-qr-code/\?size=(\d+)x\d+&(?:amp;)?data=\{\{\s*(.+?)\s*\}\}",
 	re.IGNORECASE,
@@ -60,11 +62,18 @@ def font_faces(google_url):
 		for weight in wanted:
 			if weight not in shipped:
 				continue
+			# Double quotes only: report print formats are JS templates, and Frappe's
+			# template engine fails on text that holds single quotes.
 			rules.append(
-				"@font-face{font-family:'%s';font-style:normal;font-weight:%s;font-display:swap;"
+				'@font-face{font-family:"%s";font-style:normal;font-weight:%s;font-display:swap;'
 				'src: url("%s/%s-%s.ttf");}' % (name, weight, FONTS_PATH, slug, weight)
 			)
 	return "\n".join(rules)
+
+
+def requote_font_faces(text):
+	"""Our own @font-face rules with the family in double quotes, as `font_faces` writes them now."""
+	return _OWN_FONT_FACE_RE.sub(r'\1"\2"', text) if text else text
 
 
 def localise(text, jinja=True):

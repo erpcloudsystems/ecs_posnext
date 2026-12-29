@@ -217,4 +217,14 @@ describe("microtemplate", () => {
 
 		expect(html).toBe("Sara")
 	})
+
+	it("keeps every single quote of the text around the tags", () => {
+		const css = "<style>@font-face{font-family:'Cairo';src:url('/a.ttf')}</style>"
+		const html = renderTemplate(
+			`${css}{% if (name == 'Sara') { %}<b title='x'>{%= name %}</b> it's{% } %}`,
+			{ name: "Sara" },
+		)
+
+		expect(html).toBe(`${css}<b title='x'>Sara</b> it's`)
+	})
 })
