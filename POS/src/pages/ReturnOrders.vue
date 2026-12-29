@@ -415,7 +415,7 @@ const beforeHandling = computed(() => {
 			(!filterReason.value || matches(o, (r) => reasonType(r.reason) === filterReason.value)),
 	)
 })
-const went = (order, handling) => matches(order, (r) => r.items.some((i) => (i.contents?.length ? i.contents : [i]).some((x) => x.handling === handling)))
+const went = (order, handling) => matches(order, (r) => r.items.some((i) => (i.contents?.length ? [...i.contents, { handling: "mixed" }] : [i]).some((x) => x.handling === handling)))
 const filteredOrders = computed(() =>
 	handlingFilter.value === "all" ? beforeHandling.value : beforeHandling.value.filter((o) => went(o, handlingFilter.value)),
 )
