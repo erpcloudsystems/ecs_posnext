@@ -78,3 +78,4 @@ ecs_posnext.patches.link_pos_managers_to_users
 ecs_posnext.patches.seed_pos_feature_access #2026-12-28 close own shift
 ecs_posnext.patches.add_shift_lookup_indexes
 ecs_posnext.patches.index_pos_invoice_lists
+ecs_posnext.patches.blind_shift_closing_drafts

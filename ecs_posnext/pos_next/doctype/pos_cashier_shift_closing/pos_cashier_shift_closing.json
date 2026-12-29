@@ -174,10 +174,10 @@
    "label": "Shift End"
   },
   {
-   "depends_on": "eval:doc.cash_counted",
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_cash_movement",
    "fieldtype": "Section Break",
-   "label": "Cash Movement (revealed after count)",
+   "label": "Cash Movement (shown after Submit)",
    "permlevel": 1
   },
   {
@@ -307,10 +307,10 @@
    "label": "Cash Counted"
   },
   {
-   "depends_on": "eval:doc.cash_counted",
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_reveal",
    "fieldtype": "Section Break",
-   "label": "Reconciliation (revealed after count)",
+   "label": "Reconciliation (shown after Submit)",
    "permlevel": 1
   },
   {
@@ -374,7 +374,7 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval:doc.difference",
+   "depends_on": "eval:doc.docstatus && (doc.difference || doc.credit_difference)",
    "fieldname": "difference_reason",
    "fieldtype": "Small Text",
    "label": "Difference Reason",
@@ -396,6 +396,7 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_reconciliation",
    "fieldtype": "Section Break",
    "label": "Modes of Payment",
@@ -409,6 +410,7 @@
    "permlevel": 1
   },
   {
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_cash_withdrawals",
    "fieldtype": "Section Break",
    "label": "Cash Taken Out During the Shift"
@@ -421,6 +423,7 @@
    "no_copy": 1
   },
   {
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_pos_payment_entries",
    "fieldtype": "Section Break",
    "label": "POS Payment Entries",
@@ -436,6 +439,7 @@
    "description": "COD / Call Center Payment Entries settled on this shift. Amounts shown are what counted toward the expected figure (net of COD returns). Rebuilt automatically on save."
   },
   {
+   "depends_on": "eval:doc.docstatus",
    "fieldname": "section_transactions",
    "fieldtype": "Section Break",
    "label": "Linked Invoices",
@@ -461,7 +465,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-27 19:00:00.000000",
+ "modified": "2026-12-29 11:45:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Cashier Shift Closing",

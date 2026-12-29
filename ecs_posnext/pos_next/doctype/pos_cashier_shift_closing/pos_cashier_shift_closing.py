@@ -16,6 +16,23 @@ DENOMINATIONS = {
 	"cash_1_egp": 1,
 }
 
+# What the system expects: empty until the closing is submitted
+FIGURES = (
+	"opening_cash",
+	"cash_sales",
+	"call_center_cash_collected",
+	"cash_refunds",
+	"cash_withdrawn",
+	"expected_cash",
+	"difference",
+	"shortage",
+	"overage",
+	"expected_credit",
+	"credit_difference",
+	"difference_requires_approval",
+)
+FIGURE_TABLES = ("payment_reconciliation", "pos_transactions", "pos_payment_entries", "cash_withdrawals")
+
 
 class POSCashierShiftClosing(Document):
 	def validate(self):
@@ -26,36 +43,35 @@ class POSCashierShiftClosing(Document):
 		# so they compute + auto-balance (Actual = Expected) without a manual count step.
 		if self._is_call_center():
 			self.cash_counted = 1
-		# Blind close: the shift figures + expected cash are computed ONLY after the
-		# drawer has been counted. "Counted" is an explicit flag, NOT "amount > 0" — an
-		# empty drawer is a legitimate count of 0 and must be closeable.
+		# Blind close: nothing the system expects is worked out, stored or sent to the form
+		# before Submit. A saved draft that showed it let the count be corrected to match.
+		# "Counted" is an explicit flag, NOT "amount > 0" — an empty drawer is a legitimate
+		# count of 0 and must be closeable.
 		self._ensure_credit_rows()
-		if self.cash_counted:
+		if self.docstatus == 1 and self.cash_counted:
 			self._populate_from_shift()
 			self._ensure_credit_rows()
 			self.calculate_reconciliation()
-		self._drop_outdated_approval()
+		else:
+			self._clear_figures()
+		# The approval is for the difference of this count, and is given with Approve
+		# Difference after Submit, never written on the form.
+		self.approved_by = None
+		self.approval_datetime = None
 		self.set_status()
 
-	def _drop_outdated_approval(self):
-		"""The approval is for the difference the manager saw: a new count needs a new one. It is
-		given with Approve Difference only, never written on the form."""
-		if self.flags.approving_difference:
-			return
-		before = self.get_doc_before_save()
-		approver = before.approved_by if before else None
-		same = before and all(
-			flt(before.get(f), 2) == flt(self.get(f), 2) for f in ("difference", "credit_difference")
-		)
-		self.approved_by = approver if same else None
-		self.approval_datetime = before.approval_datetime if same else None
+	def _clear_figures(self):
+		for field in FIGURES:
+			self.set(field, 0)
+		for table in FIGURE_TABLES:
+			self.set(table, [])
 
 	def _ensure_credit_rows(self):
 		"""One Actual Non-Cash row per non-cash mode (card, wallet, …), entered separately.
 
 		Card and wallet settle into different bank accounts, so each mode is reconciled on
-		its own. Before the count only the profile's modes are listed (no amounts — the
-		close stays blind); after the count any other non-cash mode the shift took is added.
+		its own. The profile's modes are listed, and any other mode the shift took, by name
+		only: the close stays blind.
 		"""
 		modes = []
 		profile = self.pos_profile or (
@@ -68,7 +84,7 @@ class POSCashierShiftClosing(Document):
 				pluck="mode_of_payment",
 				order_by="idx",
 			)
-		modes += [row.mode_of_payment for row in self.get("payment_reconciliation") or []]
+		modes += self._modes_taken()
 
 		existing = {row.mode_of_payment for row in self.get("credit_counts") or []}
 		for mode in modes:
@@ -91,6 +107,29 @@ class POSCashierShiftClosing(Document):
 				)
 		if rows:
 			self.actual_credit = sum(flt(r.amount) for r in rows)
+
+	def _modes_taken(self):
+		opening = self.pos_cashier_shift and frappe.db.get_value(
+			"POS Cashier Shift", self.pos_cashier_shift, "pos_opening_shift"
+		)
+		if not opening:
+			return []
+		modes = frappe.db.sql(
+			"""
+			SELECT DISTINCT p.mode_of_payment
+			FROM `tabSales Invoice` si
+			INNER JOIN `tabSales Invoice Payment` p ON p.parent = si.name AND p.parenttype = 'Sales Invoice'
+			WHERE si.posa_pos_opening_shift = %s AND si.docstatus = 1 AND p.amount != 0
+			""",
+			opening,
+			pluck=True,
+		)
+		return modes + frappe.get_all(
+			"Payment Entry",
+			filters={"reference_no": opening, "docstatus": 1, "payment_type": "Receive"},
+			pluck="mode_of_payment",
+			distinct=True,
+		)
 
 	@staticmethod
 	def _is_cash_mode(mode):
@@ -221,17 +260,16 @@ class POSCashierShiftClosing(Document):
 		if is_cc:
 			self.difference_requires_approval = 0
 		else:
-			self.difference_requires_approval = 1 if (flt(self.difference) or flt(self.credit_difference)) else 0
+			self.difference_requires_approval = 1 if (flt(self.difference, 2) or flt(self.credit_difference, 2)) else 0
 
 	def set_status(self):
 		if self.docstatus == 2:
 			self.status = "Cancelled"
 		elif self.docstatus == 1:
-			self.status = "Closed"
+			pending = self.difference_requires_approval and not self.approved_by
+			self.status = "Difference Pending Approval" if pending else "Closed"
 		elif not self.cash_counted:
 			self.status = "Awaiting Count"
-		elif self.difference_requires_approval and not self.approved_by:
-			self.status = "Difference Pending Approval"
 		else:
 			self.status = "Counted"
 
@@ -241,12 +279,9 @@ class POSCashierShiftClosing(Document):
 		assert_not_own_shift(self.pos_cashier_shift)
 		if not self.cash_counted:
 			frappe.throw(_("Count the drawer and confirm 'Cash Counted' before closing the shift."))
-		if self.difference_requires_approval and not self.approved_by:
-			frappe.throw(
-				_("This shift has a cash/credit difference and needs Manager Approval before closing.")
-			)
-		if (flt(self.difference) or flt(self.credit_difference)) and not self.difference_reason:
-			frappe.throw(_("Please enter a Difference Reason."))
+		# A difference does not stop the submit: refusing it here would tell the counter that the
+		# count is wrong and let it be changed. It waits for its reason and approval, and the
+		# business day does not close before them.
 
 	def on_submit(self):
 		from ecs_posnext.api.business_day import log_pos_event
@@ -302,7 +337,7 @@ class POSCashierShiftClosing(Document):
 
 @frappe.whitelist()
 def approve_difference(pos_cashier_shift_closing, reason=None):
-	"""Manager approval for a cashier cash difference."""
+	"""Manager approval for the difference of a submitted closing, with its reason."""
 	from ecs_posnext.api.feature_access import require_feature
 
 	require_feature("cash_difference_approval")
@@ -310,13 +345,24 @@ def approve_difference(pos_cashier_shift_closing, reason=None):
 	from ecs_posnext.api.shift_owner import assert_not_own_shift
 
 	assert_not_own_shift(doc.pos_cashier_shift)
-	doc.flags.approving_difference = True
+	if doc.docstatus != 1:
+		frappe.throw(_("Submit the closing first. The difference is known only after that."))
+	if not doc.difference_requires_approval or doc.approved_by:
+		frappe.throw(_("There is no difference waiting for approval on this closing."))
+	reason = (reason or doc.difference_reason or "").strip()
+	if not reason:
+		frappe.throw(_("Please enter a Difference Reason."))
 	doc.approved_by = frappe.session.user
 	doc.approval_datetime = now_datetime()
-	if reason:
-		doc.difference_reason = reason
-	doc.flags.ignore_permissions = True
-	doc.save(ignore_permissions=True)
+	doc.difference_reason = reason
+	doc.set_status()
+	# `modified` is read as the time the shift was closed (collections after closing), so it stays
+	doc.db_set(
+		{f: doc.get(f) for f in ("approved_by", "approval_datetime", "difference_reason", "status")},
+		update_modified=False,
+	)
+	if doc.pos_business_day and frappe.db.get_value("POS Business Day", doc.pos_business_day, "status") != "Closed":
+		frappe.get_doc("POS Business Day", doc.pos_business_day).refresh_summary(save=True)
 
 	from ecs_posnext.api.business_day import log_pos_event
 
@@ -326,7 +372,7 @@ def approve_difference(pos_cashier_shift_closing, reason=None):
 		reference_name=doc.name,
 		pos_profile=doc.pos_profile,
 		pos_business_day=doc.pos_business_day,
-		new_value=doc.difference,
+		new_value=flt(doc.difference) or flt(doc.credit_difference),
 		reason=reason,
 	)
 	return doc.as_dict()

@@ -5,18 +5,31 @@ const DENOMS = ["cash_200_egp", "cash_100_egp", "cash_50_egp", "cash_20_egp", "c
 
 frappe.ui.form.on("POS Cashier Shift Closing", {
 	refresh(frm) {
-		// Blind close: keep the reconciliation collapsed until the drawer is counted.
-		// "Counted" is the explicit flag — a 0 drawer is still a valid count.
-		const counted = !!frm.doc.cash_counted;
-		frm.toggle_display("section_reveal", counted);
-		frm.toggle_display("section_reconciliation", counted);
-		// COD / Call Center collections are cash the drawer is expected to hold, so this
-		// breakdown is part of the reveal — showing it before the count would hand the
-		// supervisor a chunk of the expected figure.
-		frm.toggle_display("section_pos_payment_entries", counted);
-		frm.toggle_display("section_cash_withdrawals", counted && !!(frm.doc.cash_withdrawals || []).length);
+		// Blind close: the server sends no figure before Submit, so nothing of it is drawn either.
+		const submitted = frm.doc.docstatus > 0;
+		[
+			"section_cash_movement",
+			"section_reveal",
+			"section_reconciliation",
+			"section_pos_payment_entries",
+			"section_transactions",
+		].forEach((section) => frm.toggle_display(section, submitted));
+		frm.toggle_display("section_cash_withdrawals", submitted && !!(frm.doc.cash_withdrawals || []).length);
 
-		if (frm.doc.docstatus === 0 && frm.doc.difference_requires_approval && !frm.doc.approved_by) {
+		const pending = frm.doc.docstatus === 1 && frm.doc.difference_requires_approval && !frm.doc.approved_by;
+		if (!submitted) {
+			frm.set_intro(
+				__("Enter what you counted: cash by note, and the amount of each other payment method. Check it before Submit, because it cannot be changed after that. The result shows after Submit."),
+				"blue"
+			);
+		} else if (pending) {
+			frm.set_intro(
+				__("The count differs from the system. The difference needs a reason and an approval before the business day can be closed."),
+				"orange"
+			);
+		}
+
+		if (pending) {
 			// Who may approve is set in POS Feature Access (Cash Difference Approval)
 			frappe.xcall("ecs_posnext.api.feature_access.get_feature_access").then((features) => {
 				if (!features.cash_difference_approval) return;
