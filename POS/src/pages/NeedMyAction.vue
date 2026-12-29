@@ -796,6 +796,7 @@ import { useToast } from "@/composables/useToast"
 import EmployeePicker from "@/components/common/EmployeePicker.vue"
 import PaymentDialog from "@/components/sale/PaymentDialog.vue"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
+import { getSalesPrintFormat } from "@/utils/printFormats"
 import ReturnInvoiceDialog from "@/components/sale/ReturnInvoiceDialog.vue"
 import { call } from "@/utils/apiWrapper"
 import { __ } from "@/utils/translation"
@@ -1666,7 +1667,7 @@ const handleAdditionalDiscountUpdate = (discountAmount) => {
 const handlePrintInvoice = async (invoiceData) => {
 	try {
 		if (posSettingsStore.silentPrint) {
-			await printWithSilentFallback(invoiceData)
+			await printWithSilentFallback(invoiceData, getSalesPrintFormat())
 			return
 		}
 		await printInvoiceByName(invoiceData.name)

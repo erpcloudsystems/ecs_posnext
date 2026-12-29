@@ -34,6 +34,19 @@ from frappe.query_builder.functions import Coalesce
 from ecs_posnext.api.constants import POS_SETTINGS_FIELDS, DEFAULT_POS_SETTINGS
 
 
+def _receipt_format():
+	"""The customer receipt for a user with no open shift (Dispatcher, All Orders...): the one of
+	a POS Profile of theirs, or of any profile in use."""
+	profiles = frappe.get_all(
+		"POS Profile",
+		filters={"disabled": 0, "print_format": ["is", "set"]},
+		fields=["name", "print_format"],
+		order_by="name",
+	)
+	mine = frappe.get_all("POS Profile User", filters={"user": frappe.session.user}, pluck="parent")
+	return next((p.print_format for p in sorted(profiles, key=lambda p: p.name not in mine)), None)
+
+
 @frappe.whitelist()
 def get_initial_data():
 	"""
@@ -67,6 +80,7 @@ def get_initial_data():
 		"precision": _get_precision_settings(),
 		"user_roles": frappe.get_roles(frappe.session.user),
 		"features": {**features_for_user(), "drawer_withdraw": can_withdraw()},
+		"receipt_format": _receipt_format(),
 		"shift": None,
 		"pos_profile": None,
 		"pos_settings": None,

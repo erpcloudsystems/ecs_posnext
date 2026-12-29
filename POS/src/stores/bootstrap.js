@@ -114,6 +114,13 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 	}
 
 	/**
+	 * The customer receipt in use, known even without an open shift
+	 */
+	function getReceiptFormat() {
+		return data.value?.receipt_format || null
+	}
+
+	/**
 	 * Get preloaded POS settings or null if not available
 	 */
 	function getPreloadedPOSSettings() {
@@ -190,6 +197,7 @@ export const useBootstrapStore = defineStore("bootstrap", () => {
 		getPreloadedLocale,
 		getPreloadedShift,
 		getPreloadedPOSProfile,
+		getReceiptFormat,
 		getPreloadedPOSSettings,
 		getPreloadedPaymentMethods,
 		getPreloadedPrecision,
