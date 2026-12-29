@@ -225,7 +225,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Count the physical drawer and enter the notes/coins, then the actual amount of each card / wallet payment method. Expected figures are revealed only after you save.",
+   "description": "Count the physical drawer and enter the notes/coins, then the actual amount of each card / wallet payment method. Expected figures are revealed only after you submit.",
    "fieldname": "section_count",
    "fieldtype": "Section Break",
    "label": "Blind Cash Count (EGP)"
@@ -465,7 +465,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-29 11:45:00.000000",
+ "modified": "2026-12-29 14:20:00.000000",
  "modified_by": "Administrator",
  "module": "POS Next",
  "name": "POS Cashier Shift Closing",

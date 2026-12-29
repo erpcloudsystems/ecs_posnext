@@ -305,20 +305,27 @@ def log_shift_redirect(doc, method=None):
 	)
 
 
-def _cod_returned_amount(invoice_name):
-	"""Amount reversed via submitted return(s) against a Call Center / COD invoice.
+def _cod_returned_amount(invoice_name, collected_at):
+	"""Collected money handed back by returns made after the collection.
 
-	Return invoices carry a negative grand_total, so summing -grand_total gives the
-	positive amount handed back to the customer.
+	A return made before it had already lowered what the driver collected, so the whole
+	collection is in the drawer. A return that records its own refund is counted with the
+	refunds of the shift that paid it. Taking either off the collection too made a shift
+	read an overage equal to the return.
 	"""
 	return flt(
 		frappe.db.sql(
 			"""
-			select ifnull(sum(-grand_total), 0)
-			from `tabSales Invoice`
-			where return_against = %s and docstatus = 1 and is_return = 1
+			select ifnull(sum(-si.grand_total), 0)
+			from `tabSales Invoice` si
+			where si.return_against = %s and si.docstatus = 1 and si.is_return = 1
+			  and si.creation > %s
+			  and not exists (
+				select 1 from `tabSales Invoice Payment` sip
+				where sip.parent = si.name and sip.parenttype = 'Sales Invoice' and sip.amount != 0
+			  )
 			""",
-			invoice_name,
+			(invoice_name, collected_at),
 		)[0][0]
 	)
 
@@ -410,8 +417,9 @@ def compute_cash_figures(opening_shift_name):
 				filters={"parent": py.name, "reference_doctype": "Sales Invoice"},
 				fields=["reference_name", "allocated_amount"],
 			)
+			collected_at = frappe.db.get_value("Payment Entry", py.name, "creation")
 			amount -= sum(
-				min(flt(r.allocated_amount), _cod_returned_amount(r.reference_name)) for r in refs
+				min(flt(r.allocated_amount), _cod_returned_amount(r.reference_name, collected_at)) for r in refs
 			)
 		payments[py.mode_of_payment] = flt(payments.get(py.mode_of_payment, 0)) + amount
 		if _is_cash_mode(py.mode_of_payment):
