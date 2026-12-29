@@ -537,9 +537,13 @@ export const usePOSCartStore = defineStore("posCart", () => {
 		resumedInvoicePosProfile.value = invoice.pos_profile || null
 		deliveryNote.value = invoice.custom_delivery_note || ""
 
-		// Restore address if available (this will trigger setDeliveryCharge, which we intercept for supplements)
+		// Restore address if available (this will trigger setDeliveryCharge, which we intercept for supplements).
+		// The server puts the customer's address on Pickup orders too: those never pay the zone's fee.
 		if (invoice.customer_address) {
-			await setCustomerAddress(invoice.customer_address, invoice.territory)
+			await setCustomerAddress(
+				invoice.customer_address,
+				orderType.value === "Delivery" ? invoice.territory : null,
+			)
 		}
 	}
 
