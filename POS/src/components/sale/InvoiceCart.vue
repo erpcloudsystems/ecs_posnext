@@ -830,6 +830,7 @@
 								width="48"
 								height="48"
 								decoding="async"
+								@error="(e) => (e.target.style.display = 'none')"
 								class="w-full h-full object-cover"
 							/>
 							<svg
@@ -1666,6 +1667,21 @@ function onZoneBlur() {
 }
 
 watch(isCallCenterInvoice, loadCallCenterData, { immediate: true })
+
+// An addition or a reopened order brings only the name of its branch. Without the branch's warehouse the
+// items show the stock of the Call Center, which is always zero.
+watch(
+	[() => cartStore.selectedBranch, branches],
+	async ([name]) => {
+		if (!isCallCenterInvoice.value || !name) return
+		const branch = branches.value.find((b) => b.name === name)
+		if (!branch?.warehouse || branch.warehouse === cartStore.selectedBranchWarehouse) return
+		// The order keeps its own price list
+		cartStore.setBranch(name, branch.warehouse, branch.pos_profile, cartStore.selectedBranchPriceList)
+		await itemSearchStore.loadAllItems(props.posProfile, true)
+	},
+	{ immediate: true },
+)
 
 // Sync selectedTerritory from store (covers resume + address select)
 watch(
