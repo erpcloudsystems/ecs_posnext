@@ -986,7 +986,14 @@ def upgrade_ticket_subscription(
             "rate": rate,
         },
     )
+    # Same kid on the new ticket: the subscription copies name and photo from this row.
+    if ticket.child_name or ticket.image:
+        subscription.append(
+            "childern_customer", {"child_name": ticket.child_name, "image": ticket.image}
+        )
     subscription.flags.ignore_permissions = True
+    # ecs_vim_communication sends the upgrade WhatsApp instead of the activation one
+    subscription.flags.upgraded_from_ticket = ticket.name
     # Billed at the till below — don't also raise the online Paymob invoice.
     if pos_profile:
         subscription.flags.skip_invoice_creation = True
