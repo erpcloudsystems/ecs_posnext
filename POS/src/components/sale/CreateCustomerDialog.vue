@@ -1,5 +1,5 @@
 <template>
-	<Dialog v-model="show" :options="{ size: '5xl' }">
+	<Dialog v-model="show" :options="{ title: __('Create Customer'), size: '5xl' }">
 		<template #body-content>
 			<div class="flex flex-col gap-6 -mt-4">
 				<!-- Header with Icon (Mockup Style) -->
@@ -10,9 +10,6 @@
 						</svg>
 					</div>
 					<div class="flex-1 text-start">
-						<h3 class="text-xl font-bold text-gray-900 leading-tight">
-							{{ __("Create Customer") }}
-						</h3>
 						<p class="text-sm text-gray-500 mt-1">
 							{{ __("Keep customer records sharp while staying on the sale.") }}
 						</p>

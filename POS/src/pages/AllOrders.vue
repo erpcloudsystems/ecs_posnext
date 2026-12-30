@@ -470,10 +470,10 @@
 													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a5 5 0 015 5v2m-8-7l-4-4m0 0l4-4m-4 4h4" />
 												</svg>
 											</button>
-											<!-- Cancel/Delete -->
-											<button @click="deleteOrder(order)" class="p-1 text-gray-700 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" :title="__('Cancel')">
+											<!-- Return: a credit note on the open shift, after the manager password. It cancels nothing -->
+											<button @click="deleteOrder(order)" class="p-1 text-gray-700 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" :title="__('Return')">
 												<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+													<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 15v-1a4 4 0 00-4-4H8m0 0l3 3m-3-3l3-3m9 14V5a2 2 0 00-2-2H6a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z" />
 												</svg>
 											</button>
 										</div>
@@ -2304,7 +2304,7 @@ const changePayNeedsReceipt = computed(() => {
 })
 
 function startChangePayment(order) {
-	// Same manager password dialog as Cancel; on success openChangePayment() runs.
+	// Same manager password dialog as Return; on success openChangePayment() runs.
 	deleteOrder(order)
 	passwordPurpose.value = "change"
 }
