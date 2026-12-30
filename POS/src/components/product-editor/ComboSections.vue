@@ -194,6 +194,7 @@ async function replace(section, option) {
 	emit("items", [item])
 	// 125 grams of potatoes must not become 125 bottles: a quantity above one is asked about
 	const qty = await keptQuantity(option.qty, item.item_name)
+	if (qty === null) return
 	const { has_variants, variants, expanded, item_code, item_name } = await asOption(item)
 	Object.assign(option, { has_variants, variants, expanded, item_code, item_name, qty })
 }

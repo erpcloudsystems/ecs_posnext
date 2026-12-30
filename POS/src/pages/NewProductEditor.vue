@@ -919,6 +919,7 @@ async function replaceRow(row, kind) {
 	learn([item])
 	const old = row.item_code
 	const qty = (row.uom || "") === (item.uom || "") ? row.qty : await keptQuantity(row.qty, item.item_name)
+	if (qty === null) return null
 	Object.assign(row, { item_code: item.item_code, item_name: item.item_name, description: item.item_name, uom: item.uom || "", qty })
 	return { old, item }
 }

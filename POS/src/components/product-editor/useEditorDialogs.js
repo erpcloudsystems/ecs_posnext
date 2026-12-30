@@ -24,15 +24,15 @@ export function ask({ title, text = "", choices }) {
 	return new Promise((done) => Object.assign(question, { show: true, title, text, choices, done }))
 }
 
-/** The quantity of an item put in place of another one. Above one it may only suit the old item. */
+/** The quantity of an item put in place of another one, or null when the user cancels. Above one it
+ *  may only suit the old item. */
 export async function keptQuantity(qty, name) {
 	if (!(Number(qty) > 1)) return qty
-	const answered = await ask({
+	return ask({
 		title: __("How many of {0}?", [name]),
 		text: __("The old item had a quantity of {0}. Keep it only when it is right for the new item too.", [String(qty)]),
 		choices: [{ value: 1, label: __("Start from 1") }, { value: qty, label: __("Keep {0}", [String(qty)]) }],
 	})
-	return answered || 1
 }
 
 export const finishPicker = (items) => finish(picker, items)
