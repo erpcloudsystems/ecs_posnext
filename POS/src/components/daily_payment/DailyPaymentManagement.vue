@@ -296,6 +296,7 @@ import { useFormatters } from "@/composables/useFormatters"
 import { useToast } from "@/composables/useToast"
 import { logger } from "@/utils/logger"
 import DailyPaymentForm from "@/components/daily_payment/DailyPaymentForm.vue"
+import { formatCurrency } from "@/utils/currency"
 import { serverToday } from "@/utils/serverTime"
 
 const log = logger.create("DailyPaymentManagement")
@@ -339,12 +340,7 @@ const branchBalanceDisplay = computed(() => {
 	if (loadingBranchBalance.value) {
 		return __("Loading...")
 	}
-	return new Intl.NumberFormat(undefined, {
-		style: "currency",
-		currency: branchBalance.value.currency || "USD",
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 2,
-	}).format(Number(branchBalance.value.balance || 0))
+	return formatCurrency(Number(branchBalance.value.balance || 0), branchBalance.value.currency || "EGP")
 })
 
 watch(

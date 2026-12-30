@@ -3,6 +3,7 @@ import { translationVersion } from "../utils/translation"
 import { call } from "../utils/apiWrapper"
 import { offlineState } from "../utils/offline/offlineState"
 import { logger } from "../utils/logger"
+import { setCurrencyLanguage } from "../utils/currency"
 import { useBootstrapStore } from "../stores/bootstrap"
 
 const log = logger.create("Locale")
@@ -187,6 +188,7 @@ export function useLocale() {
 
 		// Update reactive refs
 		currentLocale.value = newLocale
+		setCurrencyLanguage(newLocale)
 		currentDir.value = config.dir
 
 		// Update document attributes
@@ -232,6 +234,7 @@ export function useLocale() {
 		if (!config) return
 
 		currentLocale.value = locale
+		setCurrencyLanguage(locale)
 		currentDir.value = config.dir
 
 		// Set document attributes

@@ -40,7 +40,10 @@
             <p class="text-gray-400 text-sm">{{ selectedBranch }}</p>
           </div>
         </div>
-        <span class="text-gray-500 text-sm">{{ orders.length }} order(s)</span>
+        <div class="flex items-center gap-3">
+          <AlertVolume dark />
+          <span class="text-gray-500 text-sm">{{ orders.length }} order(s)</span>
+        </div>
       </div>
 
       <div v-if="orders.length === 0" class="flex flex-col items-center justify-center h-96 text-gray-500">
@@ -196,6 +199,8 @@
 </template>
 
 <script setup>
+import AlertVolume from "@/components/common/AlertVolume.vue"
+import { playTones } from "@/utils/alertSound"
 import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
@@ -249,30 +254,7 @@ function formatTime(dt) {
 }
 
 // ── Sound ────────────────────────────────────────────────────────────
-let _audioCtx = null
-function _sharedAudioCtx() {
-  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)()
-  if (_audioCtx.state === "suspended") _audioCtx.resume()
-  return _audioCtx
-}
-// Browsers only allow sound after a click or key press on the page: unlock on the first one
-;["pointerdown", "keydown"].forEach((ev) => window.addEventListener(ev, () => { try { _sharedAudioCtx() } catch (_) {} }))
-
-function _playNotes(notes) {
-  try {
-    const ctx = _sharedAudioCtx()
-    notes.forEach(({ freq, start, dur, vol = 0.5 }) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.connect(gain); gain.connect(ctx.destination)
-      osc.type = "sine"; osc.frequency.value = freq
-      gain.gain.setValueAtTime(vol, ctx.currentTime + start)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
-      osc.start(ctx.currentTime + start)
-      osc.stop(ctx.currentTime + start + dur + 0.05)
-    })
-  } catch (_) {}
-}
+const _playNotes = playTones
 
 function playColorSound(level) {
   _playNotes(

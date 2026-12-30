@@ -28,6 +28,7 @@
 				{{ __("Live") }}
 			</span>
 			<div class="flex-1"></div>
+			<AlertVolume />
 			<!-- Order Number Limit settings (System Manager only) -->
 			<button
 				v-if="isSystemManager"
@@ -685,8 +686,9 @@
 							<input
 								ref="passwordInputRef"
 								v-model="passwordInput"
-								type="password"
-								autocomplete="new-password"
+								type="text"
+								data-secret
+								autocomplete="off"
 								:placeholder="__('Enter Password or Scan Barcode')"
 								class="w-full ps-10 pe-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
 								@keyup.enter="confirmDelete"
@@ -1105,6 +1107,7 @@
 </template>
 
 <script setup>
+import AlertVolume from "@/components/common/AlertVolume.vue"
 import EmployeePicker from "@/components/common/EmployeePicker.vue"
 import InvoiceDetailDialog from "@/components/invoices/InvoiceDetailDialog.vue"
 import { amountDue, grossTotal, returnedQty, returnedTotal } from "@/utils/orderSummary"

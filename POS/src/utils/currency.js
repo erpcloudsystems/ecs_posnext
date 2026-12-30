@@ -7,6 +7,8 @@
  * - Commercial Rounding: Rounds .5 away from zero
  */
 
+import { ref } from "vue"
+
 // =============================================================================
 // Settings (initialized from bootstrap)
 // =============================================================================
@@ -49,15 +51,28 @@ const SYMBOLS = {
 	JPY: "¥",
 	CNY: "¥",
 	INR: "₹",
-	EGP: "E£",
+	EGP: "L.E",
 	SAR: "\u00EA",
 	AED: "د.إ",
 }
+
+/** Symbols written in the language of the screen. In Arabic the symbol comes after the number. */
+const ARABIC_SYMBOLS = { EGP: "ج.م" }
+
+const _language = ref("en")
+
+/** The language of the screen: amounts on it are drawn again when it changes. */
+export function setCurrencyLanguage(language) {
+	_language.value = language || "en"
+}
+
+const arabicSymbol = (currency) => (_language.value === "ar" ? ARABIC_SYMBOLS[currency] : undefined)
 
 const _symbolCache = new Map()
 
 function getSymbol(currency) {
 	if (!currency) return SYMBOLS[DEFAULT_CURRENCY]
+	if (arabicSymbol(currency)) return arabicSymbol(currency)
 	if (SYMBOLS[currency]) return SYMBOLS[currency]
 	if (_symbolCache.has(currency)) return _symbolCache.get(currency)
 
@@ -102,7 +117,10 @@ function getFormatter(precision, locale = DEFAULT_LOCALE) {
 export function formatCurrency(value, currency = DEFAULT_CURRENCY, locale = DEFAULT_LOCALE) {
 	if (typeof value !== "number" || Number.isNaN(value)) return ""
 	const abs = Math.abs(value)
-	const formatted = `${getSymbol(currency)} ${getFormatter(settings.currency, locale).format(abs)}`
+	const number = getFormatter(settings.currency, locale).format(abs)
+	// The left-to-right mark keeps the minus sign in front of the number in an Arabic line
+	if (arabicSymbol(currency)) return `\u200E${value < 0 ? "-" : ""}${number} ${arabicSymbol(currency)}`
+	const formatted = `${getSymbol(currency)} ${number}`
 	return value < 0 ? `-${formatted}` : formatted
 }
 

@@ -226,6 +226,8 @@
 						></span>
 					</div>
 
+					<div class="hidden md:block"><AlertVolume /></div>
+
 					<!-- Refresh -->
 					<ActionButton
 						:icon="refreshIcon"
@@ -275,6 +277,7 @@
 import ActionButton from "@/components/common/ActionButton.vue"
 import StatusBadge from "@/components/common/StatusBadge.vue"
 import UserMenu from "@/components/common/UserMenu.vue"
+import AlertVolume from "@/components/common/AlertVolume.vue"
 import LanguageSwitcher from "@/components/common/LanguageSwitcher.vue"
 import { DEFAULT_LOCALE } from "@/utils/currency"
 import { ref } from "vue"

@@ -328,7 +328,7 @@
 						</svg>
 					</div>
 					<!-- Group Name -->
-					<span class="text-[11px] sm:text-xs font-semibold text-gray-800 text-center leading-tight">{{ groupLabel(group) }}</span>
+					<span class="text-[13px] sm:text-base font-bold text-gray-900 text-center leading-snug">{{ groupLabel(group) }}</span>
 					<!-- is_group indicator (has children) -->
 					<span v-if="group.is_group" class="mt-1 inline-flex items-center gap-0.5 text-[8px] sm:text-[9px] text-indigo-500 font-medium">
 						<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -485,11 +485,11 @@
 
 						<!-- Item Details -->
 						<div class="min-w-0">
-							<h3 class="text-[11px] sm:text-sm font-semibold text-gray-900 line-clamp-2 mb-0.5 leading-tight" :title="item.item_name">
+							<h3 class="text-[13px] sm:text-[17px] font-bold text-gray-900 line-clamp-2 mb-1 leading-snug" :title="item.item_name">
 								{{ item.item_name }}
 							</h3>
-							<p class="text-[11px] sm:text-xs text-gray-500 leading-tight truncate">
-									<span class="font-semibold text-blue-600">{{ formatCurrency(item.rate || item.price_list_rate || 0) }}</span>
+							<p class="text-xs sm:text-[15px] text-gray-500 leading-tight truncate">
+									<span class="font-bold text-blue-600">{{ formatCurrency(item.rate || item.price_list_rate || 0) }}</span>
 									<span class="text-gray-400">/ {{ item.uom || item.stock_uom || __('Nos', null, 'UOM') }}</span>
 							</p>
 
@@ -655,7 +655,7 @@
 								</div>
 							</td>
 							<td class="px-2 sm:px-3 py-2 max-w-[120px] sm:max-w-[180px] md:max-w-[200px]">
-								<div class="text-xs sm:text-sm font-medium text-gray-900 truncate" :title="item.item_name">
+								<div class="text-[13px] sm:text-[17px] font-bold text-gray-900 truncate" :title="item.item_name">
 									{{ item.item_name }}
 								</div>
 							</td>

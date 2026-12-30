@@ -28,12 +28,15 @@
 					</div>
 				</div>
 			</div>
+			<div class="flex items-center gap-2">
+			<AlertVolume dark />
 			<button @click="refresh" :disabled="loading" class="flex items-center gap-2 px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
 				<svg :class="['w-4 h-4', loading ? 'animate-spin' : '']" fill="none" viewBox="0 0 24 24">
 					<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
 				</svg>
 				{{ __('Refresh') }}
 			</button>
+			</div>
 		</header>
 
 		<!-- No shift placeholder -->
@@ -621,6 +624,8 @@
 </template>
 
 <script setup>
+import AlertVolume from "@/components/common/AlertVolume.vue"
+import { playNewOrderTones } from "@/utils/alertSound"
 import { getSalesPrintFormat } from "@/utils/printFormats"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
@@ -1046,19 +1051,7 @@ function statusBadge(status) {
 	return `text-xs rounded-full px-2 py-0.5 font-bold ${map[status] || "bg-gray-700 text-gray-400"}`
 }
 
-function playNewOrderSound() {
-	try {
-		const ctx = new (window.AudioContext || window.webkitAudioContext)()
-		;[{ freq: 880, start: 0, dur: 0.12 }, { freq: 1100, start: 0.13, dur: 0.12 }, { freq: 1320, start: 0.26, dur: 0.2 }].forEach(({ freq, start, dur }) => {
-			const osc = ctx.createOscillator(), gain = ctx.createGain()
-			osc.connect(gain); gain.connect(ctx.destination)
-			osc.type = "sine"; osc.frequency.value = freq
-			gain.gain.setValueAtTime(0.4, ctx.currentTime + start)
-			gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
-			osc.start(ctx.currentTime + start); osc.stop(ctx.currentTime + start + dur + 0.05)
-		})
-	} catch {}
-}
+const playNewOrderSound = playNewOrderTones
 
 let prevOrderCount = -1
 watch(orders, (newOrders) => {

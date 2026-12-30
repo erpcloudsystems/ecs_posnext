@@ -354,6 +354,7 @@
 import { ref, computed, watch, onMounted } from "vue"
 import { call } from "@/utils/apiWrapper"
 import { useToast } from "@/composables/useToast"
+import { formatCurrency as formatCurrencyUtil } from "@/utils/currency"
 import { parseServerTime, serverToday } from "@/utils/serverTime"
 
 const props = defineProps({
@@ -450,11 +451,7 @@ const profileBadgeClass = computed(() => {
 
 function formatCurrency(amount) {
 	if (!amount) return "0"
-	return new Intl.NumberFormat(undefined, {
-		style: "currency",
-		currency: props.currency || "EGP",
-		minimumFractionDigits: 2
-	}).format(amount)
+	return formatCurrencyUtil(Number(amount), props.currency || "EGP")
 }
 
 async function loadProfile() {

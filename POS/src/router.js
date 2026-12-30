@@ -4,11 +4,14 @@ import { useBootstrapStore } from "@/stores/bootstrap"
 import { createRouter, createWebHistory } from "vue-router"
 import { session } from "./data/session"
 
+// `alerts`: the screens the Call Center works on. The Need My Action alert shows and
+// sounds only there. Need My Action itself has a sound and a message of its own.
 const routes = [
 	{
 		path: "/",
 		name: "POSSale",
 		component: () => import("@/pages/POSSale.vue"),
+		meta: { alerts: true },
 	},
 	{
 		name: "Login",
@@ -30,6 +33,7 @@ const routes = [
 		name: "AllOrders",
 		path: "/all-orders",
 		component: () => import("@/pages/AllOrders.vue"),
+		meta: { alerts: true },
 	},
 	{
 		name: "CompleteOrders",
@@ -52,6 +56,7 @@ const routes = [
 		name: "Complaints",
 		path: "/complaints",
 		component: () => import("@/pages/Complaints.vue"),
+		meta: { alerts: true },
 	},
 	{
 		name: "Dispatcher",

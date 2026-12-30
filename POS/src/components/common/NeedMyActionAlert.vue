@@ -1,9 +1,13 @@
+<!-- An open dialog switches the pointer off outside itself, and a click there closes it: the alert
+     stays clickable above it and keeps its own clicks to itself. -->
 <template>
   <Teleport to="body">
   <div
-    v-if="alert"
-    class="fixed top-24 left-1/2 z-[2147483000] w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border-2 border-red-500 bg-white shadow-2xl"
+    v-if="alert && route.meta.alerts"
+    class="pointer-events-auto fixed top-24 left-1/2 z-[2147483000] w-[min(92vw,560px)] -translate-x-1/2 rounded-xl border-2 border-red-500 bg-white shadow-2xl"
     role="alert"
+    @pointerdown.stop
+    @focusin.stop
   >
     <div class="flex items-start gap-3 p-4">
       <div class="mt-1.5 h-3 w-3 shrink-0 animate-pulse rounded-full bg-red-500"></div>
@@ -31,12 +35,18 @@
 </template>
 
 <script setup>
-import { computed } from "vue"
-import { useRouter } from "vue-router"
+import { computed, watch } from "vue"
+import { useRoute, useRouter } from "vue-router"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
 
+const route = useRoute()
 const router = useRouter()
-const { actionAlert: alert, dismissActionAlert } = useRealtimeOrders()
+const { actionAlert: alert, dismissActionAlert, playNewOrderSound } = useRealtimeOrders()
+
+// One that comes while another screen is open waits, silent, until the user is back on one of these
+watch(() => alert.value?.at, (at) => {
+  if (at && route.meta.alerts) playNewOrderSound()
+})
 
 const title = computed(() => {
   const kind = alert.value?.kind

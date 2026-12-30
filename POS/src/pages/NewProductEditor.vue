@@ -458,7 +458,7 @@
 						</select>
 						<div class="flex items-center gap-1 w-28">
 							<input v-model.number="p.price" type="number" min="0" class="form-input !py-2 text-xs text-center font-bold text-blue-600" dir="ltr"/>
-							<span class="text-[9px] text-gray-400 font-bold">EGP</span>
+							<span class="text-[9px] text-gray-400 font-bold">{{ getCurrencySymbol("EGP") }}</span>
 						</div>
 						<button @click="removeVariantPriceRow(idx)" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
 					</div>
@@ -590,7 +590,8 @@ import EditorDialogs from "@/components/product-editor/EditorDialogs.vue"
 import ItemName from "@/components/product-editor/ItemName.vue"
 import ItemRows from "@/components/product-editor/ItemRows.vue"
 import ToolButton from "@/components/product-editor/ToolButton.vue"
-import { ask, pickItems } from "@/components/product-editor/useEditorDialogs"
+import { ask, keptQuantity, pickItems } from "@/components/product-editor/useEditorDialogs"
+import { getCurrencySymbol } from "@/utils/currency"
 import { useLocale } from "@/composables/useLocale"
 import { extraPriceText, extraPrices, toRows } from "@/utils/comboSections"
 import { listChanges } from "@/utils/itemChanges"
@@ -910,14 +911,15 @@ async function addRows(rows, kind, title) {
 async function replaceRow(row, kind) {
 	const [item] = await pickItems({
 		title: __("Replace: {0}", [nameOf(row.item_code)]),
-		hint: __("The quantity stays as it is. Check it when the new item has another unit."),
+		hint: __("The quantity stays as it is when the new item has the same unit."),
 		kinds: [kind, "all"],
 		taken: [row.item_code, product.item_code].filter(Boolean),
 	})
 	if (!item) return null
 	learn([item])
 	const old = row.item_code
-	Object.assign(row, { item_code: item.item_code, item_name: item.item_name, description: item.item_name, uom: item.uom || "" })
+	const qty = (row.uom || "") === (item.uom || "") ? row.qty : await keptQuantity(row.qty, item.item_name)
+	Object.assign(row, { item_code: item.item_code, item_name: item.item_name, description: item.item_name, uom: item.uom || "", qty })
 	return { old, item }
 }
 

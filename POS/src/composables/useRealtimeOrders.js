@@ -14,6 +14,7 @@ import { ref, readonly } from "vue"
 import { isForThisDevice } from "@/composables/useBranchScope"
 import { call } from "@/utils/apiWrapper"
 import { useBootstrapStore } from "@/stores/bootstrap"
+import { playNewOrderTones } from "@/utils/alertSound"
 
 const EVENT_NAME = "pos_order_changed"
 
@@ -25,42 +26,10 @@ const pendingCount = ref(0)
 const changeHandlers = new Set()
 
 let retryTimer = null
-let audioCtx = null
 
 // ── Audio ────────────────────────────────────────────────────────────────────
 
-function getAudioContext() {
-	if (!audioCtx) {
-		audioCtx = new (window.AudioContext || window.webkitAudioContext)()
-	}
-	return audioCtx
-}
-
-export function playNewOrderSound() {
-	try {
-		const ctx = getAudioContext()
-		const tones = [
-			{ freq: 880, start: 0, duration: 0.18 },
-			{ freq: 1100, start: 0.22, duration: 0.22 },
-		]
-		tones.forEach(({ freq, start, duration }) => {
-			const osc = ctx.createOscillator()
-			const gain = ctx.createGain()
-			osc.connect(gain)
-			gain.connect(ctx.destination)
-			osc.type = "sine"
-			osc.frequency.value = freq
-			const t = ctx.currentTime + start
-			gain.gain.setValueAtTime(0, t)
-			gain.gain.linearRampToValueAtTime(0.35, t + 0.02)
-			gain.gain.exponentialRampToValueAtTime(0.001, t + duration)
-			osc.start(t)
-			osc.stop(t + duration)
-		})
-	} catch {
-		// AudioContext may be blocked before first user gesture — silently ignore
-	}
-}
+export const playNewOrderSound = playNewOrderTones
 
 // ── Pending count ────────────────────────────────────────────────────────────
 
@@ -89,7 +58,6 @@ function detectNewPending(items) {
 function notifyFromPoll(fresh) {
 	if (!useBootstrapStore().hasFeature("need_my_action")) return
 	fresh.forEach((item) => alertedKeys.add(keyOf(item)))
-	playNewOrderSound()
 	actionAlert.value = {
 		kind: fresh[0].kind,
 		fromList: true,
@@ -129,11 +97,7 @@ function dismissActionAlert() {
 	actionAlert.value = null
 }
 
-function unlockAudio() {
-	try { getAudioContext().resume() } catch { /* ignore */ }
-}
-
-/** Sound + a message that stays until dismissed. Returns true when it handled the event. */
+/** A message that stays until dismissed; the alert plays its sound where it shows. Returns true when it handled the event. */
 function notifyNeedMyAction(data) {
 	const action = data?.action
 	if (!ACTION_EVENTS.includes(action)) return false
@@ -145,7 +109,6 @@ function notifyNeedMyAction(data) {
 		if (action === "create" && alertedKeys.has(key)) return true
 		alertedKeys.add(key)
 	}
-	playNewOrderSound()
 	actionAlert.value = {
 		kind: action === "create" ? "order" : action,
 		fromList: action === "create",
@@ -198,7 +161,6 @@ function startListening() {
 		window.frappe.realtime.on(event, refreshPendingCount)
 	}
 	isListening.value = true
-	document.addEventListener("click", unlockAudio, { once: true })
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────

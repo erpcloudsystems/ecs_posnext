@@ -21,6 +21,7 @@
 				<span class="text-sm text-gray-500 mr-2" v-if="filteredOrders.length">
 					{{ __("{0} Pending Orders", { 0: String(filteredOrders.length) }) }}
 				</span>
+				<AlertVolume />
 				<button
 					@click="fetchOrders"
 					:disabled="loading"
@@ -563,8 +564,9 @@
 						<input
 							:ref="el => passwordInputRef = el"
 							v-model="passwordInput"
-							type="password"
-							autocomplete="new-password"
+							type="text"
+							data-secret
+							autocomplete="off"
 							:placeholder="__('Enter Password')"
 							class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
 							@keyup.enter="confirmDelete"
@@ -768,7 +770,7 @@
 				<h3 class="text-lg font-bold text-gray-900 mb-1">{{ __("Manager Password") }}</h3>
 				<p class="text-sm text-gray-600 mb-4">{{ __("Enter the manager password to approve this return.") }}</p>
 				<p v-if="pendingBranchApproval" class="text-xs text-gray-500 mb-3">⛔ {{ pendingBranchApproval.custom_number_order || pendingBranchApproval.sales_invoice }}<span v-if="pendingBranchApproval.branch"> — {{ pendingBranchApproval.branch }}</span></p>
-				<input v-model="branchPwd" type="password" autocomplete="new-password" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 outline-none" @keyup.enter="confirmBranchApprovalPwd" />
+				<input v-model="branchPwd" type="text" data-secret autocomplete="off" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 outline-none" @keyup.enter="confirmBranchApprovalPwd" />
 				<p v-if="branchPwdError" class="mt-2 text-sm text-red-600">{{ branchPwdError }}</p>
 				<div class="flex gap-3 mt-4">
 					<button @click="showBranchPwd = false; pendingBranchApproval = null" class="flex-1 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200">{{ __("Cancel") }}</button>
@@ -806,6 +808,8 @@ import {
 } from "@/utils/printInvoice"
 import { parseError } from "@/utils/errorHandler"
 import { useRealtimeOrders } from "@/composables/useRealtimeOrders"
+import AlertVolume from "@/components/common/AlertVolume.vue"
+import { formatCurrency } from "@/utils/currency"
 import { parseServerTime, serverNow, serverToday } from "@/utils/serverTime"
 
 const router = useRouter()
@@ -1792,10 +1796,7 @@ const getOrderTypeClass = (type) => {
 }
 
 const formatNumber = (val) => {
-	return new Intl.NumberFormat(undefined, {
-		style: "currency",
-		currency: "EGP",
-	}).format(val)
+	return formatCurrency(Number(val) || 0, "EGP")
 }
 
 const formatDateTime = (val) => {
@@ -1837,38 +1838,26 @@ const pendingCount = computed(
 		(mayApprove.value.return ? returnRequests.value.length : 0),
 )
 
-function playNewActionSound() {
-	try {
-		const ctx = new (window.AudioContext || window.webkitAudioContext)()
-		;[{ freq: 880, start: 0, dur: 0.12 }, { freq: 1100, start: 0.13, dur: 0.12 }, { freq: 1320, start: 0.26, dur: 0.2 }].forEach(({ freq, start, dur }) => {
-			const osc = ctx.createOscillator(), gain = ctx.createGain()
-			osc.connect(gain); gain.connect(ctx.destination)
-			osc.type = "sine"; osc.frequency.value = freq
-			gain.gain.setValueAtTime(0.4, ctx.currentTime + start)
-			gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
-			osc.start(ctx.currentTime + start); osc.stop(ctx.currentTime + start + dur + 0.05)
-		})
-	} catch {}
-}
+const { onOrderChanged, playNewOrderSound } = useRealtimeOrders()
 
 // Watch the pending count; alert (sound + toast) whenever new work arrives so
 // orders are not left waiting. First load (prev = -1) is silent.
 let prevPendingCount = -1
 watch(pendingCount, (count) => {
 	if (prevPendingCount >= 0 && count > prevPendingCount) {
-		playNewActionSound()
+		playNewOrderSound()
 		const added = count - prevPendingCount
 		showWarning(
 			added > 1
 				? __("{0} new orders need your action", [String(added)])
 				: __("New order needs your action"),
+			__("Need My Action"),
 		)
 	}
 	prevPendingCount = count
 })
 
 // ── Realtime ──────────────────────────────────────────────────────────────────
-const { onOrderChanged, playNewOrderSound } = useRealtimeOrders()
 
 // A past-grace return creates a Branch Return Approval (not an order change), so it
 // won't fire pos_order_changed. Listen to kds_update and refresh + chime when one lands.

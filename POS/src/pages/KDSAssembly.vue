@@ -67,6 +67,7 @@
             </svg>
             Sound {{ soundOn ? 'ON' : 'OFF' }}
           </button>
+          <AlertVolume v-if="soundOn" dark />
 
           <div class="relative">
             <button
@@ -343,6 +344,8 @@
 </template>
 
 <script setup>
+import AlertVolume from "@/components/common/AlertVolume.vue"
+import { playTones } from "@/utils/alertSound"
 import { isForBranch, isOtherBranch } from "@/composables/useBranchScope"
 import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import { call } from "frappe-ui"
@@ -522,9 +525,9 @@ const statCards = computed(() => {
   const total = visibleOrders.value.length
   return [
     { label: "Overdue", value: overdue, color: "#ef4444" },
-    { label: "Due Soon", sub: "(5–10 min)", value: dueSoon, color: "#f59e0b" },
-    { label: "In Progress", sub: "(0–5 min)", value: dueSoon + onTime, color: "#22c55e" },
-    { label: "On Time", sub: "(0–5 min)", value: onTime, color: "#22c55e" },
+    { label: "Due Soon", value: dueSoon, color: "#f59e0b" },
+    { label: "In Progress", value: dueSoon + onTime, color: "#22c55e" },
+    { label: "On Time", value: onTime, color: "#22c55e" },
     { label: "Total Orders", value: total, color: "#ffffff" },
   ]
 })
@@ -636,30 +639,8 @@ function canMarkDone(order) {
 }
 
 // ── Sound ────────────────────────────────────────────────────────────
-let _audioCtx = null
-function _sharedAudioCtx() {
-  if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)()
-  if (_audioCtx.state === "suspended") _audioCtx.resume()
-  return _audioCtx
-}
-// Browsers only allow sound after a click or key press on the page: unlock on the first one
-;["pointerdown", "keydown"].forEach((ev) => window.addEventListener(ev, () => { try { _sharedAudioCtx() } catch (_) {} }))
-
 function _playNotes(notes) {
-  if (!soundOn.value) return
-  try {
-    const ctx = _sharedAudioCtx()
-    notes.forEach(({ freq, start, dur, vol = 0.5 }) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.connect(gain); gain.connect(ctx.destination)
-      osc.type = "sine"; osc.frequency.value = freq
-      gain.gain.setValueAtTime(vol, ctx.currentTime + start)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur)
-      osc.start(ctx.currentTime + start)
-      osc.stop(ctx.currentTime + start + dur + 0.05)
-    })
-  } catch (_) {}
+  if (soundOn.value) playTones(notes)
 }
 function playColorSound(level) {
   _playNotes(level === "red"

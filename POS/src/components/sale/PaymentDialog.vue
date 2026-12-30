@@ -1008,7 +1008,7 @@
 										step="0.01"
 										:disabled="isExactAmountModeActive && !isCashPaymentMethod(lastSelectedMethod)"
 										@keyup.enter="addDesktopCustomPayment"
-										class="w-full h-11 ps-8 pe-3 text-sm font-semibold border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white border-gray-200"
+										class="w-full h-11 ps-11 pe-3 text-sm font-semibold border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white border-gray-200"
 									/>
 								</div>
 								<button
@@ -1058,7 +1058,7 @@
 										:disabled="isExactAmountModeActive && !isCashPaymentMethod(lastSelectedMethod)"
 										:class="[
 											'w-full border rounded focus:outline-none font-semibold',
-											isSmallMobile ? 'h-7 ps-5 pe-1.5 text-xs' : 'h-8 ps-6 pe-2 text-sm',
+											isSmallMobile ? 'h-7 ps-7 pe-1.5 text-xs' : 'h-8 ps-8 pe-2 text-sm',
 											isExactAmountModeActive && !isCashPaymentMethod(lastSelectedMethod)
 												? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
 												: 'bg-white border-gray-200 focus:ring-1 focus:ring-blue-500'

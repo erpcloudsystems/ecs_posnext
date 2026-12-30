@@ -109,7 +109,7 @@ import { extraPriceText, freeName, newOption, sectionCounts, sectionMeaning } fr
 import ExtraPriceDialog from "./ExtraPriceDialog.vue"
 import ItemName from "./ItemName.vue"
 import ToolButton from "./ToolButton.vue"
-import { ask, pickItems } from "./useEditorDialogs"
+import { ask, keptQuantity, pickItems } from "./useEditorDialogs"
 
 const props = defineProps({
 	sections: { type: Array, required: true }, // changed in place, like the rest of the item
@@ -186,14 +186,16 @@ async function asOption(item) {
 async function replace(section, option) {
 	const [item] = await pickItems({
 		title: __("Replace: {0}", [info(option).item_name]),
-		hint: __("The quantity, the extra price and the other choices stay as they are."),
+		hint: __("The extra price and the other choices stay as they are."),
 		kinds: ["all", "sale", "stock"],
 		taken: taken(section),
 	})
 	if (!item) return
 	emit("items", [item])
+	// 125 grams of potatoes must not become 125 bottles: a quantity above one is asked about
+	const qty = await keptQuantity(option.qty, item.item_name)
 	const { has_variants, variants, expanded, item_code, item_name } = await asOption(item)
-	Object.assign(option, { has_variants, variants, expanded, item_code, item_name })
+	Object.assign(option, { has_variants, variants, expanded, item_code, item_name, qty })
 }
 
 function setExtra(prices, whole) {

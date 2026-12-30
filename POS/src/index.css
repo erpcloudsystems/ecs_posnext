@@ -11,12 +11,18 @@
 
 /* Apply Saudi Riyal symbol font to body for currency support */
 body {
-	font-family: "SaudiRiyalSymbol", "Inter", sans-serif;
+	font-family: "SaudiRiyalSymbol", "Inter", "Segoe UI", Tahoma, sans-serif;
 }
 
 /* Ensure all text elements inherit the font stack with Saudi Riyal support */
 * {
 	font-family: inherit;
+}
+
+/* A manager password is typed here, not the password of the user: as a password field the browser
+   fills it with the saved login, and offers to save what the manager typed. */
+[data-secret] {
+	-webkit-text-security: disc;
 }
 
 /* Ensure frappe-ui dialogs render above sticky mobile navigation */
